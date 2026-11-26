@@ -16,7 +16,7 @@ The export also records the source workbook checksum, the capture date, all work
 
 ## Database and access
 
-Read the SQL migration before applying it. It creates only `public.quiver_*` tables, RLS policies, and an organiser allowlist. It does not change the existing `swfa.*` schema. For first access:
+Review and apply both SQL migrations in order. They create only `public.quiver_*` tables and policies. The second migration gives allowlisted organisers read, insert, update and delete access through the app. It does not change the existing `swfa.*` schema or let the app edit its organiser allowlist. For first access:
 
 1. Create or invite the organiser account in Supabase Auth.
 2. Find the account UUID in the Supabase dashboard or SQL editor.
@@ -30,7 +30,7 @@ insert into public.quiver_admins (user_id)
 values ('00000000-0000-0000-0000-000000000000');
 ```
 
-Only allowlisted authenticated users can read snapshot tables. Browser code never receives the service-role key.
+Only allowlisted authenticated users can read and write Quiver tables. Browser code never receives the service-role key. After signing in, use **Database** to inspect any table, add a row, edit a row, or delete a row. Deletes are permanent; removing a scorecard also removes its ends because of the foreign-key cascade.
 
 ## Import
 
@@ -56,3 +56,5 @@ This is a plain static site with a small Node function at `/api/config`. Import 
 - Compare member counts, 2026 coverage, and scorecard rows with the source workbook.
 - Check milestone rows remain marked provisional where the workbook says provisional.
 - Ensure unauthenticated users cannot query the Supabase tables and that Vercel protection is on before sharing the URL.
+- Test a database edit and reload the page to confirm the change persisted. Verify that a non-allowlisted account and unauthenticated request are denied.
+- Workbook-derived summaries are stored in the database. Editing source results or ends does not automatically recalculate every summary; rebuild and reimport the snapshot when those base records change.

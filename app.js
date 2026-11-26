@@ -5,6 +5,22 @@ const state = {
   data: null, config: null, session: null, view: "overview", selectedMember: null,
   selectedEvent: null, selectedCard: null, cardsLoaded: false, endsCache: new Map(),
   memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "division",
+  dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
+};
+const DATABASE_TABLES = {
+  quiver_snapshot_meta: { label:"Snapshot metadata", key:"meta_key" },
+  quiver_members: { label:"Members", key:"member_number" },
+  quiver_events: { label:"Events", key:"event_key" },
+  quiver_results: { label:"Member results", key:"result_id" },
+  quiver_scorecards: { label:"Scorecards", key:"card_id" },
+  quiver_ends: { label:"Scorecard ends", key:"end_id" },
+  quiver_milestones: { label:"Milestone evidence", key:"evidence_id" },
+  quiver_milestone_catalogue: { label:"Milestone catalogue", key:"milestone_id" },
+  quiver_coverage: { label:"Year coverage", key:"year" },
+  quiver_growth_monthly: { label:"Monthly growth", key:"month" },
+  quiver_growth_yearly: { label:"Yearly growth", key:"year" },
+  quiver_source_urls: { label:"Source URLs", key:"source_id" },
+  quiver_data_quality: { label:"Data quality", key:"issue_id" },
 };
 
 function esc(value) {
@@ -288,6 +304,48 @@ function renderCoverage() {
   const ends = rows.reduce((n,r)=>n+(Number(r.verified_ends)||0),0);
   content.innerHTML = `${head("Data coverage", "See which years have event records, results and verified scorecards, plus the source provenance and rows needing review.", "Workbook snapshot")}<div class="coverage-grid"><div class="coverage-stat"><b>${number(captured)}</b><span>Captured event records</span></div><div class="coverage-stat"><b>${number(resultRows)}</b><span>Result rows in coverage table</span></div><div class="coverage-stat"><b>${number(ends)}</b><span>Verified ends</span></div><div class="coverage-stat"><b>${number(sources.length || state.data.meta.source_url_count)}</b><span>Source URL records</span></div><div class="coverage-stat"><b>${number(issues.length || state.data.meta.data_quality_count)}</b><span>Data quality review rows</span></div><div class="coverage-stat"><b>${esc(state.data.meta.snapshot_through||"—")}</b><span>Latest results snapshot date</span></div></div><section class="panel table-panel"><div class="table-toolbar">${panelTitle("Year-by-year coverage", "Capture counts come from the workbook, not a live refresh.")}</div><div class="table-scroll"><table><thead><tr><th>Year</th><th>Captured events</th><th>Events with results</th><th>Result rows</th><th>Positive results</th><th>Scorecard URLs</th><th>Scorecards verified</th><th>Verified ends</th></tr></thead><tbody>${years.map(r=>`<tr><td>${esc(r.year)}</td><td>${number(r.captured_event_records)}</td><td>${number(r.events_with_results)}</td><td>${number(r.result_rows)}</td><td>${number(r.positive_result_rows)}</td><td>${number(r.linked_scorecard_urls)}</td><td>${number(r.verified_scorecards)}</td><td>${number(r.verified_ends)}</td></tr>`).join("")}</tbody></table></div></section><section class="panel table-panel" style="margin-top:16px"><div class="table-toolbar">${panelTitle("Data quality queue", "Unmatched source cards and other review issues are kept visible.")}</div><div class="table-scroll"><table><thead><tr><th>Issue</th><th>Date</th><th>Member</th><th>Event ID</th><th>Review</th><th>Source</th></tr></thead><tbody>${issues.slice(0,300).map(r=>`<tr><td class="quality-issue">${esc(r.issue)}</td><td>${dateLabel(r.event_date)}</td><td>${esc(r.member_name||"—")}<div class="small-muted">${esc(r.member_number||"")}</div></td><td>${esc(r.event_id||"—")}</td><td>${esc(r.review||"—")}</td><td>${link(r.scorecard_url,"Open card")}</td></tr>`).join("") || `<tr><td colspan="6" class="empty-row">No data quality details were loaded.</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">Showing the first 300 of ${number(issues.length)} rows.</span></div></section>`;
 }
+function databaseHeaders(extra={}) { return {apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,accept:"application/json",...extra}; }
+async function loadDatabaseRows() {
+  const key=DATABASE_TABLES[state.dbTable].key;
+  const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${state.dbTable}?select=*&order=${encodeURIComponent(key)}.asc`;
+  const response=await fetch(url,{headers:databaseHeaders({range:`${state.dbOffset}-${state.dbOffset+99}`})});
+  if(!response.ok)throw new Error(await response.text());
+  state.dbRows=await response.json();
+}
+async function renderDatabase() {
+  if(state.data.localMode){content.innerHTML=`${head("Database","Database editing is available after connecting an authenticated Supabase project.","Data management","")}<div class="callout">This local preview reads the private workbook export. Connect Supabase to save changes permanently.</div>`;return;}
+  const cfg=DATABASE_TABLES[state.dbTable];
+  content.innerHTML=`${head("Database","Create, edit and remove rows in the private Quiver database. Changes are saved directly to Supabase.","Data management","")}<div class="callout db-warning"><strong>Careful editing:</strong> source edits do not automatically recalculate workbook-derived summaries. Refresh those by rebuilding and reimporting the snapshot after changing underlying results or ends.</div><section class="panel table-panel db-workspace"><div class="db-toolbar"><label>Table<select class="filter-select" id="db-table">${Object.entries(DATABASE_TABLES).map(([k,v])=>`<option value="${k}" ${k===state.dbTable?"selected":""}>${esc(v.label)} · ${esc(k)}</option>`).join("")}</select></label><button class="secondary-button" id="db-refresh">Refresh</button><button class="primary-button" id="db-new">New row</button><span class="small-muted">Key: ${esc(cfg.key)} · ${number(state.dbOffset+1)}–${number(state.dbOffset+state.dbRows.length)}</span></div><div class="db-grid"><div class="db-records"><div class="db-records-head">Rows on this page</div>${state.dbRows.map((r,i)=>`<button class="db-record ${state.dbSelected===i?"selected":""}" data-action="db-row" data-row="${i}"><b>${esc(String(r[cfg.key]??"(missing key)"))}</b><small>${esc(JSON.stringify(r).slice(0,140))}</small></button>`).join("")||`<div class="empty-state">No rows in this page.</div>`}<div class="db-pages"><button class="secondary-button" id="db-prev" ${state.dbOffset===0?"disabled":""}>Previous</button><button class="secondary-button" id="db-next" ${state.dbRows.length<100?"disabled":""}>Next</button></div></div><form id="db-editor" class="db-editor"><div class="panel-head"><div><h2 class="panel-title">${state.dbSelected==="__new__"?"Create row":state.dbSelected===null?"Select a row":"Edit row"}</h2><p class="panel-subtitle">Enter a complete JSON object matching the selected table columns.</p></div>${state.dbSelected!==null&&state.dbSelected!=="__new__"?`<button type="button" class="danger-button" id="db-delete">Delete row</button>`:""}</div><textarea id="db-json" spellcheck="false" aria-label="Database row JSON" ${state.dbSelected===null?"disabled":""}>${state.dbSelected===null?"":esc(JSON.stringify(state.dbSelected==="__new__"?{}:state.dbRows[state.dbSelected],null,2))}</textarea><div class="db-editor-actions"><span class="small-muted" id="db-message">${state.dbSelected===null?"Select a row or choose New row.":"The primary key is required and cannot be changed on an existing row."}</span><button class="primary-button" type="submit" ${state.dbSelected===null?"disabled":""}>Save to database</button></div></form></div></section>`;
+  $("#db-table").addEventListener("change",async e=>{state.dbTable=e.target.value;state.dbOffset=0;state.dbSelected=null;try{await loadDatabaseRows();renderDatabase()}catch(err){notify(`Could not load table: ${err.message}`)}});
+  $("#db-refresh").addEventListener("click",async()=>{try{await loadDatabaseRows();renderDatabase();notify("Database rows refreshed.")}catch(err){notify(`Refresh failed: ${err.message}`)}});
+  $("#db-new").addEventListener("click",()=>{state.dbSelected="__new__";renderDatabase()});
+  $("#db-prev").addEventListener("click",async()=>{state.dbOffset=Math.max(0,state.dbOffset-100);state.dbSelected=null;try{await loadDatabaseRows();renderDatabase()}catch(err){notify(err.message)}});
+  $("#db-next").addEventListener("click",async()=>{state.dbOffset+=100;state.dbSelected=null;try{await loadDatabaseRows();renderDatabase()}catch(err){notify(err.message)}});
+  $("#db-editor").addEventListener("submit",saveDatabaseRow);
+  $("#db-delete")?.addEventListener("click",deleteDatabaseRow);
+}
+async function saveDatabaseRow(event) {
+  event.preventDefault();const cfg=DATABASE_TABLES[state.dbTable];let row;
+  try{row=JSON.parse($("#db-json").value);if(!row||Array.isArray(row)||typeof row!=="object")throw new Error("Enter one JSON object.")}catch(err){$("#db-message").textContent=`Invalid JSON: ${err.message}`;return;}
+  if(row[cfg.key]===undefined||row[cfg.key]===null||String(row[cfg.key])===""){$("#db-message").textContent=`${cfg.key} is required.`;return;}
+  const current=state.dbSelected!=="__new__"?state.dbRows[state.dbSelected]:null;
+  if(current&&String(row[cfg.key])!==String(current[cfg.key])){$("#db-message").textContent=`${cfg.key} cannot be changed for an existing row.`;return;}
+  const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${state.dbTable}?on_conflict=${encodeURIComponent(cfg.key)}`;
+  const response=await fetch(url,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=minimal"}),body:JSON.stringify(row)});
+  if(!response.ok){$("#db-message").textContent=`Save failed: ${await response.text()}`;return;}
+  notify("Saved to the Quiver database.");state.dbSelected=null;state.endsCache.clear();
+  try{await loadRemoteData();state.view="database";await loadDatabaseRows();renderDatabase()}catch(err){notify(`Saved, but dashboard refresh failed: ${err.message}`)}
+}
+async function deleteDatabaseRow() {
+  if(state.dbSelected===null||state.dbSelected==="__new__")return;
+  const cfg=DATABASE_TABLES[state.dbTable],row=state.dbRows[state.dbSelected];
+  if(!window.confirm(`Permanently delete this ${DATABASE_TABLES[state.dbTable].label.toLowerCase()} row (${row[cfg.key]})?`))return;
+  const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${state.dbTable}?${cfg.key}=eq.${encodeURIComponent(row[cfg.key])}`;
+  const response=await fetch(url,{method:"DELETE",headers:databaseHeaders({prefer:"return=minimal"})});
+  if(!response.ok){notify(`Delete failed: ${await response.text()}`);return;}
+  notify("Row deleted.");state.dbSelected=null;state.endsCache.clear();
+  try{await loadRemoteData();state.view="database";await loadDatabaseRows();renderDatabase()}catch(err){notify(`Deleted, but dashboard refresh failed: ${err.message}`)}
+}
 function render() {
   if (!state.data) return;
   $("#page-label").textContent = state.view === "member-detail" ? "Member profile" : state.view === "event-detail" ? "Event detail" : state.view === "overview" ? "Overview" : state.view === "coverage" ? "Data coverage" : state.view[0].toUpperCase()+state.view.slice(1);
@@ -300,6 +358,7 @@ function render() {
   else if (state.view==="scorecards") void renderScorecards();
   else if (state.view==="milestones") renderMilestones();
   else if (state.view==="coverage") renderCoverage();
+  else if (state.view==="database") void (state.dbRows.length||state.dbSelected!==null?renderDatabase():loadDatabaseRows().then(renderDatabase).catch(e=>notify(`Could not load database table: ${e.message}`)));
 }
 function navigate(view) { state.view=view; state.selectedMember=null; state.selectedEvent=null; if (view==="scorecards") void ensureScorecards().then(render); render(); }
 function notify(message) { const toast=$("#toast"); toast.textContent=message; toast.classList.add("visible"); setTimeout(()=>toast.classList.remove("visible"),2600); }
@@ -342,12 +401,12 @@ async function signIn(event) {
 }
 async function loadRemoteData() {
   content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading member, event and milestone records…</p></section>`;
-  const [metaRows,members,events,results,milestones,catalogue,coverage,monthly,yearly] = await Promise.all([
-    loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results"),loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue"),loadTable("quiver_coverage"),loadTable("quiver_growth_monthly"),loadTable("quiver_growth_yearly")
+  const [metaRows,members,events,results,milestones,catalogue,coverage,monthly,yearly,sourceUrls,dataQuality] = await Promise.all([
+    loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results"),loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue"),loadTable("quiver_coverage"),loadTable("quiver_growth_monthly"),loadTable("quiver_growth_yearly"),loadTable("quiver_source_urls"),loadTable("quiver_data_quality")
   ]);
   if (!members.length) throw new Error("The organiser account is valid, but no Quiver workbook snapshot has been imported yet.");
   const meta=metaRows.find(x=>x.meta_key==="workbook_snapshot")?.meta_value || {};
-  setData(meta,{meta,members,events,results,milestones,milestone_catalogue:catalogue,coverage,growth_monthly:monthly,growth_yearly:yearly,localMode:false});
+  setData(meta,{meta,members,events,results,milestones,milestone_catalogue:catalogue,coverage,growth_monthly:monthly,growth_yearly:yearly,source_urls:sourceUrls,data_quality:dataQuality,localMode:false});
 }
 async function start() {
   $("#signout").addEventListener("click",()=>{sessionStorage.removeItem("quiverSession");state.session=null;state.data=null;showLogin();});
@@ -361,6 +420,7 @@ async function start() {
     if(action==="event"){state.selectedEvent=target.dataset.event;state.view="event-detail";render();}
     if(action==="group"){state.groupBy=target.dataset.group;render();}
     if(action==="card"){state.selectedCard=target.dataset.card;void renderScorecards();}
+    if(action==="db-row"){state.dbSelected=Number(target.dataset.row);renderDatabase();}
   });
   if (["localhost","127.0.0.1"].includes(location.hostname)) {
     try { await localStart(); return; } catch { /* fall through to hosted configuration */ }

@@ -31,3 +31,12 @@ This is a foundation, not the full permission rollout. It does not yet make publ
 ## Approval and rollout boundary
 
 Do not apply the migration to production, grant Jesi Data Mage, alter current public-read policies, or deploy until the complete role/RLS design and migration effects have been reviewed. Jesi's grant is explicitly approved and should be applied only after the design preview is ready, using her verified Auth UUID. A direct SQL bootstrap statement should not be added to deployment automation. The preview may use its isolated branch build; the production migration, account promotion, and production RLS changes remain separate rollout actions.
+
+## Member access and home query scope
+
+- Snapshot members, events, results and scorecards remain publicly readable, as requested.
+- The Members directory, Milestones workspace and Data coverage page are available in the app only to Organizer and Data Mage roles. The signed-in Member can still open their own claimed Archer Profile and history.
+- Members can choose a public snapshot member record and submit a pending profile claim. Only Data Mages can approve or reject it. Role changes are also Data Mage-only.
+- The landing page now calls `quiver_home_dashboard()`, which returns compact metrics and recent rows instead of downloading every dataset. Events, full member/results data, milestones and coverage are fetched when their permitted pages are opened. Arrow filters use an aggregate RPC instead of loading all 74,598 ends into the browser.
+- The repository contains milestone artwork but no supplied bow PNGs on either current branch. The bow icon set still needs to be added before the requested icon integration can be considered complete.
+- The API remains public for snapshot tables; the page restriction is an application access boundary, not a claim that the underlying data is private.

@@ -704,7 +704,7 @@ async function requestArcherProfile(event){
   if(!response.ok){message.textContent=response.status===409?"This account or member record already has a request. Contact a Data Mage if it needs changing.":`Could not submit the request: ${await response.text()}`;return;}
   state.myArcher=(await response.json())[0];renderMyArcher();notify("Archer profile request sent for review.");
 }
-function databaseHeaders(extra={}) { return {apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,accept:"application/json",...extra}; }
+function databaseHeaders(extra={}) { return {apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session?.access_token || state.config.supabaseAnonKey}`,accept:"application/json",...extra}; }
 async function loadDatabaseRows() {
   const key=DATABASE_TABLES[state.dbTable].key;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${state.dbTable}?select=*&order=${encodeURIComponent(key)}.asc`;

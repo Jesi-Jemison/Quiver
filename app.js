@@ -262,7 +262,7 @@ function chartBars(rows, keyLabel, keyValue, maxCount = 10) {
   return `<div class="chart-wrap">${shown.map(r => {
     const value = Number(r[keyValue]) || 0;
     const height = Math.max(2, Math.round((value / max) * 148));
-    const label=String(r[keyLabel]??""); const labelHtml=/^\\d{4}$/.test(label)?`<span class="bar-label year-label"><span class="year-label-full">${esc(label)}</span><span class="year-label-compact">${esc(label.slice(0,2))}<br>${esc(label.slice(2))}</span></span>`:`<span class="bar-label">${esc(label)}</span>`;
+    const label=String(r[keyLabel]??""); const labelHtml=/^\d{4}$/.test(label)?`<span class="bar-label year-label"><span class="year-label-full">${esc(label)}</span><span class="year-label-compact">${esc(label.slice(0,2))}<br>${esc(label.slice(2))}</span></span>`:`<span class="bar-label">${esc(label)}</span>`;
     return `<div class="bar-item"><span class="bar-value">${number(value)}</span><div class="bar" style="height:${height}px" title="${esc(label)}: ${number(value)}"></div>${labelHtml}</div>`;
   }).join("")}</div>`;
 }

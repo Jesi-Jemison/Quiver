@@ -599,7 +599,7 @@ function renderCoverage() {
 }
 function renderMyArcher() {
   const claim=state.myArcher;
-  if(!state.session){content.innerHTML=`${head("My Archer","Sign in to save a link to your own member record.","Personal profile")}<button class="primary-button" id="auth-open-inline">Sign in or sign up</button>`;$("#auth-open-inline").addEventListener("click",showAuthModal);return;}
+  if(!state.session){content.innerHTML=`${head("Archer Profile","Sign in to save a link to your own member record.","Personal profile")}<button class="primary-button" id="auth-open-inline">Sign in or sign up</button>`;$("#auth-open-inline").addEventListener("click",showAuthModal);return;}
   if(claim?.claim_status==="approved"){
     const member=state.data.members.find(m=>m.member_number===claim.member_number);
     const catalogue=new Map((state.data.milestone_catalogue||[]).map(rule=>[rule.milestone_id,rule]));
@@ -662,7 +662,7 @@ async function deleteDatabaseRow() {
 }
 function render() {
   if (!state.data) return;
-  $("#page-label").textContent = state.view === "member-detail" ? "Member profile" : state.view === "event-detail" ? "Event detail" : state.view === "overview" ? "Overview" : state.view === "coverage" ? "Data coverage" : state.view === "my-archer" ? "My Archer" : state.view[0].toUpperCase()+state.view.slice(1);
+  $("#page-label").textContent = state.view === "member-detail" ? "Member profile" : state.view === "event-detail" ? "Event detail" : state.view === "overview" ? "Overview" : state.view === "coverage" ? "Data coverage" : state.view === "my-archer" ? "Archer Profile" : state.view[0].toUpperCase()+state.view.slice(1);
   $$(".nav-item").forEach(n=>n.classList.toggle("active",n.dataset.view===state.view || (state.view.endsWith("-detail")&&n.dataset.view===(state.view==="member-detail"?"members":"events"))));
   if (state.view==="overview") renderOverview();
   else if (state.view==="members") renderMembers();

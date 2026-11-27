@@ -4,7 +4,7 @@ const content = $("#content");
 const state = {
   data: null, config: null, session: null, isAdmin: false, myArcher: null, view: "overview", selectedMember: null,
   selectedEvent: null, selectedCard: null, cardsLoaded: false, endsCache: new Map(),
-  memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "division",
+  memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "division", activeTrendPeriod: "yearly",
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
 };
 const DATABASE_TABLES = {
@@ -65,9 +65,52 @@ function storedScorecardButton(eventKey, memberNumber, scorecardUrl, label = "Vi
 }
 function activeMember(member) {
   const snapshot = state.data?.meta?.snapshot_through || "2026-11-22";
-  const cut = new Date(`${snapshot}T12:00:00`);
-  cut.setFullYear(cut.getFullYear() - 1);
-  return Boolean(member.last_attended && new Date(`${String(member.last_attended).slice(0,10)}T12:00:00`) >= cut);
+  const cut = new Date(snapshot + "T12:00:00Z");
+  cut.setUTCFullYear(cut.getUTCFullYear() - 1);
+  return Boolean(member.last_attended && new Date(String(member.last_attended).slice(0,10) + "T12:00:00Z") >= cut);
+}
+function activeCountAt(results, date) {
+  const end = String(date || "").slice(0,10);
+  if (!end) return 0;
+  const cutoffDate = new Date(end + "T12:00:00Z");
+  cutoffDate.setUTCFullYear(cutoffDate.getUTCFullYear() - 1);
+  const cutoff = cutoffDate.toISOString().slice(0,10);
+  const active = new Set();
+  for (const result of results || []) {
+    if (Number(result.score) > 0 && result.member_number && result.event_date >= cutoff && result.event_date <= end) active.add(result.member_number);
+  }
+  return active.size;
+}
+function activeMemberTrend(results, snapshotThrough, period = "yearly") {
+  const attendedDates = (results || []).filter(r=>Number(r.score)>0 && r.event_date).map(r=>String(r.event_date).slice(0,10)).sort();
+  if (!attendedDates.length || !snapshotThrough) return [];
+  const end = String(snapshotThrough).slice(0,10);
+  const endDate = new Date(end + "T12:00:00Z");
+  const startDate = new Date(attendedDates[0] + "T12:00:00Z");
+  const points = [];
+  if (period === "monthly") {
+    const monthFloor = new Date(Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), 1));
+    monthFloor.setUTCMonth(monthFloor.getUTCMonth() - 23);
+    const firstMonth = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), 1));
+    const cursor = monthFloor > firstMonth ? monthFloor : firstMonth;
+    while (cursor <= endDate) {
+      const monthEnd = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth()+1, 0));
+      const pointDate = monthEnd > endDate ? end : monthEnd.toISOString().slice(0,10);
+      const label = new Date(pointDate + "T12:00:00Z").toLocaleDateString(undefined,{month:"short",year:"2-digit",timeZone:"UTC"});
+      const count = activeCountAt(results,pointDate);
+      points.push({label,value:count,name:label + ": " + number(count) + " active members"});
+      cursor.setUTCMonth(cursor.getUTCMonth()+1);
+    }
+  } else {
+    const firstYear = startDate.getUTCFullYear();
+    const lastYear = endDate.getUTCFullYear();
+    for (let year=firstYear;year<=lastYear;year++) {
+      const pointDate = year===lastYear ? end : year + "-12-31";
+      const count = activeCountAt(results,pointDate);
+      points.push({label:String(year),value:count,name:year + " (through " + dateLabel(pointDate) + "): " + number(count) + " active members"});
+    }
+  }
+  return points;
 }
 function badge(status) {
   const lower = String(status || "").toLowerCase();
@@ -138,6 +181,7 @@ function renderOverview() {
   const members = d.members || [];
   const active = members.filter(activeMember).length;
   const inactive = members.length - active;
+  const activeTrend = activeMemberTrend(d.results || [], d.meta?.snapshot_through, state.activeTrendPeriod);
   const lifetime = members.reduce((n,m) => n + (Number(m.lifetime_attended_events) || 0), 0);
   const accuracy = totalAccuracy(members);
   const yearRows = d.growth_yearly || [];
@@ -163,6 +207,7 @@ function renderOverview() {
     <section class="panel">${panelTitle("Most common bow divisions", "Members grouped by their most commonly recorded division")}
       <div class="division-list">${divisionRows.slice(0,8).map(([name,count])=>`<div class="division-row"><span class="division-name">${esc(name)}</span><div class="division-track"><div class="division-fill" style="width:${Math.round(count/divMax*100)}%"></div></div><span class="division-value">${number(count)}</span></div>`).join("") || `<div class="empty-state">No division summaries available.</div>`}</div>
     </section></div>
+    <section class="panel" style="margin:16px 0">${panelTitle("Active members over time", "Distinct members with a score above zero in the 12 months ending at each data point. Latest point uses the snapshot date.", `<label class="filter-label"><span class="visually-hidden">Trend period</span><select class="filter-select" id="active-period"><option value="yearly" ${state.activeTrendPeriod==="yearly"?"selected":""}>Yearly</option><option value="monthly" ${state.activeTrendPeriod==="monthly"?"selected":""}>Monthly · last 24 months</option></select></label>`)}${activeTrend.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Active members over time">${trendSvg(activeTrend)}</svg>`:`<div class="empty-state">No attended results are available to calculate active member history.</div>`}<div class="small-muted">${number(active)} active members at the latest snapshot point. Zero-score registrations are excluded.</div></section>
     <div class="grid-two"><section class="panel">${panelTitle("Arrow score distribution", "Verified arrows only. M is 0; X is shown in the 10 bucket and tracked separately.")}
       <div class="score-bars">${bins.map(b=>`<div class="score-col" title="${b.label}: ${number(b.count)}"><b style="height:${Math.max(3,Math.round(b.count/maxBin*128))}px"></b><span>${b.label}</span></div>`).join("")}</div>
       <div class="score-legend"><span class="score-chip">M misses: ${number(misses)}</span><span class="score-chip">X tens: ${number(xs)}</span><span class="score-chip">Attended result rows: ${number(totalAttendanceRows)}</span></div>
@@ -170,6 +215,7 @@ function renderOverview() {
       <div class="event-list">${recent.map(eventCard).join("") || `<div class="empty-state">No events are available.</div>`}</div>
     </section></div>
     <div class="callout"><strong>How attendance is counted:</strong> a member with a non-zero result is marked attended. A zero result is treated as registered but did not attend. A missing event entry means no registration is recorded in this dataset. Active status is measured against the snapshot date.</div>`;
+  $("#active-period")?.addEventListener("change",e=>{state.activeTrendPeriod=e.target.value;renderOverview()});
 }
 function eventCard(event) {
   const [day, month] = slugDate(event.event_date);

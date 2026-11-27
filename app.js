@@ -516,11 +516,11 @@ async function openStoredScorecard(eventKey, memberNumber, scorecardUrl) {
     notify(error?.message||"Could not open this result.");
   }
 }
-async function loadTable(table, filter = "") {
+async function loadTable(table, filter = "", columns = "*") {
   const rows = [];
   const headers = { apikey: state.config.supabaseAnonKey, authorization: `Bearer ${state.session?.access_token || state.config.supabaseAnonKey}`, accept: "application/json" };
   for (let start=0; ; start+=1000) {
-    const response = await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${table}?select=*${filter}`, { headers: { ...headers, range: `${start}-${start+999}` } });
+    const response = await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${table}?select=${columns}${filter}`, { headers: { ...headers, range: `${start}-${start+999}` } });
     if (!response.ok) throw new Error("data unavailable");
     const page = await response.json();
     rows.push(...page);
@@ -834,16 +834,15 @@ async function ensureViewData(view) {
     const memberNumber=state.selectedMember;
     const own=!canManageClubRecords()&&state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===memberNumber;
     if(own&&!state.loadedViews.has("member-detail:"+memberNumber)){
-      const [members,results,events,milestones,catalogue,benchmark]=await Promise.all([
+      const [members,events,milestones,catalogue,benchmark]=await Promise.all([
         loadTable("quiver_members",`&member_number=eq.${encodeURIComponent(memberNumber)}`),
-        loadTable("quiver_results",`&member_number=eq.${encodeURIComponent(memberNumber)}`),
         state.loadedViews.has("events")?Promise.resolve(data.events):loadTable("quiver_events"),
         loadTable("quiver_milestones",`&member_number=eq.${encodeURIComponent(memberNumber)}`),
         loadTable("quiver_milestone_catalogue"),
-        loadTable("quiver_results")
+        loadTable("quiver_results","", "member_number,event_key,event_date,event_name,event_id,results_url,score,round_name,division,class_name,average,rating,gmb_percent,classification")
       ]);
       data.members=[...(data.members||[]).filter(member=>member.member_number!==memberNumber),...members];
-      data.results=[...(data.results||[]).filter(row=>row.member_number!==memberNumber),...results];
+      data.results=benchmark;
       data.events=events;data.milestones=[...(data.milestones||[]).filter(row=>row.member_number!==memberNumber),...milestones];data.milestone_catalogue=catalogue;state.profileBenchmarkResults=benchmark;
       state.loadedViews.add("member-detail:"+memberNumber);
     }else{

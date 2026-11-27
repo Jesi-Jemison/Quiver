@@ -187,9 +187,6 @@ function eventParticipation(event,upcoming=false,compact=false) {
   const attended=upcoming?"Not held yet":number(event.attended_count);
   return `<div class="participation-stats"><span title="Registered">${participationIcon("registered")}${compact?"":`<span>Registered</span>`}<b>${registered}</b></span><span title="Attended">${participationIcon("attended")}${compact?"":`<span>Attended</span>`}<b>${attended}</b></span></div>`;
 }
-function eventCardIconKey() {
-  return `<div class="event-icon-key"><span>${participationIcon("registered")} Registered</span><span>${participationIcon("attended")} Attended</span><span>${archersDiaryMark()} Archer’s Diary source</span></div>`;
-}
 function archersDiaryIcon(value,label="Open Archer’s Diary source") {
   const href=safeHref(value);
   return href?`<a class="diary-icon-only" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}" title="${esc(label)}">${archersDiaryMark()}</a>`:"—";

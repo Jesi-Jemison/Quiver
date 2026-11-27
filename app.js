@@ -10,6 +10,18 @@ const state = {
   loadedViews: new Set(), loadedEventKeys: new Set(), loadedScorecardEvents: new Set(),
 };
 function canManageClubRecords(){return state.isAdmin||state.isDataMage;}
+const BOW_ICON_PATHS = {
+  "barebow compound":"/barebow-compound.png",
+  "barebow recurve":"/barebow-recurve.png",
+  "compound":"/compound.png",
+  "crossbow":"/crossbow.png",
+  "longbow":"/longbow.png",
+  "recurve":"/recurve.png",
+};
+function bowTypeIcon(label){
+  const path=BOW_ICON_PATHS[String(label||"").trim().toLowerCase()];
+  return path?`<img class="bow-type-icon" src="${path}" alt="" aria-hidden="true" loading="lazy" decoding="async">`:"";
+}
 const DATABASE_TABLES = {
   quiver_snapshot_meta: { label:"Snapshot metadata", key:"meta_key" },
   quiver_members: { label:"Members", key:"member_number" },
@@ -318,7 +330,7 @@ function renderOverview() {
   content.innerHTML = `${head("The club at a glance", "A clear view of who is shooting, how members are progressing, and how the club’s records have grown.", "Shirewood Forest Archers")}<div class="kpi-grid">${kpi("Memberships (All Time)", number(summary?.kpis?.member_count ?? members.length), "Archer records in the snapshot", "🏹")}${kpi("Memberships (Active)", number(active), `${number(inactive)} inactive at snapshot date`, "🏹")}${kpi("Lifetime attended shoots", number(lifetime), "One event counted once per member", "⌁")}${kpi("Overall arrow accuracy", pct(accuracy), `${number(arrowTotal)} filtered verified arrows`, "◉")}</div>
     <div class="grid-two"><section class="panel">${panelTitle("Active members per year", "Distinct members with a positive score in the 12 months ending at each year point")}${chartBars(yearRows, "label", "value", 14)}<div class="small-muted">The newest year may be partial. This is the workbook snapshot, not a live feed.</div></section>
     <section class="panel">${panelTitle("Most common bow divisions", "Members grouped by their most commonly recorded division")}
-      <div class="division-list">${divisionRows.slice(0,8).map(([name,count])=>`<div class="division-row"><span class="division-name">${esc(name)}</span><div class="division-track"><div class="division-fill" style="width:${Math.round(count/divMax*100)}%"></div></div><span class="division-value">${number(count)}</span></div>`).join("") || `<div class="empty-state">No division summaries available.</div>`}</div>
+      <div class="division-list">${divisionRows.slice(0,8).map(([name,count])=>`<div class="division-row"><span class="division-name">${bowTypeIcon(name)}<span class="division-name-text">${esc(name)}</span></span><div class="division-track"><div class="division-fill" style="width:${Math.round(count/divMax*100)}%"></div></div><span class="division-value">${number(count)}</span></div>`).join("") || `<div class="empty-state">No division summaries available.</div>`}</div>
     </section></div>
     <section class="panel" style="margin:16px 0">${panelTitle("Active members over time", "Distinct members with a score above zero in the 12 months ending at each data point. Latest point uses the snapshot date.", `<label class="filter-label"><span class="visually-hidden">Trend period</span><select class="filter-select" id="active-period"><option value="yearly" ${state.activeTrendPeriod==="yearly"?"selected":""}>Yearly</option><option value="monthly" ${state.activeTrendPeriod==="monthly"?"selected":""}>Monthly · last 24 months</option></select></label>`)}${activeTrend.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Active members over time">${trendSvg(activeTrend)}</svg>`:`<div class="empty-state">No attended results are available to calculate active member history.</div>`}<div class="small-muted">${number(active)} active members at the latest snapshot point. Zero-score registrations are excluded.</div></section>
     <div class="grid-two"><section class="panel">${panelTitle("Arrow score distribution", "Verified arrows only. M is 0; X is shown in the 10 bucket and tracked separately.")}<div class="arrow-filter-toolbar arrow-slicers">${[["year",["All",...availableYears]],["division",["All",...filterOptions("division")]],["class_name",["All",...filterOptions("class_name")]]].map(([key,vals])=>`<div class="slicer"><strong>${key==="class_name"?"Class":key[0].toUpperCase()+key.slice(1)}</strong><div class="group-tabs">${vals.map(v=>`<button type="button" class="group-tab ${String(arrowFilters[key])===String(v)?"active":""}" data-arrow-filter="${key}" data-value="${esc(v)}">${esc(v)}</button>`).join("")}</div></div>`).join("")}</div>

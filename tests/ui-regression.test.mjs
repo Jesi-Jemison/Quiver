@@ -117,7 +117,7 @@ test("full-day totals combine cards, deduplicate ends and preserve X, M and blan
 });
 test("scoring face has ten correctly coloured concentric rings with misses outside",()=>{
  const h=harness();const rings=h.run('targetRings()');assert.equal((rings.match(/<circle/g)||[]).length,11);assert.match(rings,/r="70" fill="#fff"/);assert.match(rings,/r="56" fill="#202124"/);assert.match(rings,/r="42" fill="#2d9cdc"/);assert.match(rings,/r="28" fill="#ed343d"/);assert.match(rings,/r="14" fill="#ffe13a"/);
- const target=h.run('scorecardTarget(state.data.ends)');assert.match(target,/M � outside face/);
+ const target=h.run('scorecardTarget(state.data.ends)');assert.match(target,/M · outside face/);
 });
 test("milestone counts deduplicate repeat achievements and include members without recorded division",()=>{
  const h=harness();h.run(`state.data.milestones=[{member_number:"123456",milestone_id:"test",occurrence_date:"2025-01-01"},{member_number:"123456",milestone_id:"test",occurrence_date:"2026-01-01"}]`);assert.equal(h.run('milestoneEarners("test").length'),1);
@@ -131,7 +131,7 @@ test("members, results and profiles share the default avatar helper",()=>{
  h.run('renderMembers()');assert.match(h.elements.get("#content").innerHTML,/member-avatar/);
 });
 test("coverage is sidebar-only and source links are icon-only with accessible names",()=>{
- const h=harness();assert.doesNotMatch(h.run('head("Test","Description")'),/snapshot-label/);const html=h.run('archersDiaryLink("https://archersdiary.com/ViewResults.aspx?id=test","Original results")');assert.match(html,/aria-label="results on Archer's Diary"/);assert.doesNotMatch(html,/<span>Original/);
+ const h=harness();assert.doesNotMatch(h.run('head("Test","Description")'),/snapshot-label/);const html=h.run('archersDiaryLink("https://archersdiary.com/ViewResults.aspx?id=test","Original results")');assert.match(html,/aria-label="results on Archer’s Diary"/);assert.doesNotMatch(html,/<span>Original/);
  const index=fs.readFileSync(new URL("../index.html",import.meta.url),"utf8");assert.doesNotMatch(index,/id="snapshot-pill"/);assert.match(index,/sidebar-collapse/);
 });
 test("database changes go through the reviewed RPC flow and show dependencies",()=>{

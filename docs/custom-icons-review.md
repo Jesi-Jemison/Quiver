@@ -74,3 +74,11 @@ Preview branch: `codex/icon-collection-review-20261127`
 - Supplied originals are large (many are 1-2 MB). Responsive display sizes and lazy decoding/loading are used; smaller derived WebP/PNG files can be a separately approved optimisation.
 - The missing standalone custom arrow is not inferred from other artwork: Attended keeps the existing archery arrow while Registered uses the supplied ticket.
 - Production release and merge remain pending user approval.
+
+## Navigation rebuild after review
+
+Replaced all nine sidebar controls with native buttons containing separate icon images and live text. Every row shares a 38 px icon slot, 56 px minimum height, padding, text alignment, and a single styled button background. Full button PNGs are no longer displayed in sidebar tabs, so baked-in text, differing transparent margins, and double button outlines cannot affect alignment.
+
+Home uses a new small vector cottage icon. Events, Calendar, Members, Milestones, Coverage, Archer Profile, Data Mage and Database reuse the supplied standalone artwork. Existing element IDs, data-view destinations, account visibility rules and aria-current selection remain unchanged. Full button artwork is still retained in the asset gallery and in the original profile/action locations.
+
+This supersedes the sidebar placement decisions and Home scaling note above. Labelled navigation PNGs are now retained alternatives. The Home icon is code-based vector artwork with the existing forest, lime, cream and red palette.

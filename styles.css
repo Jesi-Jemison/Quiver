@@ -429,3 +429,12 @@ tr.clickable:hover td { background: #f8faf7; }
 .bow-icon { width:30px;height:30px;object-fit:contain;vertical-align:middle;margin-right:8px; }
 .division-name { display:flex;align-items:center; }
 @media (max-width:700px) { .calendar-event-row { align-items:flex-start;flex-direction:column; }.profile-action-links .primary-button,.profile-action-links .secondary-button { width:100%;justify-content:center; }.topbar-right { gap:6px!important; } }
+
+.arrow-slicers { display:grid;gap:12px;margin:8px 0 18px; }
+.arrow-slicers .slicer { display:grid;grid-template-columns:78px 1fr;gap:8px;align-items:start; }
+.arrow-slicers .slicer>strong { padding:8px 0;color:var(--muted);font-size:.8rem; }
+.arrow-slicers .group-tabs { display:flex;gap:6px;flex-wrap:wrap; }
+.arrow-slicers .group-tab { border-radius:999px;padding:7px 12px;font-size:.82rem; }
+.empty-arrow { color:transparent!important;border:0!important;background:transparent!important; }
+.distribution-cluster.score-9 { left:50%;top:43%;background:#ffd318;color:#183b2c; }
+.distribution-cluster.score-10 { left:50%;top:50%;background:#ffe765;color:#183b2c; }

@@ -31,7 +31,7 @@ module.exports=async function handler(request,response){
   }
   if(filters.from&&filters.to&&filters.from>filters.to){response.status(400).json({error:"Invalid date range"});return;}
   const fingerprint=JSON.stringify(filters);
-  const headers={apikey:key,Authorization:"Bearer "+key};
+  const headers={apikey:key};
   const root=url.replace(/\/$/,"")+"/rest/v1/";
   try{
     const versionResponse=await fetch(root+"rpc/quiver_data_version",{method:"POST",headers:{...headers,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});

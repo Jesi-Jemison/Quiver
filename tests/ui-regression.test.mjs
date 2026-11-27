@@ -162,7 +162,7 @@ test("a zero-row artwork update is reported as a failed save",async()=>{
 
 test("year and chart totals render accessible controls and a non-hover summary",()=>{
  const h=harness();h.run('state.dashboardHistogram={key:dashboardHistogramKey(dashboardFilters()),bins:[{label:"10",count:2}],misses:0,xs:1};renderOverview();');
- const html=h.elements.get('#content').innerHTML;assert.match(html,/id="dashboard-year"/);assert.match(html,/Custom date range/);assert.match(html,/data-chart-total="10: 2 verified arrows"/);assert.match(html,/tabindex="0" role="button"/);assert.match(html,/Arrow score totals/);
+ const html=h.elements.get('#content').innerHTML;assert.match(html,/id="dashboard-year"/);assert.match(html,/Custom range/);assert.match(html,/data-chart-total="10: 2 verified arrows"/);assert.match(html,/tabindex="0" role="button"/);assert.match(html,/Arrow score totals/);
 });
 
 test("historical recent profile window and inclusive membership display remain independent of today",()=>{
@@ -179,4 +179,11 @@ test("production-backed previews block data writes before a request is sent",asy
  let prevented=0;h.ctx.submitEvent={preventDefault(){prevented++;}};
  await h.run('signUp(submitEvent)');await h.run('requestArcherProfile(submitEvent)');await h.run('uploadArcherAvatar(submitEvent)');await h.run('createCalendarEvent(submitEvent)');
  assert.equal(prevented,4);assert.equal(requests,0);
+});
+
+test("configuration loading retains preview isolation and sends only user JWTs as bearer tokens",async()=>{
+ const h=harness();h.ctx.fetch=async()=>({ok:true,json:async()=>({supabaseUrl:"https://fixture.supabase.co",supabaseAnonKey:"sb_publishable_fixture",writeEnabled:false})});
+ await h.run('getConfig()');assert.equal(h.run('state.config.writeEnabled'),false);assert.throws(()=>h.run('requireWritableBackend()'),/preview is read-only/);
+ assert.equal(h.run('databaseHeaders().authorization'),undefined);assert.equal(h.run('databaseHeaders().apikey'),'sb_publishable_fixture');
+ h.run('state.session={access_token:"user-jwt"}');assert.equal(h.run('databaseHeaders().authorization'),'Bearer user-jwt');
 });

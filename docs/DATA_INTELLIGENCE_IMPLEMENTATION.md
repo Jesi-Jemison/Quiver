@@ -61,7 +61,8 @@ Existing recorded evidence is retained. The private audit distinguishes missing 
 
 ## Validation and preview limitations
 
-- 40 Node regression tests pass, covering filters, denominators, date boundaries, historical windows, reconciliation, duplicate sources, classification versions, scoring, tooltips, milestone uploads, zero-row save failures and preview write isolation.
+- 41 Node regression tests pass, covering filters, denominators, date boundaries, historical windows, reconciliation, duplicate sources, classification versions, scoring, tooltips, milestone uploads, zero-row save failures and preview isolation through the real configuration loader.
+- Browser review verified calendar-year selection, Custom state after date edits, keyboard/tap tooltip access and the non-hover totals table at desktop and 390-pixel mobile widths. The review found and corrected dark KPI contrast and totals-table overflow. Public reads put the publishable key in `apikey`; only a signed-in user's JWT is sent as a bearer token.
 - All historical migrations and both new migrations are exercised on a disposable local PostgreSQL 18 database with synthetic Supabase auth/storage contracts. The new security/workflow regression and the original reviewed-admin regression use rolled-back synthetic fixtures. No production test writes are made.
 - Run `node --test tests/*.test.mjs` and `node --check app.js`. No package installation/build pipeline is required by this static app.
 - `tests/sql/run-local.ps1` supports an ordinary isolated test server. `tests/sql/run-standalone.ps1 -Cluster <disposable-cluster> -ApplyMigrations` supports environments where loopback sockets are unavailable. Initialize an empty cluster before applying the chain. Test bootstrap scripts must never run on a hosted database.

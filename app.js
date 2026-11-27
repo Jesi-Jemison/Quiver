@@ -472,7 +472,7 @@ function renderOverview() {
   const options=key=>[...new Set(all.map(r=>String(key==="division"?bowTypeFor(r):r[key]||"Unspecified")))].sort((a,b)=>a.localeCompare(b));
   const dates=all.map(r=>String(r.event_date||"").slice(0,10)).filter(Boolean).sort();
   const years=[...new Set(dates.map(date=>date.slice(0,4)))].sort().reverse();
-  const yearControl=`<label class="filter-label"><span class="filter-field-label">Year</span><select class="filter-select" id="dashboard-year"><option value="All">All years</option><option value="Custom" ${filters.year==="Custom"?"selected":""}>Custom date range</option>${years.map(year=>`<option value="${year}" ${filters.year===year?"selected":""}>${year}</option>`).join("")}</select></label>`;
+  const yearControl=`<label class="filter-label"><span class="filter-field-label">Year</span><select class="filter-select" id="dashboard-year"><option value="All">All years</option><option value="Custom" ${filters.year==="Custom"?"selected":""}>Custom range</option>${years.map(year=>`<option value="${year}" ${filters.year===year?"selected":""}>${year}</option>`).join("")}</select></label>`;
   const trend=activeMemberTrend(model.rows,model.end,state.activeTrendPeriod);
   const histogram=state.dashboardHistogram?.key===dashboardHistogramKey(filters)?state.dashboardHistogram:null;
   const bins=histogram?.bins||[],maxBin=Math.max(1,...bins.map(b=>b.count)),plottedArrows=bins.reduce((sum,bin)=>sum+Number(bin.count||0),0);
@@ -735,7 +735,7 @@ async function openStoredScorecard(eventKey, memberNumber, scorecardUrl) {
 }
 async function loadTable(table, filter = "", columns = "*") {
   const rows = [];
-  const headers = { apikey: state.config.supabaseAnonKey, authorization: `Bearer ${state.session?.access_token || state.config.supabaseAnonKey}`, accept: "application/json" };
+  const headers = databaseHeaders();
   for (let start=0; ; start+=1000) {
     const response = await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${table}?select=${columns}${filter}`, { headers: { ...headers, range: `${start}-${start+999}` } });
     if (!response.ok) throw new Error("data unavailable");
@@ -820,7 +820,7 @@ async function getCardEnds(card) {
   if (state.data.localMode) return state.data.ends.filter(x=>x.card_id===card.card_id);
   if (state.endsCache.has(card.card_id)) return state.endsCache.get(card.card_id);
   const url = `${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_ends?select=*&card_id=eq.${encodeURIComponent(card.card_id)}&order=line_number.asc`;
-  const response = await fetch(url, { headers: { apikey: state.config.supabaseAnonKey, authorization: `Bearer ${state.session?.access_token || state.config.supabaseAnonKey}` } });
+  const response = await fetch(url, { headers: databaseHeaders() });
   if (!response.ok) throw new Error("The scorecard data is unavailable. Try again in a moment.");
   const rows = await response.json(); state.endsCache.set(card.card_id,rows); return rows;
 }
@@ -1077,7 +1077,7 @@ async function reviewDatabaseChange(operation,row,options={}){
 }
 async function manageMemberRecord(memberNumber){if(!state.isDataMage)return;const rows=await loadTable("quiver_members","&member_number=eq."+encodeURIComponent(memberNumber));if(!rows.length){notify("Member record was not found.");return;}state.dbTable="quiver_members";state.dbRows=rows;state.dbOffset=0;state.dbSelected=0;state.view="database";await renderDatabase();}
 
-function databaseHeaders(extra={}) { return {apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session?.access_token || state.config.supabaseAnonKey}`,accept:"application/json",...extra}; }
+function databaseHeaders(extra={}) { return {apikey:state.config.supabaseAnonKey,...(state.session?.access_token?{authorization:`Bearer ${state.session.access_token}`} : {}),accept:"application/json",...extra}; }
 async function loadDatabaseRows() {
   const key=DATABASE_TABLES[state.dbTable].key;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${state.dbTable}?select=*&order=${encodeURIComponent(key)}.asc`;
@@ -1304,7 +1304,7 @@ async function getConfig() {
   if (!response.ok) throw new Error("Supabase configuration is not available.");
   const cfg = await response.json();
   if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) throw new Error("Supabase URL and anon key have not been set.");
-  state.config={supabaseUrl:cfg.supabaseUrl,supabaseAnonKey:cfg.supabaseAnonKey};
+  state.config={supabaseUrl:cfg.supabaseUrl,supabaseAnonKey:cfg.supabaseAnonKey,writeEnabled:cfg.writeEnabled!==false};
 }
 function showSetup(message) {
   content.innerHTML = `<section class="setup-box"><div class="eyebrow">Dashboard setup</div><h1>Quiver data connection is not ready</h1><p>${esc(message||"Set the Supabase URL and publishable key, apply the Quiver migrations, and import the workbook snapshot.")}</p><p>For a local preview, run <code>python scripts/prepare_snapshot.py /path/to/QUIVER_Formula_Dashboard.xlsx</code>, then start <code>node dev-server.mjs</code>.</p><p class="small-muted">The public dashboard shows member names, results and scorecard histories.</p></section>`;

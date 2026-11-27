@@ -167,9 +167,16 @@ tr.clickable:hover td { background: #f8faf7; }
 .card-item:hover, .card-item.selected { border-color: #b9d0ae; background: #fbfdf9; }
 .card-symbol { width: 36px; height: 36px; display: grid; flex: 0 0 36px; place-items: center; border-radius: 10px; background: #edf4e7; color: #567c4e; }
 .card-item strong, .card-item small { display: block; }
+.card-summary { min-width: 0; flex: 1; }
+.member-profile-link, .card-event-link { border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.member-profile-link:hover .member-name, .card-event-link:hover { color: #4e7851; text-decoration: underline; }
+.card-name-link { display: block; }
+.card-event-link { color: #718075; font-size: inherit; }
 .card-item strong { color: #324536; font-size: 12px; }
 .card-item small { margin-top: 4px; color: #8d978f; font-size: 10px; }
-.card-arrow { margin-left: auto; color: #8b988d; font-size: 18px; }
+.card-arrow { margin-left: auto; border: 0; background: none; color: #55734f; font-size: 18px; cursor: pointer; }
+.card-arrow:hover { color: #274e35; }
+.member-profile-link:focus-visible, .card-event-link:focus-visible, .card-arrow:focus-visible { outline: 2px solid #6d965f; outline-offset: 3px; border-radius: 3px; }
 .round-block { margin-bottom: 16px; overflow: hidden; border: 1px solid #e4ebe2; border-radius: 11px; background: #fff; }
 .round-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #edf1ec; background: #fafcf9; }
 .round-head strong { color: #3b5140; font-size: 13px; }

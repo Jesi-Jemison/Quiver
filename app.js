@@ -2,7 +2,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const content = $("#content");
 const state = {
-  data: null, config: null, session: null, isAdmin: false, myArcher: null, view: "overview", selectedMember: null,
+  data: null, config: null, session: null, isAdmin: false, myArcher: null, profile: null, view: "overview", selectedMember: null,
   selectedEvent: null, selectedCard: null, cardsLoaded: false, endsCache: new Map(),
   memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "alphabetical", activeTrendPeriod: "yearly", eventLayout: "cards", resultLayout: "table", showUpcoming: true, upcomingCollapsed: false, memberEventFilter: "attended", scorecardLayout: "card",
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
@@ -604,11 +604,11 @@ function renderMyArcher() {
     const member=state.data.members.find(m=>m.member_number===claim.member_number);
     const catalogue=new Map((state.data.milestone_catalogue||[]).map(rule=>[rule.milestone_id,rule]));
     const badges=member?(state.data.milestones||[]).filter(item=>item.member_number===member.member_number&&catalogue.get(item.milestone_id)?.display_as_badge!==false).sort((a,b)=>String(b.occurrence_date).localeCompare(String(a.occurrence_date))):[];
-    content.innerHTML=`${head("My Archer","Your account is linked to this member record.","Personal profile")}<section class="panel"><div class="profile-top"><div class="profile-initial">♙</div><div class="profile-heading"><div class="eyebrow">Approved Archer profile · ${esc(claim.member_number)}</div><h1>${esc(member?.name||"Member record")}</h1><p>Lifetime attended ${number(member?.lifetime_attended_events)} shoots · Last attended ${dateLabel(member?.last_attended)}</p></div>${member?`<button class="primary-button" data-action="member" data-member="${esc(member.member_number)}">Open Archer profile</button>`:""}</div><div class="callout">Your linked Archer profile uses the club’s event and scorecard records. Organisers manage the underlying records.</div><section class="member-badge-summary"><h2>Milestone badges</h2><div class="member-badge-list">${badges.map(item=>`<span class="member-badge">${milestoneIcon(catalogue.get(item.milestone_id))}<strong>${esc(item.milestone_name||catalogue.get(item.milestone_id)?.milestone_name||item.milestone_id)}</strong><small>${dateLabel(item.occurrence_date)} · ${esc(item.status||"Recorded")}</small></span>`).join("")||`<div class="empty-state">No enabled milestone badges are recorded for this Archer.</div>`}</div></section></section>`;return;
+    content.innerHTML=`${head("Archer Profile","Your account is linked to this member record.","Personal profile")}${archerAvatarPanel()}<section class="panel"><div class="profile-top"><div class="profile-initial">♙</div><div class="profile-heading"><div class="eyebrow">Approved Archer profile · ${esc(claim.member_number)}</div><h1>${esc(member?.name||"Member record")}</h1><p>Lifetime attended ${number(member?.lifetime_attended_events)} shoots · Last attended ${dateLabel(member?.last_attended)}</p></div>${member?`<button class="primary-button" data-action="member" data-member="${esc(member.member_number)}">Open Archer profile</button>`:""}</div><div class="callout">Your linked Archer profile uses the club’s event and scorecard records. Data Mages manage the underlying records.</div><section class="member-badge-summary"><h2>Milestone badges</h2><div class="member-badge-list">${badges.map(item=>`<span class="member-badge">${milestoneIcon(catalogue.get(item.milestone_id))}<strong>${esc(item.milestone_name||catalogue.get(item.milestone_id)?.milestone_name||item.milestone_id)}</strong><small>${dateLabel(item.occurrence_date)} · ${esc(item.status||"Recorded")}</small></span>`).join("")||`<div class="empty-state">No enabled milestone badges are recorded for this Archer.</div>`}</div></section></section>`;$ ("#avatar-upload-form")?.addEventListener("submit",uploadArcherAvatar);return;
   }
-  if(claim){const status=claim.claim_status||"pending";content.innerHTML=`${head("My Archer","Your profile link is awaiting an Data Mage review.","Personal profile")}<section class="panel"><div class="eyebrow">${status==="rejected"?"Request needs review":"Request submitted"}</div><h1>${esc(state.data.members.find(m=>m.member_number===claim.member_number)?.name||claim.member_number||"Archer profile")}</h1><p class="small-muted">Status: ${esc(status)} · Requested ${dateLabel(claim.requested_at)}</p><div class="callout">A Data Mage checks that each account is linked to the correct member record. Contact a Data Mage if this request was rejected or needs changing.</div></section>`;return;}
+  if(claim){const status=claim.claim_status||"pending";content.innerHTML=`${head("Archer Profile","Your profile link is awaiting Data Mage review.","Personal profile")}${archerAvatarPanel()}<section class="panel"><div class="eyebrow">${status==="rejected"?"Request needs review":"Request submitted"}</div><h1>${esc(state.data.members.find(m=>m.member_number===claim.member_number)?.name||claim.member_number||"Archer profile")}</h1><p class="small-muted">Status: ${esc(status)} · Requested ${dateLabel(claim.requested_at)}</p><div class="callout">A Data Mage checks that each account is linked to the correct member record. Contact a Data Mage if this request was rejected or needs changing.</div></section>`;$ ("#avatar-upload-form")?.addEventListener("submit",uploadArcherAvatar);return;}
   const members=[...state.data.members].sort((a,b)=>a.name.localeCompare(b.name));
-  content.innerHTML=`${head("My Archer","Request a link between your sign-in and your own club member record.","Personal profile")}<section class="panel auth-panel-inline"><h2>Choose your member record</h2><p class="small-muted">Your request stays pending until an Data Mage confirms the match. Each member record can be linked to one account.</p><form id="archer-request-form" class="login-form"><label><span class="small-muted">Search member name</span><input class="filter-input" id="archer-search" type="search" placeholder="Start typing your name" autocomplete="off"><select class="filter-select" name="member_number" id="archer-member" required><option value="">Choose your matching member record</option>${members.map(m=>`<option value="${esc(m.member_number)}">${esc(m.name)} · #${esc(m.member_number)}</option>`).join("")}</select></label><button class="primary-button" type="submit">Request Archer profile link</button><div class="login-message" id="archer-message" role="status"></div></form></section>`;
+  content.innerHTML=`${head("Archer Profile","Request a link between your sign-in and your own club member record.","Personal profile")}${archerAvatarPanel()}<section class="panel auth-panel-inline"><h2>Choose your member record</h2><p class="small-muted">Your request stays pending until Data Mage confirms the match. Each member record can be linked to one account.</p><form id="archer-request-form" class="login-form"><label><span class="small-muted">Search member name</span><input class="filter-input" id="archer-search" type="search" placeholder="Start typing your name" autocomplete="off"><select class="filter-select" name="member_number" id="archer-member" required><option value="">Choose your matching member record</option>${members.map(m=>`<option value="${esc(m.member_number)}">${esc(m.name)} · #${esc(m.member_number)}</option>`).join("")}</select></label><button class="primary-button" type="submit">Request Archer profile link</button><div class="login-message" id="archer-message" role="status"></div></form></section>`;
   $("#archer-search").addEventListener("input",event=>{const q=event.target.value.trim().toLowerCase();const select=$("#archer-member");const options=[...select.options];options.forEach((option,index)=>{if(index===0)return;option.hidden=q.length>0&&!option.textContent.toLowerCase().includes(q)})});
   $("#archer-request-form").addEventListener("submit",requestArcherProfile);
 }
@@ -742,9 +742,37 @@ async function loadMyArcher(){
   const response=await fetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
   const rows=await response.json();return rows[0]||null;
 }
+async function loadArcherProfile(){
+  if(!state.session?.user?.id)return null;
+  const base=state.config.supabaseUrl.replace(/\/$/,"");
+  try{
+    const url=`${base}/rest/v1/quiver_profiles?select=*&user_id=eq.${encodeURIComponent(state.session.user.id)}&limit=1`;
+    const response=await fetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
+    const profile=(await response.json())[0]||null;if(!profile?.avatar_path)return profile;
+    const signed=await fetch(`${base}/storage/v1/object/sign/quiver-avatars/${profile.avatar_path}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({expiresIn:3600})});
+    if(signed.ok){const data=await signed.json();profile.avatar_url=data.signedURL?.startsWith("http")?data.signedURL:`${base}/storage/v1${data.signedURL}`;}
+    return profile;
+  }catch{return null}
+}
+function archerAvatarPanel(){
+  const url=state.profile?.avatar_url;
+  return `<section class="panel archer-avatar-panel"><div class="profile-top"><div class="profile-initial avatar-preview">${url?`<img src="${esc(url)}" alt="Your avatar">`:"♙"}</div><div class="profile-heading"><h2>Your profile photo</h2><p class="small-muted">Upload a PNG, JPEG or WebP image up to 5 MB. Only your account and Data Mage reviewers can access this private file.</p></div></div><form id="avatar-upload-form" class="login-form"><label><span class="small-muted">Choose an avatar</span><input id="avatar-file" type="file" accept="image/png,image/jpeg,image/webp" required></label><button class="secondary-button" type="submit">Upload photo</button><div class="login-message" id="avatar-message" role="status"></div></form></section>`;
+}
+async function uploadArcherAvatar(event){
+  event.preventDefault();const file=$("#avatar-file")?.files?.[0];const msg=$("#avatar-message");if(!file||!msg)return;
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024){msg.textContent="Choose a PNG, JPEG or WebP under 5 MB.";return;}
+  const base=state.config.supabaseUrl.replace(/\/$/,"");const ext=file.type==="image/jpeg"?"jpg":file.type.split("/")[1];const path=`${state.session.user.id}/avatar.${ext}`;
+  try{
+    let response=await fetch(`${base}/storage/v1/object/quiver-avatars/${path}`,{method:"POST",headers:databaseHeaders({"content-type":file.type,"x-upsert":"true"}),body:file});
+    if(!response.ok)throw new Error(await response.text());
+    response=await fetch(`${base}/rest/v1/quiver_profiles?on_conflict=user_id`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify({user_id:state.session.user.id,email:state.session.user.email,avatar_path:path,updated_at:new Date().toISOString()})});
+    if(!response.ok)throw new Error(await response.text());
+    state.profile=await loadArcherProfile();renderMyArcher();notify("Profile photo updated.");
+  }catch(error){msg.textContent=error.message||"Could not upload this photo."}
+}
 async function loadRemoteData() {
   content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading member, event and milestone records…</p></section>`;
-  state.isAdmin=await checkIsAdmin();state.myArcher=await loadMyArcher();
+  state.isAdmin=await checkIsAdmin();state.myArcher=await loadMyArcher();state.profile=await loadArcherProfile();
   const [metaRows,members,events,results,milestones,catalogue,coverage,monthly,yearly,sourceUrls,dataQuality] = await Promise.all([
     loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results"),loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue"),loadTable("quiver_coverage"),loadTable("quiver_growth_monthly"),loadTable("quiver_growth_yearly"),
     state.isAdmin?loadTable("quiver_source_urls"):Promise.resolve([]),state.isAdmin?loadTable("quiver_data_quality"):Promise.resolve([])
@@ -754,7 +782,7 @@ async function loadRemoteData() {
   setData(meta,{meta,members,events,results,milestones,milestone_catalogue:catalogue,coverage,growth_monthly:monthly,growth_yearly:yearly,source_urls:sourceUrls,data_quality:dataQuality,localMode:false});
 }
 async function start() {
-  $("#signout").addEventListener("click",async()=>{sessionStorage.removeItem("quiverSession");state.session=null;state.isAdmin=false;state.myArcher=null;state.view="overview";await loadRemoteData()});
+  $("#signout").addEventListener("click",async()=>{sessionStorage.removeItem("quiverSession");state.session=null;state.isAdmin=false;state.myArcher=null;state.profile=null;state.view="overview";await loadRemoteData()});
   $("#auth-open").addEventListener("click",showAuthModal);
   $("#account-avatar").addEventListener("click",()=>navigate("my-archer"));
   $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));

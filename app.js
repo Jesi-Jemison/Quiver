@@ -223,30 +223,29 @@ function eventCard(event) {
   return `<div class="event-card" data-action="event" data-event="${esc(event.event_key)}"><div class="event-date"><b>${esc(day)}</b><small>${esc(month)}</small></div><div><div class="event-title">${esc(event.event_name)}</div><div class="event-meta">${number(event.attended_count)} attended · ${number(event.no_show_count)} registered no-shows · ${esc(event.event_id || "")}</div></div><div class="event-count"><b>${number(event.registered_count)}</b>registered</div></div>`;
 }
 function renderMembers() {
-  const d = state.data;
-  const search = state.memberQuery.trim().toLowerCase();
-  const filters = state.memberFilters || { division:"All", class_name:"All", gender:"All", round_name:"All", activity:"All" };
-  let members = (d.members || []).filter(m => {
-    const results = (d.results || []).filter(r => r.member_number === m.member_number);
-    if (search && !`${m.name} ${m.member_number} ${m.original_name || ""}`.toLowerCase().includes(search)) return false;
-    if (filters.division !== "All" && (m.most_common_division || m.last_division) !== filters.division) return false;
-    if (filters.class_name !== "All" && m.last_class !== filters.class_name) return false;
-    if (filters.gender !== "All" && m.last_gender !== filters.gender) return false;
-    if (filters.round_name !== "All" && !results.some(r => r.round_name === filters.round_name)) return false;
-    if (filters.activity !== "All" && (activeMember(m) ? "Active" : "Inactive") !== filters.activity) return false;
+  const d=state.data; const search=state.memberQuery.trim().toLowerCase();
+  const summaries=new Map((d.members||[]).map(member=>[member.member_number,memberInsights(member.member_number)]));
+  const filters=state.memberFilters||{division:"All",class_name:"All",gender:"All",round_name:"All",activity:"All"};
+  const divisions=[...new Set([...summaries.values()].map(x=>x.recentDivision).filter(x=>x&&x!=="—"))].sort();
+  const classes=[...new Set([...summaries.values()].map(x=>x.latestClass).filter(x=>x&&x!=="—"))].sort();
+  let members=(d.members||[]).filter(member=>{
+    const summary=summaries.get(member.member_number);
+    const rows=summary?.rows||[];
+    if(search&&!`${member.name} ${member.member_number} ${member.original_name||""}`.toLowerCase().includes(search))return false;
+    if(filters.division!=="All"&&summary?.recentDivision!==filters.division)return false;
+    if(filters.class_name!=="All"&&summary?.latestClass!==filters.class_name)return false;
+    if(filters.gender!=="All"&&member.last_gender!==filters.gender)return false;
+    if(filters.round_name!=="All"&&!rows.some(row=>row.round_name===filters.round_name))return false;
+    if(filters.activity!=="All"&&(activeMember(member)?"Active":"Inactive")!==filters.activity)return false;
     return true;
   }).sort((a,b)=>a.name.localeCompare(b.name));
-  content.innerHTML = `${head("Member directory", "Look up every recorded member, review their lifetime participation, and filter by activity, bow division, latest class, gender or round.", "Members")}<section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="member-search" value="${esc(state.memberQuery)}" placeholder="Search name or member number" /></div>${selectFilter("Division", "member-division", [...new Set(d.members.map(m=>m.most_common_division||m.last_division).filter(Boolean))].sort(), filters.division)}${selectFilter("Class", "member-class", [...new Set(d.members.map(m=>m.last_class).filter(Boolean))].sort(), filters.class_name)}${selectFilter("Gender", "member-gender", [...new Set(d.members.map(m=>m.last_gender).filter(Boolean))].sort(), filters.gender)}${selectFilter("Round", "member-round", valuesFor("round_name"), filters.round_name)}${selectFilter("Activity", "member-activity", ["Active","Inactive"], filters.activity || "All")}</div><div class="table-scroll"><table><thead><tr><th>Member</th><th>Activity</th><th>Attended</th><th>No-shows</th><th>First attended</th><th>Last attended</th><th>Division / latest class</th><th>Avg / accuracy</th></tr></thead><tbody>${members.length ? members.map(m=>`<tr class="clickable" data-action="member" data-member="${esc(m.member_number)}"><td><span class="member-name">${esc(m.name)}</span><span class="member-id">#${esc(m.member_number)}</span></td><td>${badge(activeMember(m)?"Active":"Inactive")}</td><td>${number(m.lifetime_attended_events)}</td><td>${number(m.registered_no_shows)}</td><td>${dateLabel(m.first_attended)}</td><td>${dateLabel(m.last_attended)}</td><td>${esc(m.most_common_division||m.last_division||"—")}<div class="small-muted">${esc(m.last_class||"Class not recorded")}</div></td><td><span class="score-value">${number(m.average_arrow_score,2)}</span><div class="small-muted">${pct(m.overall_accuracy)}</div></td></tr>`).join("") : `<tr><td class="empty-row" colspan="8">No members match these filters.</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">${number(members.length)} members shown. Member numbers are generated for this dashboard and are not official club IDs.</span></div></section>`;
-  $("#member-search")?.addEventListener("input", e => { state.memberQuery = e.target.value; renderMembers(); const input=$("#member-search"); input.focus(); input.setSelectionRange(input.value.length,input.value.length); });
-  bindFilter("member-division", "division", renderMembers, "memberFilters");
-  bindFilter("member-class", "class_name", renderMembers, "memberFilters");
-  bindFilter("member-gender", "gender", renderMembers, "memberFilters");
-  bindFilter("member-round", "round_name", renderMembers, "memberFilters");
-  bindFilter("member-activity", "activity", renderMembers, "memberFilters");
-}
-function bindFilter(id, key, callback, stateKey) {
-  const el = document.getElementById(id);
-  if (el) el.addEventListener("change", e => { state[stateKey] ||= { division:"All", class_name:"All", gender:"All", round_name:"All" }; state[stateKey][key] = e.target.value; callback(); });
+  content.innerHTML=`${head("Member directory","Search members and compare their activity, attendance history, latest class and most frequent recent division.","Members")}<section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="member-search" value="${esc(state.memberQuery)}" placeholder="Search name or member number" /></div>${selectFilter("Division · latest 12 months","member-division",divisions,filters.division)}${selectFilter("Last class","member-class",classes,filters.class_name)}${selectFilter("Gender","member-gender",[...new Set(d.members.map(m=>m.last_gender).filter(Boolean))].sort(),filters.gender)}${selectFilter("Round","member-round",valuesFor("round_name"),filters.round_name)}${selectFilter("Activity","member-activity",["Active","Inactive"],filters.activity||"All")}</div><div class="table-scroll"><table><thead><tr><th>Member</th><th>Activity</th><th>Registered</th><th>Attended</th><th>First seen</th><th>Last seen</th><th>Frequent division · latest 12 months</th><th>Last recorded class</th><th>Avg / accuracy</th></tr></thead><tbody>${members.length?members.map(member=>{const summary=summaries.get(member.member_number);return `<tr class="clickable" data-action="member" data-member="${esc(member.member_number)}"><td><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></td><td>${badge(activeMember(member)?"Active":"Inactive")}</td><td>${number(summary.registered)}</td><td>${number(summary.attended)}</td><td>${dateLabel(summary.firstSeen)}</td><td>${dateLabel(summary.lastSeen)}</td><td>${esc(summary.recentDivision)}${summary.recentDivisionCounts[0]?`<div class="small-muted">${number(summary.recentDivisionCounts[0].count)} recorded events</div>`:""}</td><td>${esc(summary.latestClass)}</td><td><span class="score-value">${number(member.average_arrow_score,2)}</span><div class="small-muted">${pct(member.overall_accuracy)}</div></td></tr>`}).join(""):`<tr><td class="empty-row" colspan="9">No members match these filters.</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">${number(members.length)} members shown. Division frequency counts distinct recorded events in the 12 months ending with each member last appearing in the records.</span></div></section>`;
+  $("#member-search")?.addEventListener("input",e=>{state.memberQuery=e.target.value;renderMembers();const input=$("#member-search");input.focus();input.setSelectionRange(input.value.length,input.value.length)});
+  bindFilter("member-division","division",renderMembers,"memberFilters");
+  bindFilter("member-class","class_name",renderMembers,"memberFilters");
+  bindFilter("member-gender","gender",renderMembers,"memberFilters");
+  bindFilter("member-round","round_name",renderMembers,"memberFilters");
+  bindFilter("member-activity","activity",renderMembers,"memberFilters");
 }
 function renderMemberProfile(memberNumber) {
   const m = state.data.members.find(x => x.member_number === memberNumber);

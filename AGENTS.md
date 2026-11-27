@@ -8,5 +8,5 @@
 - `M` equals zero points; `X` equals ten and remains a distinct mark. Unknown, blank, or unverified arrows are not misses.
 - The workbook is a snapshot through 22 November 2026. Label it as a snapshot and never claim it refreshes automatically.
 - Keep new database objects additive and prefixed `quiver_`. Do not modify or delete existing `swfa.*` records.
-- The deployed dashboard is for authenticated organisers. Keep Supabase RLS enabled, and never put a service-role key in browser code, Git, or Vercel client variables.
+- Dashboard, event, result, milestone, and scorecard reads are public by user request. Keep source review and data-quality tables private; require authentication and the Quiver admin allowlist for all record changes. Never put a service-role key in browser code, Git, or Vercel client variables.
 - Mark milestone results provisional until the club validates the corresponding rule and evidence.

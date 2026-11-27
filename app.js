@@ -2,7 +2,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const content = $("#content");
 const state = {
-  data: null, config: null, session: null, isAdmin: false, myArcher: null, profile: null, view: "overview", selectedMember: null,
+  data: null, config: null, session: null, isAdmin: false, isDataMage: false, currentRole: "member", myArcher: null, profile: null, view: "overview", selectedMember: null,
   selectedEvent: null, selectedCard: null, cardsLoaded: false, endsCache: new Map(),
   memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "alphabetical", activeTrendPeriod: "yearly", eventLayout: "cards", resultLayout: "table", showUpcoming: true, upcomingCollapsed: false, memberEventFilter: "attended", scorecardLayout: "card",
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
@@ -201,6 +201,7 @@ function setData(meta, snapshot) {
   $("#account-avatar").classList.toggle("hidden", !state.session);
   $("#my-archer-nav").classList.toggle("hidden", !state.session || state.data.localMode);
   $("#database-nav").classList.toggle("hidden", !state.isAdmin || state.data.localMode);
+  $("#data-mage-nav").classList.toggle("hidden", !state.isDataMage || state.data.localMode);
   render();
 }
 function snapshotBanner() {
@@ -528,7 +529,7 @@ async function getCardEnds(card) {
 function renderMilestones() {
   const catalogue=state.data.milestone_catalogue||[]; const earned=state.data.milestones||[];
   const publicCatalogue=catalogue.filter(rule=>rule.display_in_master!==false);
-  const listed=state.isAdmin?catalogue:publicCatalogue;
+  const listed=state.isDataMage?catalogue:publicCatalogue;
   const q=state.milestoneQuery.toLowerCase().trim();
   const categories=[...new Set(listed.map(rule=>rule.category).filter(Boolean))].sort();
   const category=state.milestoneCategory||"All";
@@ -538,7 +539,7 @@ function renderMilestones() {
   const displayReady=catalogue.length>0&&catalogue.every(rule=>Object.prototype.hasOwnProperty.call(rule,"display_in_master")&&Object.prototype.hasOwnProperty.call(rule,"display_as_badge"));
   const masterCount=catalogue.filter(rule=>rule.display_in_master!==false).length;
   const badgeCount=catalogue.filter(rule=>rule.display_as_badge!==false).length;
-  content.innerHTML=`${head("Milestones",state.isAdmin?"Review the complete catalogue and choose which milestones appear in the master list and Archer profile badges.":"Browse milestones currently displayed to members and review recorded evidence.","Member milestones")}<div class="coverage-grid"><div class="coverage-stat"><b>${number(state.isAdmin?catalogue.length:publicCatalogue.length)}</b><span>${state.isAdmin?"Milestones in the full catalogue":"Milestones in the master view"}</span></div><div class="coverage-stat"><b>${number(masterCount)}</b><span>Enabled in master view</span></div><div class="coverage-stat"><b>${number(badgeCount)}</b><span>Enabled as profile badges</span></div><div class="coverage-stat"><b>${number(earned.length)}</b><span>Recorded evidence rows</span></div><div class="coverage-stat"><b>${number(provisional)}</b><span>Provisional evidence rows</span></div></div>${state.isAdmin?`<div class="callout milestone-admin-note"><strong>Admin display controls:</strong> ${displayReady?"changes save to the Quiver database immediately. Hidden milestones stay in this admin catalogue so you can turn them back on later.":"apply supabase/migrations/202611270002_quiver_milestone_display_controls.sql in Supabase before changing display settings."}</div>`:""}<section class="panel" style="margin-bottom:16px">${panelTitle("Attendance milestones","Progress for lifetime shoot-count rules enabled in the master view.")}<div class="milestone-grid">${journeyRules.map(rule=>{const target=Number(rule.threshold);const eligible=state.data.members.filter(member=>(Number(member.lifetime_attended_events)||0)>=target).length;return `<article class="milestone-card"><div class="milestone-top">${milestoneIcon(rule)}<span class="small-muted">${number(eligible)} members</span></div><h3>${esc(rule.milestone_name||rule.milestone_id)}</h3><p>${number(target)} attended shoots · recalculated from result rows</p></article>`}).join("")||`<div class="empty-state">No attendance-count milestones are enabled in the master view.</div>`}</div></section><section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="milestone-search" value="${esc(state.milestoneQuery)}" placeholder="Search milestones or rules" /></div>${selectFilter("Category","milestone-category",categories,category)}</div><div class="table-scroll"><table><thead><tr><th>Milestone</th><th>Category</th><th>Rule threshold</th><th>Evaluation</th><th>Recorded evidence</th><th>Badge artwork</th>${state.isAdmin?`<th>Master view</th><th>Profile badge</th>`:""}</tr></thead><tbody>${shown.map(rule=>{const count=earned.filter(item=>item.milestone_id===rule.milestone_id).length;const simple=String(rule.measure||"").toLowerCase()==="shoots";const computed=simple?state.data.members.filter(member=>(Number(member.lifetime_attended_events)||0)>=Number(rule.threshold)).length:null;return `<tr><td><span class="member-name">${esc(rule.milestone_name||rule.milestone_id)}</span><span class="member-id">${esc(rule.milestone_id)}</span></td><td>${esc(rule.category||"—")}</td><td>${esc(rule.threshold??"—")} ${esc(rule.measure||"")}</td><td>${badge(simple?"Computed · provisional":"Evidence only · rule review")}</td><td>${computed===null?number(count):`${number(computed)} threshold met`} <span class="small-muted">${computed===null?"recorded rows":"members"}</span></td><td>${state.isAdmin?milestoneArtworkPicker(rule,!displayReady):milestoneIcon(rule)}</td>${state.isAdmin?`<td>${milestoneDisplayToggle(rule,"display_in_master","Show in master view",!displayReady)}</td><td>${milestoneDisplayToggle(rule,"display_as_badge","Show as Archer badge",!displayReady)}</td>`:""}</tr>`}).join("")||`<tr><td colspan="${state.isAdmin?8:6}" class="empty-row">No milestones match your search.</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">${state.isAdmin?"The full catalogue remains visible here. Public master views and Archer badges follow the switches above.":"Only milestones enabled for the master view are shown."} Exact lifetime shoot-count rules are computed; other rules remain evidence-only pending club review.</span></div></section><section class="panel" style="margin-top:16px">${panelTitle("Member milestone lookup","Open a member profile to see attendance progress and enabled milestone badges.")}<div class="table-scroll"><table><thead><tr><th>Member</th><th>Lifetime attended</th><th>Recorded evidence</th><th>Provisional</th></tr></thead><tbody>${state.data.members.map(member=>{const records=earned.filter(item=>item.member_number===member.member_number);return `<tr class="clickable" data-action="member" data-member="${esc(member.member_number)}"><td><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></td><td>${number(member.lifetime_attended_events)}</td><td>${number(records.length)}</td><td>${number(records.filter(item=>String(item.status).toLowerCase().includes("provisional")).length)}</td></tr>`}).join("")}</tbody></table></div></section>`;
+  content.innerHTML=`${head("Milestones",state.isDataMage?"Review the complete catalogue and choose which milestones appear in the master list and Archer profile badges.":"Browse milestones currently displayed to members and review recorded evidence.","Member milestones")}<div class="coverage-grid"><div class="coverage-stat"><b>${number(state.isDataMage?catalogue.length:publicCatalogue.length)}</b><span>${state.isDataMage?"Milestones in the full catalogue":"Milestones in the master view"}</span></div><div class="coverage-stat"><b>${number(masterCount)}</b><span>Enabled in master view</span></div><div class="coverage-stat"><b>${number(badgeCount)}</b><span>Enabled as profile badges</span></div><div class="coverage-stat"><b>${number(earned.length)}</b><span>Recorded evidence rows</span></div><div class="coverage-stat"><b>${number(provisional)}</b><span>Provisional evidence rows</span></div></div>${state.isDataMage?`<div class="callout milestone-admin-note"><strong>Admin display controls:</strong> ${displayReady?"changes save to the Quiver database immediately. Hidden milestones stay in this admin catalogue so you can turn them back on later.":"apply supabase/migrations/202611270002_quiver_milestone_display_controls.sql in Supabase before changing display settings."}</div>`:""}<section class="panel" style="margin-bottom:16px">${panelTitle("Attendance milestones","Progress for lifetime shoot-count rules enabled in the master view.")}<div class="milestone-grid">${journeyRules.map(rule=>{const target=Number(rule.threshold);const eligible=state.data.members.filter(member=>(Number(member.lifetime_attended_events)||0)>=target).length;return `<article class="milestone-card"><div class="milestone-top">${milestoneIcon(rule)}<span class="small-muted">${number(eligible)} members</span></div><h3>${esc(rule.milestone_name||rule.milestone_id)}</h3><p>${number(target)} attended shoots · recalculated from result rows</p></article>`}).join("")||`<div class="empty-state">No attendance-count milestones are enabled in the master view.</div>`}</div></section><section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="milestone-search" value="${esc(state.milestoneQuery)}" placeholder="Search milestones or rules" /></div>${selectFilter("Category","milestone-category",categories,category)}</div><div class="table-scroll"><table><thead><tr><th>Milestone</th><th>Category</th><th>Rule threshold</th><th>Evaluation</th><th>Recorded evidence</th><th>Badge artwork</th>${state.isDataMage?`<th>Master view</th><th>Profile badge</th>`:""}</tr></thead><tbody>${shown.map(rule=>{const count=earned.filter(item=>item.milestone_id===rule.milestone_id).length;const simple=String(rule.measure||"").toLowerCase()==="shoots";const computed=simple?state.data.members.filter(member=>(Number(member.lifetime_attended_events)||0)>=Number(rule.threshold)).length:null;return `<tr><td><span class="member-name">${esc(rule.milestone_name||rule.milestone_id)}</span><span class="member-id">${esc(rule.milestone_id)}</span></td><td>${esc(rule.category||"—")}</td><td>${esc(rule.threshold??"—")} ${esc(rule.measure||"")}</td><td>${badge(simple?"Computed · provisional":"Evidence only · rule review")}</td><td>${computed===null?number(count):`${number(computed)} threshold met`} <span class="small-muted">${computed===null?"recorded rows":"members"}</span></td><td>${state.isDataMage?milestoneArtworkPicker(rule,!displayReady):milestoneIcon(rule)}</td>${state.isDataMage?`<td>${milestoneDisplayToggle(rule,"display_in_master","Show in master view",!displayReady)}</td><td>${milestoneDisplayToggle(rule,"display_as_badge","Show as Archer badge",!displayReady)}</td>`:""}</tr>`}).join("")||`<tr><td colspan="${state.isDataMage?8:6}" class="empty-row">No milestones match your search.</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">${state.isDataMage?"The full catalogue remains visible here. Public master views and Archer badges follow the switches above.":"Only milestones enabled for the master view are shown."} Exact lifetime shoot-count rules are computed; other rules remain evidence-only pending club review.</span></div></section><section class="panel" style="margin-top:16px">${panelTitle("Member milestone lookup","Open a member profile to see attendance progress and enabled milestone badges.")}<div class="table-scroll"><table><thead><tr><th>Member</th><th>Lifetime attended</th><th>Recorded evidence</th><th>Provisional</th></tr></thead><tbody>${state.data.members.map(member=>{const records=earned.filter(item=>item.member_number===member.member_number);return `<tr class="clickable" data-action="member" data-member="${esc(member.member_number)}"><td><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></td><td>${number(member.lifetime_attended_events)}</td><td>${number(records.length)}</td><td>${number(records.filter(item=>String(item.status).toLowerCase().includes("provisional")).length)}</td></tr>`}).join("")}</tbody></table></div></section>`;
   $("#milestone-search")?.addEventListener("input",event=>{state.milestoneQuery=event.target.value;renderMilestones();const input=$("#milestone-search");input.focus();input.setSelectionRange(input.value.length,input.value.length)});
   $("#milestone-category")?.addEventListener("change",event=>{state.milestoneCategory=event.target.value;renderMilestones()});
   $("[data-milestone-flag]").forEach(input=>input.addEventListener("change",()=>void saveMilestoneDisplay(input)));
@@ -560,7 +561,7 @@ function milestoneDisplayToggle(rule,field,label,disabled=false) {
   return `<label class="milestone-toggle"><input type="checkbox" data-milestone-flag="true" data-milestone="${esc(rule.milestone_id)}" data-field="${field}" aria-label="${esc(label)} for ${esc(rule.milestone_name||rule.milestone_id)}" ${rule[field]!==false?"checked":""} ${disabled?"disabled":""}><span></span></label>`;
 }
 async function saveMilestoneDisplay(input) {
-  if(!state.isAdmin||!state.session){notify("Sign in with an organiser account to change milestone display settings.");return;}
+  if(!state.isDataMage||!state.session){notify("Sign in with an Data Mage account to change milestone display settings.");return;}
   const field=input.dataset.field;
   if(!["display_in_master","display_as_badge"].includes(field)){notify("This milestone setting is not available.");return;}
   const rule=(state.data.milestone_catalogue||[]).find(item=>item.milestone_id===input.dataset.milestone);
@@ -568,12 +569,12 @@ async function saveMilestoneDisplay(input) {
   const previous=rule[field]!==false; const value=input.checked;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_milestone_catalogue?milestone_id=eq.${encodeURIComponent(rule.milestone_id)}`;
   const response=await fetch(url,{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=minimal"}),body:JSON.stringify({[field]:value})});
-  if(!response.ok){input.checked=previous;notify(response.status===400?"Apply the milestone display migration in Supabase, then refresh this page.":"Could not save the milestone setting. Confirm your organiser access and try again.");return;}
+  if(!response.ok){input.checked=previous;notify(response.status===400?"Apply the milestone display migration in Supabase, then refresh this page.":"Could not save the milestone setting. Confirm your Data Mage access and try again.");return;}
   rule[field]=value;notify("Milestone display setting saved.");renderMilestones();
 }
 
 async function saveMilestoneBadge(input) {
-  if(!state.isAdmin||!state.session)return;
+  if(!state.isDataMage||!state.session)return;
   const rule=(state.data.milestone_catalogue||[]).find(item=>item.milestone_id===input.dataset.milestone);
   if(!rule)return;
   const previous=String(rule.badge_url||"").split("/").pop();
@@ -587,6 +588,44 @@ async function saveMilestoneBadge(input) {
     rule.badge_url=badgeUrl;renderMilestones();notify("Milestone badge updated.");
   } catch(error) {input.value=previous;input.disabled=false;notify(error.message);}
 }
+async function renderDataMagePanel(){
+  if(!state.isDataMage){content.innerHTML=`${head("Data Mage","This panel is restricted to Data Mage accounts.","Access control")}<div class="callout">Data Mage access is required.</div>`;return;}
+  if(state.data.localMode){content.innerHTML=`${head("Data Mage","User requests, roles and milestone settings.","Access control")}<div class="callout">Connect the Supabase project and apply the approved permissions migrations to load account requests.</div>`;return;}
+  content.innerHTML=`${head("Data Mage","Review member claims, manage account roles and configure milestone visibility.","Super administration")}`+`<section class="panel"><div class="loading-state"><div class="spinner"></div><p>Loading account requests…</p></div></section>`;
+  try{
+    const [profiles,roles,claims]=await Promise.all([loadTable("quiver_profiles"),loadTable("quiver_user_roles"),loadTable("quiver_user_archers")]);
+    const roleByUser=new Map(roles.map(row=>[row.user_id,row]));
+    const profileByUser=new Map(profiles.map(row=>[row.user_id,row]));
+    const pending=claims.filter(row=>row.claim_status==="pending");
+    content.innerHTML=`${head("Data Mage","Review member claims, manage account roles and configure milestone visibility.","Super administration")}`+
+    `<section class="panel table-panel"><div class="panel-head"><div><h2 class="panel-title">Archer profile requests</h2><p class="panel-subtitle">Requests require a Data Mage decision before the account is linked.</p></div><span class="pill">${number(pending.length)} pending</span></div><div class="table-scroll"><table><thead><tr><th>Account</th><th>Requested member</th><th>Requested</th><th>Review</th></tr></thead><tbody>${pending.map(row=>`<tr><td>${esc(profileByUser.get(row.user_id)?.email||row.user_id)}</td><td>${esc(state.data.members.find(m=>m.member_number===row.member_number)?.name||row.member_number||"—")} <span class="member-id">#${esc(row.member_number||"")}</span></td><td>${dateLabel(row.requested_at)}</td><td><button class="secondary-button" data-claim-decision="approve" data-user="${esc(row.user_id)}">Approve</button> <button class="secondary-button" data-claim-decision="reject" data-user="${esc(row.user_id)}">Reject</button></td></tr>`).join("")||`<tr><td colspan="4">No pending Archer profile requests.</td></tr>`}</tbody></table></div></section>`+
+    `<section class="panel table-panel"><div class="panel-head"><div><h2 class="panel-title">Account roles</h2><p class="panel-subtitle">New accounts begin as Members. Assign Organizer access only when appropriate.</p></div></div><div class="table-scroll"><table><thead><tr><th>Account</th><th>Current role</th><th>Assign role</th></tr></thead><tbody>${profiles.map(profile=>{const role=roleByUser.get(profile.user_id)?.role||"member";return `<tr><td>${esc(profile.display_name||profile.email||profile.user_id)}<span class="member-id">${esc(profile.email||"")}</span></td><td>${esc(role)}</td><td><select class="filter-select" data-role-select="${esc(profile.user_id)}"><option value="member" ${role==="member"?"selected":""}>Member</option><option value="organizer" ${role==="organizer"?"selected":""}>Organizer</option><option value="data_mage" ${role==="data_mage"?"selected":""}>Data Mage</option></select> <button class="secondary-button" data-role-save="${esc(profile.user_id)}">Save role</button></td></tr>`}).join("")||`<tr><td colspan="3">No signed-in accounts are available.</td></tr>`}</tbody></table></div></section>`+
+    `<section class="panel"><h2>Milestone settings</h2><p class="small-muted">Visibility and badge defaults are managed in the Milestones workspace. Master list defaults on; profile badges default off.</p><button class="secondary-button" id="open-milestones">Manage milestones</button></section>`;
+    $("[data-claim-decision]").forEach(button=>button.addEventListener("click",()=>void reviewClaim(button)));
+    $("[data-role-save]").forEach(button=>button.addEventListener("click",()=>void assignRole(button)));
+    $("#open-milestones").addEventListener("click",()=>navigate("milestones"));
+  }catch(error){content.innerHTML=`${head("Data Mage","Review member claims, manage account roles and configure milestone visibility.","Super administration")}<div class="callout">The Data Mage migration is not available in the connected database yet, or the account directory could not be loaded. ${esc(error.message||"")}</div>`;}
+}
+async function reviewClaim(button){
+  button.disabled=true;
+  try{
+    const userId=button.dataset.user;const approve=button.dataset.claimDecision==="approve";
+    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_review_archer_claim`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,approve,note:null})});
+    if(!response.ok)throw new Error(await response.text());
+    notify(approve?"Archer profile approved.":"Archer profile request rejected.");await renderDataMagePanel();
+  }catch(error){button.disabled=false;notify(error.message||"Could not review the request.");}
+}
+async function assignRole(button){
+  const userId=button.dataset.roleSave;const newRole=$(`[data-role-select="${CSS.escape(userId)}"]`)?.value;
+  if(!newRole)return;
+  button.disabled=true;
+  try{
+    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_assign_user_role`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,new_role:newRole})});
+    if(!response.ok)throw new Error(await response.text());
+    notify("Account role updated.");await renderDataMagePanel();
+  }catch(error){button.disabled=false;notify(error.message||"Could not update this role.");}
+}
+
 function renderCoverage() {
   const rows = state.data.coverage || [];
   const years = [...rows].sort((a,b)=>String(a.year).localeCompare(String(b.year)));
@@ -673,6 +712,7 @@ function render() {
   else if (state.view==="milestones") renderMilestones();
   else if (state.view==="coverage") renderCoverage();
   else if (state.view==="my-archer") renderMyArcher();
+  else if (state.view==="data-mage") void renderDataMagePanel();
   else if (state.view==="database") void (state.dbRows.length||state.dbSelected!==null?renderDatabase():loadDatabaseRows().then(renderDatabase).catch(e=>notify(`Could not load database table: ${e.message}`)));
 }
 function navigate(view) { state.view=view; state.selectedMember=null; state.selectedEvent=null; if (view==="scorecards") void ensureScorecards().then(render); render(); }
@@ -736,6 +776,14 @@ async function checkIsAdmin(){
   if(!state.session?.access_token)return false;
   try{const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_is_admin`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});return response.ok&&await response.json()===true}catch{return false}
 }
+async function loadCurrentRole(){
+  if(!state.session?.access_token)return "member";
+  try{
+    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_current_role`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});
+    if(response.ok)return await response.json();
+  }catch{}
+  return await checkIsAdmin()?"organizer":"member";
+}
 async function loadMyArcher(){
   if(!state.session?.user?.id)return null;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers?select=*&user_id=eq.${encodeURIComponent(state.session.user.id)}&limit=1`;
@@ -772,7 +820,7 @@ async function uploadArcherAvatar(event){
 }
 async function loadRemoteData() {
   content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading member, event and milestone records…</p></section>`;
-  state.isAdmin=await checkIsAdmin();state.myArcher=await loadMyArcher();state.profile=await loadArcherProfile();
+  state.isAdmin=await checkIsAdmin();state.currentRole=await loadCurrentRole();state.isDataMage=state.currentRole==="data_mage";state.myArcher=await loadMyArcher();state.profile=await loadArcherProfile();
   const [metaRows,members,events,results,milestones,catalogue,coverage,monthly,yearly,sourceUrls,dataQuality] = await Promise.all([
     loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results"),loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue"),loadTable("quiver_coverage"),loadTable("quiver_growth_monthly"),loadTable("quiver_growth_yearly"),
     state.isAdmin?loadTable("quiver_source_urls"):Promise.resolve([]),state.isAdmin?loadTable("quiver_data_quality"):Promise.resolve([])

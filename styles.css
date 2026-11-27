@@ -347,3 +347,7 @@ tr.clickable:hover td { background: #f8faf7; }
 .member-badge > span { grid-row: span 2; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #e9f1e3; color: #51744c; }
 .member-badge strong { color: #344d37; font-size: 11px; }
 .member-badge small { color: #89948a; font-size: 10px; }
+
+.milestone-art { display: inline-block; width: 30px; height: 30px; object-fit: contain; vertical-align: middle; }
+.member-badge .milestone-art { width: 28px; height: 28px; grid-row: span 2; }
+.milestone-card .milestone-art { flex: 0 0 28px; }

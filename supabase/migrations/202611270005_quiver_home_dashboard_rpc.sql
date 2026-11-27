@@ -131,3 +131,46 @@ grant execute on function public.quiver_home_dashboard() to anon, authenticated;
 
 create index if not exists quiver_results_event_date_score_idx
   on public.quiver_results(event_date, member_number) where score>0;
+
+-- Filtered arrow histogram RPC avoids downloading every expanded end to the browser.
+create or replace function public.quiver_arrow_distribution(
+  p_year text default null,
+  p_division text default null,
+  p_class_name text default null
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = public
+as $$
+with marks as (
+  select upper(trim(mark.value)) as value
+  from public.quiver_ends e
+  join public.quiver_scorecards c on c.card_id=e.card_id
+  left join public.quiver_results r
+    on r.event_key=c.event_key and r.member_number=c.member_number
+  cross join lateral (values(e.arrow_1),(e.arrow_2),(e.arrow_3),(e.arrow_4),(e.arrow_5),(e.arrow_6)) as mark(value)
+  where e.verification ilike '%verified%'
+    and trim(coalesce(mark.value,'')) <> ''
+    and (p_year is null or extract(year from c.event_date)::integer=p_year::integer)
+    and (p_division is null or coalesce(nullif(trim(r.division),''),'Unspecified')=p_division)
+    and (p_class_name is null or coalesce(nullif(trim(r.class_name),''),'Unspecified')=p_class_name)
+),
+bins as (
+  select g.score,
+    count(*) filter (where m.value=g.score::text)
+      + case when g.score=10 then count(*) filter (where m.value='X') else 0 end as count
+  from generate_series(0,10) g(score)
+  left join marks m on m.value=g.score::text or (g.score=10 and m.value='X')
+  group by g.score
+)
+select jsonb_build_object(
+  'bins',coalesce((select jsonb_agg(jsonb_build_object('label',score::text,'count',count) order by score) from bins),'[]'::jsonb),
+  'misses',(select count(*) from marks where value='M'),
+  'xs',(select count(*) from marks where value='X')
+);
+$$;
+
+revoke all on function public.quiver_arrow_distribution(text,text,text) from public;
+grant execute on function public.quiver_arrow_distribution(text,text,text) to anon, authenticated;

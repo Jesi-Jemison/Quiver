@@ -880,3 +880,29 @@ button.calendar-event-chip{cursor:pointer}.calendar-event-chip.practice{border-l
 .milestone-card-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);font-size:.78rem}
 .dark-mode .calendar-event-chip{background:#22362a;color:#e3f0dd}.dark-mode .calendar-event-chip.practice{background:#3c3220}.dark-mode .calendar-event-chip.agm,.dark-mode .calendar-event-chip.presentation,.dark-mode .calendar-event-chip.anniversary,.dark-mode .calendar-event-chip.club-event{background:#223044}
 @media(max-width:760px){.calendar-month-nav{padding:10px}.calendar-month-panel{padding:8px}.club-calendar-grid{min-width:680px}.club-calendar-day{min-height:104px;padding:6px}.calendar-key{justify-content:flex-start;flex-wrap:wrap}.calendar-event-actions{display:grid}.profile-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Supplied Quiver navigation and Archer Diary actions */
+.nav-item--art { min-height: 56px; justify-content: center; gap: 5px; padding: 3px 7px; border: 1px solid transparent; }
+.nav-item--art:hover { background: rgba(255,255,255,.06); border-color: rgba(197,230,90,.28); }
+.nav-item--art.active { color: inherit; background: transparent; border-color: var(--lime); box-shadow: 0 0 0 2px rgba(197,230,90,.12); }
+.nav-button-art { display: block; flex: 1 1 auto; min-width: 0; width: 100%; height: 48px; object-fit: contain; }
+.nav-item--art .nav-count { flex: 0 0 auto; margin-left: 0; border-radius: 999px; padding: 4px 6px; color: #d8e1da; background: rgba(255,255,255,.09); }
+.nav-item--art.active .nav-count { color: var(--forest); background: var(--lime); }
+.nav-symbol-image { display:block; flex:0 0 28px; width:28px; height:28px; object-fit:contain; border-radius:6px; }
+.nav-item:focus-visible { outline: 3px solid #d7f279; outline-offset: 2px; }
+.profile-action-links { align-items:center; }
+.profile-image-action { display:flex; align-items:center; justify-content:center; min-width:0; border-radius:12px; padding:4px; line-height:0; transition:transform .16s ease, box-shadow .16s ease; }
+.profile-image-action img { display:block; width:min(260px, 32vw); height:auto; max-height:78px; object-fit:contain; }
+.profile-image-action:hover { transform:translateY(-2px); box-shadow:0 5px 16px rgba(24,59,44,.16); }
+.profile-image-action:focus-visible { outline:3px solid #80a76e; outline-offset:3px; }
+.profile-image-action:active { transform:translateY(0) scale(.985); }
+@media(max-width:800px) {
+  .nav-item--art { min-height:54px; }
+  .nav-button-art { height:46px; }
+}
+@media(max-width:540px) {
+  .profile-action-links { align-items:stretch; }
+  .profile-action-links .profile-image-action { width:100%; }
+  .profile-action-links .profile-image-action img { width:min(300px,100%); max-height:82px; }
+}

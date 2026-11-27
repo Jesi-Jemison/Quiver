@@ -1151,3 +1151,25 @@ img.member-avatar{background:none;border-radius:12px;object-fit:cover}.member-av
 .profile-shoot-actions>.icon-text-button:focus-visible{outline:3px solid #8cad51;outline-offset:3px}
 @media(max-width:640px){.profile-shoot-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}.profile-shoot-actions>.icon-text-button{width:100%;min-width:0}}
 @media(max-width:440px){.bow-bar-row{grid-template-columns:minmax(0,1fr);gap:7px}.bow-bar-label .bow-type-icon{width:30px;height:30px;flex-basis:30px}}
+
+
+/* Keep the home dashboard selection visible while its charts and results scroll. */
+.dashboard-filters{
+ position:sticky;
+ top:10px;
+ z-index:30;
+ background:var(--panel);
+ box-shadow:0 8px 22px rgba(24,48,34,.12);
+}
+.profile-arrow-filters{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));}
+.comparison-metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 10px;}
+.comparison-metric{display:flex;flex-direction:column;gap:7px;min-width:0;padding:15px;border:1px solid var(--line);border-radius:12px;background:var(--soft);}
+.comparison-metric>span{color:var(--muted);font-size:12px;font-weight:650;line-height:1.4;}
+.comparison-metric>strong{color:var(--ink);font-size:clamp(20px,2.2vw,27px);line-height:1.2;font-variant-numeric:tabular-nums;}
+.comparison-metric>small,.comparison-cohort-note{color:var(--muted);font-size:11px;line-height:1.5;}
+.dark-mode .comparison-metric{background:#1d2b22;border-color:#405347;}
+@media(max-width:700px){
+ .profile-arrow-filters{grid-template-columns:minmax(0,1fr);}
+ .comparison-metric-grid{grid-template-columns:minmax(0,1fr);}
+ .dashboard-filters{top:6px;}
+}

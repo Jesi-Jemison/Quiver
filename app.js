@@ -9,6 +9,7 @@ const state = {
   memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", milestoneLayout: "table", selectedMilestoneId: null, groupBy: "alphabetical", activeTrendPeriod: "yearly", resultSort:"first", navigationHistory:[], poppingHistory:false, darkMode:localStorage.getItem("quiverDarkMode")==="true", distributionView:"bars", eventLayout: "cards", resultLayout: prefersCardResults ? "cards" : "table", memberLayout: prefersCardResults ? "cards" : "table", showUpcoming: true, upcomingCollapsed: false, memberEventFilter: "attended", scorecardLayout: "card",
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
   loadedViews: new Set(), loadedEventKeys: new Set(), loadedScorecardEvents: new Set(),
+  memberInsightsCache: null, memberPage: 1,
 };
 let dashboardFiltersPinned = localStorage.getItem("quiverDashboardFiltersPinned") !== "false";
 function requireWritableBackend(){if(state.config?.writeEnabled===false)throw Error("This preview is read-only. Production data writes are disabled; use a separately configured test database to exercise saves.");}
@@ -174,8 +175,8 @@ function activeMember(member) {
   return Boolean(attended&&attended>=lower&&attended<=snapshot);
 }
 
-function memberInsights(memberNumber) {
-  const rows = (state.data.results || []).filter(r=>r.member_number===memberNumber).filter(r=>r.event_date).sort((a,b)=>String(a.event_date).localeCompare(String(b.event_date)));
+function memberInsights(memberNumber, sourceRows = null) {
+  const rows = (sourceRows ?? state.data?.results ?? []).filter(r=>String(r.member_number)===String(memberNumber)).filter(r=>r.event_date).sort((a,b)=>String(a.event_date).localeCompare(String(b.event_date)));
   const firstSeen = rows[0]?.event_date || null;
   const lastSeen = rows.at(-1)?.event_date || null;
   const lastSeenDate = lastSeen ? new Date(String(lastSeen).slice(0,10) + "T12:00:00Z") : null;
@@ -207,6 +208,21 @@ function memberInsights(memberNumber) {
   const recentDivisions=countByEvent(recentRows.filter(row=>Number(row.score)>0),"division");
   const latestClass=[...rows].reverse().find(r=>String(r.class_name||"").trim())?.class_name||"—";
   return {rows,firstSeen,lastSeen,recentRows,memberEvents,registered,attended,noShows,clubEvents,attendedInRange,attendanceRate:clubEvents?attendedInRange/clubEvents:null,noShowRate:registered?noShows/registered:null,latestClass,recentDivision:recentDivisions[0]?.name||"—",recentDivisionCounts:recentDivisions,classCounts:countByEvent(attendedRows,"class_name"),divisionCounts:countByEvent(attendedRows,"division")};
+}
+function memberInsightsIndex(){
+  const results=state.data?.results||[],members=state.data?.members||[],cached=state.memberInsightsCache;
+  if(cached?.results===results&&cached?.members===members)return cached.summaries;
+  const rowsByMember=new Map();
+  for(const row of results){
+    const key=String(row.member_number??"");
+    if(!key)continue;
+    const rows=rowsByMember.get(key)||[];
+    rows.push(row);
+    rowsByMember.set(key,rows);
+  }
+  const summaries=new Map(members.map(member=>[member.member_number,memberInsights(member.member_number,rowsByMember.get(String(member.member_number))||[])]));
+  state.memberInsightsCache={results,members,summaries};
+  return summaries;
 }
 function isUpcomingEvent(event) {
   if(!event?.event_date)return false;
@@ -508,7 +524,7 @@ function bindFilter(id,key,rerender,stateKey){
 }
 function renderMembers() {
   const d=state.data; const search=state.memberQuery.trim().toLowerCase();
-  const summaries=new Map((d.members||[]).map(member=>[member.member_number,memberInsights(member.member_number)]));
+  const summaries=memberInsightsIndex();
   const filters={division:"All",class_name:"All",gender:"All",activeOnly:false,...state.memberFilters};
   const divisions=[...new Set([...summaries.values()].map(x=>x.recentDivision).filter(x=>x&&x!=="—"))].sort();
   const classes=[...new Set([...summaries.values()].map(x=>x.latestClass).filter(x=>x&&x!=="—"))].sort();
@@ -532,7 +548,7 @@ function renderMembers() {
   bindFilter("member-class","class_name",renderMembers,"memberFilters");
   bindFilter("member-gender","gender",renderMembers,"memberFilters");
   $("#member-active-only")?.addEventListener("change",event=>{state.memberFilters={...filters,activeOnly:event.target.checked};renderMembers()});
-  $(".member-layout-toggle [data-member-layout]").forEach(button=>button.addEventListener("click",()=>{state.memberLayout=button.dataset.memberLayout;renderMembers()}));
+  $$(".member-layout-toggle [data-member-layout]").forEach(button=>button.addEventListener("click",()=>{state.memberLayout=button.dataset.memberLayout;renderMembers()}));
 }
 function renderMemberProfile(memberNumber,returnMarkup=false) {
   const personalProfile=state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===memberNumber;

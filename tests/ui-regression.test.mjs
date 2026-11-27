@@ -101,3 +101,40 @@ test("profile uses fancy originals in Register, SWFA sign-in, Upcoming order",()
  assert.doesNotMatch(h.run('controlIcon("arrow")'),/M7 25 25 7/);
  assert.match(h.run('controlIcon("scorecard")'),/scorecards\.png/);
 });
+
+test("all historical members are visible by default and active-only uses positive in-window results",()=>{
+ const h=harness();h.run(`state.memberFilters={};state.data.members.push({member_number:"654321",name:"Past Archer",last_attended:"2020-01-01",score_distribution:{}});state.data.results.push({member_number:"654321",event_key:"past",event_date:"2020-01-01",score:20});renderMembers()`);
+ const html=h.elements.get("#content").innerHTML;assert.match(html,/Past Archer/);assert.match(html,/Test Archer/);assert.match(html,/Active members only/);assert.doesNotMatch(html,/member-round|member-activity/);
+ assert.equal(h.run('activeMember(state.data.members[0])'),true);
+ h.run('state.memberFilters={activeOnly:true};renderMembers()');assert.doesNotMatch(h.elements.get("#content").innerHTML,/Past Archer/);
+ h.run('state.data.results[0].score=0');assert.equal(h.run('activeMember(state.data.members[0])'),false);
+ h.run('state.data.results[0].score=10;state.data.results[0].event_date="2027-01-01"');assert.equal(h.run('activeMember(state.data.members[0])'),false);
+});
+test("full-day totals combine cards, deduplicate ends and preserve X, M and blank semantics",()=>{
+ const h=harness();const s=h.run(`fullDayArrowSummary([{end_id:"a",card_id:"one",arrow_1:"X",arrow_2:"M",arrow_3:"9",arrow_4:null,arrow_5:"?"},{end_id:"a",card_id:"one",arrow_1:"X"},{end_id:"b",card_id:"two",arrow_1:"10",arrow_2:"8",arrow_3:"."}])`);
+ assert.equal(s.arrows,5);assert.equal(s.total,37);assert.equal(s.average,7.4);assert.equal(s.xs,1);assert.equal(s.misses,1);assert.equal(s.unknown,1);assert.equal(s.bins[10].count,2);
+ h.run('state.scorecardLayout="full-day"');const html=h.run('scorecardModalContents(state.data.scorecards[0],state.data.ends,state.data.ends)');assert.match(html,/Full day scorecard/);assert.match(html,/Daily score distribution/);assert.match(html,/missing scorecards and blank slots are excluded/);
+});
+test("scoring face has ten correctly coloured concentric rings with misses outside",()=>{
+ const h=harness();const rings=h.run('targetRings()');assert.equal((rings.match(/<circle/g)||[]).length,11);assert.match(rings,/r="70" fill="#fff"/);assert.match(rings,/r="56" fill="#202124"/);assert.match(rings,/r="42" fill="#2d9cdc"/);assert.match(rings,/r="28" fill="#ed343d"/);assert.match(rings,/r="14" fill="#ffe13a"/);
+ const target=h.run('scorecardTarget(state.data.ends)');assert.match(target,/M � outside face/);
+});
+test("milestone counts deduplicate repeat achievements and include members without recorded division",()=>{
+ const h=harness();h.run(`state.data.milestones=[{member_number:"123456",milestone_id:"test",occurrence_date:"2025-01-01"},{member_number:"123456",milestone_id:"test",occurrence_date:"2026-01-01"}]`);assert.equal(h.run('milestoneEarners("test").length'),1);
+});
+test("computed attendance milestones exclude zero scores and duplicate rounds and future events",()=>{
+ const h=harness();h.run(`state.data.milestone_catalogue=[{milestone_id:"SWFA-001",threshold:"1"},{milestone_id:"SWFA-002",threshold:"5"}];state.data.results.push({...state.data.results[0],round_name:"Second round"},{member_number:"123456",event_key:"no-show",event_date:"2026-10-01",score:0},{member_number:"123456",event_key:"future",event_date:"2027-01-01",score:30})`);
+ const earned=h.run('derivedMilestoneEvidence()');assert.equal(earned.length,1);assert.equal(earned[0].milestone_id,"SWFA-001");assert.equal(earned[0].occurrence_date,"2026-11-22");
+});
+test("members, results and profiles share the default avatar helper",()=>{
+ const h=harness();assert.match(h.run('memberAvatar({last_gender:"Male"})'),/member-avatar-male/);assert.match(h.run('memberAvatar({last_gender:"Female"})'),/member-avatar-female/);assert.match(h.run('memberAvatar({})'),/member-avatar-neutral/);
+ h.run('renderMembers()');assert.match(h.elements.get("#content").innerHTML,/member-avatar/);
+});
+test("coverage is sidebar-only and source links are icon-only with accessible names",()=>{
+ const h=harness();assert.doesNotMatch(h.run('head("Test","Description")'),/snapshot-label/);const html=h.run('archersDiaryLink("https://archersdiary.com/ViewResults.aspx?id=test","Original results")');assert.match(html,/aria-label="results on Archer's Diary"/);assert.doesNotMatch(html,/<span>Original/);
+ const index=fs.readFileSync(new URL("../index.html",import.meta.url),"utf8");assert.doesNotMatch(index,/id="snapshot-pill"/);assert.match(index,/sidebar-collapse/);
+});
+test("database changes go through the reviewed RPC flow and show dependencies",()=>{
+ assert.match(source,/quiver_prepare_admin_change/);assert.match(source,/quiver_review_admin_change/);assert.match(source,/quiver_commit_admin_change/);assert.match(source,/Affected relationships/);assert.match(source,/data-db-null/);assert.doesNotMatch(source,/method:"DELETE"/);
+ const h=harness();assert.equal(h.run('databaseFieldType("score",42)'),"number");assert.equal(h.run('databaseFieldType("event_date",null)'),"date");assert.equal(h.run('databaseFieldType("enabled",false)'),"boolean");
+});

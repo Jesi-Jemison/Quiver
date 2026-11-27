@@ -355,3 +355,5 @@ tr.clickable:hover td { background: #f8faf7; }
 .milestone-toggle:has(input:disabled) { cursor: not-allowed; opacity: .55; }
 
 .password-field{position:relative;display:block}.password-field .text-input{padding-right:42px}.password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#64776b;cursor:pointer}.password-toggle:hover{background:#f0f4ef;color:#244b37}.password-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.card-arrow{display:flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #dfe8dc;border-radius:8px;font-size:12px}.card-arrow span{font-size:18px;line-height:1}.selected-scorecard{scroll-margin-top:84px}
+
+.milestone-art-picker{display:flex;align-items:center;gap:7px;min-width:190px}.milestone-art-picker select{max-width:180px;padding:6px 24px 6px 8px;border:1px solid #dfe6df;border-radius:7px;background:#fff;color:#536458;font-size:11px}.milestone-art-picker select:disabled{background:#f4f6f3;color:#98a19a}

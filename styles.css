@@ -86,7 +86,7 @@ h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp
 .division-row { display: grid; grid-template-columns: 100px 1fr 36px; gap: 12px; align-items: center; font-size: 12px; }
 .bow-type-icon { width:30px; height:30px; flex:0 0 30px; object-fit:contain; vertical-align:middle; }
 .division-name { display:flex; align-items:center; gap:10px; min-width:0; }
- overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #526056; }
+.division-name-text { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#526056; }
 .division-track { height: 8px; border-radius: 8px; background: #eff3ed; overflow: hidden; }
 .division-fill { height: 100%; border-radius: inherit; background: #70a060; }
 .division-value { text-align: right; color: #718076; }

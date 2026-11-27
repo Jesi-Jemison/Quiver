@@ -154,9 +154,7 @@ function archersDiaryIcon(value,label="Open Archer’s Diary source") {
   const href=safeHref(value);
   return href?`<a class="diary-icon-only" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}" title="${esc(label)}">${archersDiaryMark()}</a>`:"—";
 }
-function eventCardIconKey() {
-  return `<div class="event-icon-key"><span>${participationIcon("registered")} Registered</span><span>${participationIcon("attended")} Attended</span><span>${archersDiaryMark()} Archer’s Diary source</span></div>`;
-}
+
 function eventListCard(event,upcoming=false) {
   return `<article class="shoot-card" data-action="event" data-event="${esc(event.event_key)}"><div class="shoot-card-top"><span class="event-date-label">${dateLabel(event.event_date)}</span>${badge(upcoming?"Upcoming":"Results recorded")}</div><h3>${esc(event.event_name)}</h3><p class="small-muted">${esc(event.event_id||"Shoot")}</p>${eventParticipation(event,upcoming,true)}<div class="shoot-card-actions"><button type="button" class="source-link stored-link" data-action="event" data-event="${esc(event.event_key)}">Results</button><button type="button" class="source-link stored-link" data-action="event-scorecards" data-event="${esc(event.event_key)}">Scorecards</button>${archersDiaryIcon(event.results_url)}</div></article>`;
 }

@@ -194,6 +194,47 @@ tr.clickable:hover td { background: #f8faf7; }
 .progress-track { height: 6px; margin-top: 11px; border-radius: 6px; background: #f0f3ed; overflow: hidden; }
 .progress-fill { height: 100%; border-radius: inherit; background: #82a86f; }
 .coverage-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 15px 0; }
+
+.event-section { margin: 22px 0 28px; }
+.event-section-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin: 20px 0 12px; }
+.event-section-heading h2 { margin: 4px 0; color: #24382b; font-size: 22px; }
+.upcoming-toggle { display: inline-flex; align-items: center; gap: 7px; color: #637267; font-size: 12px; white-space: nowrap; }
+.upcoming-toggle input { accent-color: #5c8153; }
+.shoot-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.shoot-card { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--panel); transition: border-color .15s, transform .15s; }
+.shoot-card:hover { border-color: #c1d2ba; transform: translateY(-1px); }
+.shoot-card-top, .result-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.shoot-card h3 { margin: 12px 0 4px; color: #26382b; font-size: 16px; }
+.shoot-card p { margin: 0 0 12px; }
+.event-date-label { color: #556b58; font-size: 13px; font-weight: 700; }
+.participation-stats { display: flex; gap: 18px; margin: 14px 0; }
+.participation-stats > span { display: grid; grid-template-columns: 20px auto; align-items: center; column-gap: 6px; color: #718075; font-size: 10px; }
+.participation-stats i { grid-row: span 2; color: #43684a; font-size: 17px; font-style: normal; }
+.participation-stats b { color: #2a3c30; font-size: 12px; }
+.shoot-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 14px; }
+.member-result-card, .result-group { min-width: 0; }
+.result-group { margin: 16px 0; }
+.result-group h2 { margin: 0; padding: 12px 15px; border: 1px solid var(--line); border-bottom: 0; border-radius: 10px 10px 0 0; background: #f4f8f1; color: #476247; font-size: 14px; }
+.result-group > .table-scroll, .result-group > .result-card-grid { border: 1px solid var(--line); border-radius: 0 0 10px 10px; }
+.result-group > .table-scroll { overflow-x: auto; }
+.result-card-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 11px; padding: 12px; }
+.member-result-card { border: 1px solid #e5ebe4; border-radius: 10px; padding: 13px; background: #fff; }
+.card-name-link strong { font-size: 12px; }
+.result-overall { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 9px; color: #7c897f; font-size: 11px; }
+.result-overall strong { color: #2d4934; font-size: 23px; }
+.result-round-list { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 12px; }
+.result-round-list > span, .round-score-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 8px; border: 1px solid #e5ebe4; border-radius: 7px; background: #f9fbf8; color: #56645a; font-size: 11px; }
+.result-round-list small { color: #7e8a80; }
+.result-card-links { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 11px; }
+.source-pair { display: inline-flex; gap: 8px; align-items: center; }
+.member-history-panel, .member-events-panel { margin: 16px 0; }
+.member-frequency-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
+.member-frequency { min-width: 0; }
+.member-frequency h3 { margin: 0 0 10px; color: #405b43; font-size: 14px; }
+.member-frequency table { width: 100%; }
+.member-frequency td, .member-frequency th { padding: 9px 11px; }
+.member-events-panel .table-toolbar { border-top: 1px solid var(--line); border-bottom: 0; }
+
 .coverage-stat { padding: 13px; border: 1px solid #e7ede6; border-radius: 10px; background: #fbfcfa; }
 .coverage-stat b { display: block; color: #2a3b2f; font-size: 19px; }
 .coverage-stat span { display: block; margin-top: 3px; color: #828d84; font-size: 11px; }

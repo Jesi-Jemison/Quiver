@@ -945,3 +945,5 @@ button.calendar-event-chip{cursor:pointer}.calendar-event-chip.practice{border-l
 
 /* The Home original has more transparent inset; scale uniformly in both axes. */
 .nav-item[data-view="overview"] .nav-button-art { transform:scale(1.28); }
+
+.dark-mode .page-title-with-art h1,.dark-mode .mobile-menu { color:var(--ink); }

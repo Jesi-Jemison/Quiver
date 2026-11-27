@@ -19,9 +19,10 @@ test("member profile and approved Archer Profile render without collection selec
  assert.match(h.elements.get("#content").innerHTML,/Your account is linked/);
  assert.match(h.elements.get("#content").innerHTML,/Test Archer/);
 });
-test("Members badge shows the total club count",()=>{
- const h=harness();h.run('state.data.homeSummary={kpis:{member_count:216}};updateMemberCount()');
- assert.equal(h.elements.get("#nav-member-count").textContent,"216");
+test("Members sidebar label has no count badge",()=>{
+ const index=fs.readFileSync(new URL("../index.html",import.meta.url),"utf8");
+ assert.match(index,/id="members-nav"/);assert.doesNotMatch(index,/id="nav-member-count"/);
+ assert.doesNotMatch(source,/function updateMemberCount/);
 });
 test("scorecard popup leaves the originating profile and selection unchanged",async()=>{
  const h=harness();await h.run('openStoredScorecard("test-event","123456","")');
@@ -76,4 +77,27 @@ test("overview contains five filtered metrics and one activity visualisation",()
  for(const label of ["Memberships (Total)","Memberships (Active)","Events","Accuracy","Arrows"])assert.ok(html.includes(label));
  assert.equal((html.match(/Active members over time/g)||[]).length,1);
  assert.doesNotMatch(html,/Active members per year/);assert.match(html,/bow-column-chart/);
+});
+
+test("event cards and table hide the source ID while preserving the event key",()=>{
+ const h=harness();h.run('state.data.events[0].event_id="hidden-source-id";');
+ for(const call of ['eventListCard(state.data.events[0])','eventCard(state.data.events[0])','(state.eventLayout="table",renderEventCollection(state.data.events))']){
+   const html=h.run(call);assert.doesNotMatch(html,/hidden-source-id/);assert.match(html,/data-event="test-event"/);
+ }
+});
+test("result groups are collapsible and preserve collapsed state on rerender",async()=>{
+ const h=harness();h.run('state.selectedEvent="test-event";state.view="event-detail";state.groupBy="division";state.collapsedResultGroups=new Set([JSON.stringify(["test-event","division","Recurve"])]);');
+ await h.run('renderEventDetail("test-event")');
+ const html=h.elements.get("#content").innerHTML;
+ assert.match(html,/<details class="result-group"/);assert.match(html,/<summary><h2>Recurve/);
+ assert.doesNotMatch(html.match(/<details class="result-group"[^>]*>/)[0],/\sopen(?:\s|>)/);
+});
+test("profile uses fancy originals in Register, SWFA sign-in, Upcoming order",()=>{
+ const h=harness();const html=h.run('archerDiaryLinks()');
+ assert.match(html,/Register%20Button\.png/);assert.match(html,/SWFA%20Sign%20In%20Button\.png/);
+ assert.ok(html.indexOf("EventEnrol.aspx")<html.indexOf("docs.google.com/forms"));
+ assert.ok(html.indexOf("docs.google.com/forms")<html.indexOf("UpcomingEvents.aspx"));
+ assert.doesNotMatch(h.run('controlIcon("ticket")'),/m10 16 3 3 5-6/);
+ assert.doesNotMatch(h.run('controlIcon("arrow")'),/M7 25 25 7/);
+ assert.match(h.run('controlIcon("scorecard")'),/scorecards\.png/);
 });

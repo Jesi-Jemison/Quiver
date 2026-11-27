@@ -827,3 +827,28 @@ tr.clickable:hover td { background: #f8faf7; }
  .arrow-slicers .group-tabs{display:none}
  .arrow-mobile-select{display:block;min-width:0;width:100%;padding:9px 32px 9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;font-size:.9rem}
 }
+
+
+/* Single milestone catalogue: responsive cards, clear controls and history */
+.milestone-layout-switch{display:inline-flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.milestone-layout-switch button{border:0;border-radius:7px;padding:7px 11px;background:transparent;color:var(--muted);cursor:pointer;font:inherit;font-size:.82rem}
+.milestone-layout-switch button.active{background:var(--panel);color:var(--ink);font-weight:700;box-shadow:0 1px 3px #17251a18}
+.milestone-admin-table th:last-child,.milestone-explanation{min-width:230px;max-width:390px}
+.milestone-explanation{color:var(--muted);white-space:normal;line-height:1.45}
+.milestone-open-link,.milestone-evidence-link{border:0;background:transparent;padding:0;text-align:left;color:var(--forest-2);cursor:pointer;font:inherit}
+.dark-mode .milestone-open-link,.dark-mode .milestone-evidence-link{color:#c4e2a2}
+.milestone-open-link .member-name,.milestone-open-link .member-id{display:block}
+.milestone-evidence-link{text-decoration:underline;text-underline-offset:2px}
+.milestone-admin-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:12px;padding:14px}
+.milestone-admin-card{min-width:0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.milestone-card-heading{display:flex;align-items:center;gap:11px}
+.milestone-card-title{display:grid;gap:4px;min-width:0;border:0;background:transparent;text-align:left;cursor:pointer;color:var(--ink);font:inherit}
+.milestone-card-title strong{font-size:.98rem}.milestone-card-title span,.milestone-card-threshold,.milestone-card-explanation{font-size:.8rem;color:var(--muted)}
+.milestone-card-threshold{margin:13px 0 4px}.milestone-card-explanation{line-height:1.45;min-height:2.3em}
+.milestone-card-art-upload{position:relative;display:grid;place-items:center;gap:3px;width:56px;min-width:56px;height:56px;border:1px dashed var(--line);border-radius:12px;background:var(--soft);color:var(--muted);font-size:9px;cursor:pointer;overflow:hidden}
+.milestone-card-art-upload input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.milestone-card-art-upload .milestone-art{width:40px;height:40px;object-fit:contain}.milestone-card-art-upload .milestone-mark{font-size:24px}
+.milestone-card-art-upload.is-disabled{opacity:.5;cursor:not-allowed}.milestone-card-art-upload.is-disabled input{cursor:not-allowed}
+.milestone-card-toggles{display:grid;gap:8px;padding-top:12px;margin-top:12px;border-top:1px solid var(--line)}
+.milestone-detail-head{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 18px}.milestone-detail-head h2{margin:10px 0 4px}.milestone-detail-head p{margin:0}
+@media(max-width:760px){.table-toolbar:has(.milestone-layout-switch){align-items:stretch;flex-direction:column}.milestone-layout-switch{align-self:flex-start}.milestone-detail-head{align-items:flex-start;flex-direction:column}.milestone-admin-cards{grid-template-columns:1fr;padding:10px}.milestone-admin-table th:last-child,.milestone-explanation{min-width:180px}}

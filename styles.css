@@ -202,6 +202,7 @@ tr.clickable:hover td { background: #f8faf7; }
 .small-muted { color: #8a958c; font-size: 11px; }
 .source-link { color: #4e7851; text-decoration: none; font-size: 11px; font-weight: 650; }
 .source-link:hover { color: #274e35; text-decoration: underline; }
+.stored-link { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
 .filter-label { display: inline-flex; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

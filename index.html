@@ -14,7 +14,7 @@
           <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
           <span><strong>Quiver</strong><small>SWFA CLUB DASHBOARD</small></span>
         </a>
-        <div class="sidebar-label">Workspace</div>
+        <button type="button" id="sidebar-collapse" class="sidebar-collapse" aria-controls="sidebar" aria-expanded="true" aria-label="Collapse navigation">☰ <span>Collapse navigation</span></button><div class="sidebar-label">Workspace</div>
         <nav class="main-nav" aria-label="Main navigation">
           <button type="button" class="nav-item nav-item--custom active" data-view="overview" aria-label="Overview" aria-current="page"><span class="nav-art-slot" aria-hidden="true"><img class="nav-custom-icon" src="/ui-icons/home.svg" alt="" decoding="async"></span><span class="nav-label">Home</span></button>
           <button type="button" class="nav-item nav-item--custom" id="members-nav" data-view="members" aria-label="Members"><span class="nav-art-slot" aria-hidden="true"><img class="nav-custom-icon" src="/ui-icons/Friendly%20archer%20trio-6.png" alt="" decoding="async"></span><span class="nav-label">Members</span></button>
@@ -35,9 +35,9 @@
 
       <main class="main-area">
         <header class="topbar">
-          <button class="mobile-menu" id="mobile-menu" aria-label="Open navigation">☰</button>
+          <button class="mobile-menu" id="mobile-menu" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button>
           <div class="breadcrumb"><span>Quiver</span><b>/</b><strong id="page-label">Overview</strong></div>
-          <div class="topbar-right"><button class="icon-text-button hidden" id="back-button" type="button" aria-label="Go back"><svg class="control-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="m14 8-9 8 9 8" fill="none" stroke="#719b43" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 16h13c5 0 7 3 7 8" fill="none" stroke="#c1d876" stroke-width="3.5" stroke-linecap="round"/></svg><span>Back</span></button><button class="secondary-button" id="theme-toggle" type="button" aria-label="Toggle dark mode">◐</button><span class="snapshot-pill"><i></i><span id="snapshot-pill">Connecting…</span></span><button class="icon-text-button" id="auth-open" type="button" aria-label="Sign in or sign up for Quiver"><img class="control-icon supplied-signin-icon" src="/ui-icons/Glossy%20Forest%20Archer%20Sign-In%20Badge-2.png" alt="" aria-hidden="true" decoding="async"><span>Sign in / Sign up</span></button><button class="avatar hidden" id="account-avatar" aria-label="Account">Q</button></div>
+          <div class="topbar-right"><button class="icon-text-button hidden" id="back-button" type="button" aria-label="Go back"><svg class="control-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="m14 8-9 8 9 8" fill="none" stroke="#719b43" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 16h13c5 0 7 3 7 8" fill="none" stroke="#c1d876" stroke-width="3.5" stroke-linecap="round"/></svg><span>Back</span></button><button class="secondary-button" id="theme-toggle" type="button" aria-label="Toggle dark mode">◐</button><button class="icon-text-button" id="auth-open" type="button" aria-label="Sign in or sign up for Quiver"><img class="control-icon supplied-signin-icon" src="/ui-icons/Glossy%20Forest%20Archer%20Sign-In%20Badge-2.png" alt="" aria-hidden="true" decoding="async"><span>Sign in / Sign up</span></button><button class="avatar hidden" id="account-avatar" aria-label="Account">Q</button></div>
         </header>
         <div class="content" id="content" aria-live="polite">
           <section class="loading-state"><div class="spinner"></div><h1>Opening Quiver</h1><p>Loading the club dashboard…</p></section>
@@ -48,3 +48,4 @@
     <script type="module" src="/app.js"></script>
   </body>
 </html>
+

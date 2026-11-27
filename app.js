@@ -215,7 +215,7 @@ function setData(meta, snapshot) {
   $("#auth-open").classList.toggle("hidden", Boolean(state.session) || state.data.localMode);
   $("#account-avatar").classList.toggle("hidden", !state.session);
   $("#my-archer-nav").classList.toggle("hidden", !state.session || state.data.localMode);
-  $("#database-nav").classList.toggle("hidden", !canManageClubRecords() || state.data.localMode);
+  $("#database-nav").classList.toggle("hidden", !state.isDataMage || state.data.localMode);
   for(const id of ["members-nav","milestones-nav","coverage-nav"]) $("#"+id).classList.toggle("hidden",!canManageClubRecords() || state.data.localMode);
   $("#data-mage-nav").classList.toggle("hidden", !state.isDataMage || state.data.localMode);
   render();
@@ -813,6 +813,7 @@ async function loadDatabaseRows() {
   state.dbRows=await response.json();
 }
 async function renderDatabase() {
+  if(!state.isDataMage){content.innerHTML=`${head("Database","Database access is restricted to Data Mage accounts.","Data management","")}<div class="callout">A Data Mage account is required to view or edit database records.</div>`;return;}
   if(state.data.localMode){content.innerHTML=`${head("Database","Database editing is available after connecting an authenticated Supabase project.","Data management","")}<div class="callout">This local preview reads the private workbook export. Connect Supabase to save changes permanently.</div>`;return;}
   const cfg=DATABASE_TABLES[state.dbTable];
   content.innerHTML=`${head("Database","Create, edit and remove rows in the private Quiver database. Changes are saved directly to Supabase.","Data management","")}<div class="callout db-warning"><strong>Careful editing:</strong> source edits do not automatically recalculate workbook-derived summaries. Refresh those by rebuilding and reimporting the snapshot after changing underlying results or ends.</div><section class="panel table-panel db-workspace"><div class="db-toolbar"><label>Table<select class="filter-select" id="db-table">${Object.entries(DATABASE_TABLES).map(([k,v])=>`<option value="${k}" ${k===state.dbTable?"selected":""}>${esc(v.label)} · ${esc(k)}</option>`).join("")}</select></label><button class="secondary-button" id="db-refresh">Refresh</button><button class="primary-button" id="db-new">New row</button><span class="small-muted">Key: ${esc(cfg.key)} · ${number(state.dbOffset+1)}–${number(state.dbOffset+state.dbRows.length)}</span></div><div class="db-grid"><div class="db-records"><div class="db-records-head">Rows on this page</div>${state.dbRows.map((r,i)=>`<button class="db-record ${state.dbSelected===i?"selected":""}" data-action="db-row" data-row="${i}"><b>${esc(String(r[cfg.key]??"(missing key)"))}</b><small>${esc(JSON.stringify(r).slice(0,140))}</small></button>`).join("")||`<div class="empty-state">No rows in this page.</div>`}<div class="db-pages"><button class="secondary-button" id="db-prev" ${state.dbOffset===0?"disabled":""}>Previous</button><button class="secondary-button" id="db-next" ${state.dbRows.length<100?"disabled":""}>Next</button></div></div><form id="db-editor" class="db-editor"><div class="panel-head"><div><h2 class="panel-title">${state.dbSelected==="__new__"?"Create row":state.dbSelected===null?"Select a row":"Edit row"}</h2><p class="panel-subtitle">Enter a complete JSON object matching the selected table columns.</p></div>${state.dbSelected!==null&&state.dbSelected!=="__new__"?`<button type="button" class="danger-button" id="db-delete">Delete row</button>`:""}</div><textarea id="db-json" spellcheck="false" aria-label="Database row JSON" ${state.dbSelected===null?"disabled":""}>${state.dbSelected===null?"":esc(JSON.stringify(state.dbSelected==="__new__"?{}:state.dbRows[state.dbSelected],null,2))}</textarea><div class="db-editor-actions"><span class="small-muted" id="db-message">${state.dbSelected===null?"Select a row or choose New row.":"The primary key is required and cannot be changed on an existing row."}</span><button class="primary-button" type="submit" ${state.dbSelected===null?"disabled":""}>Save to database</button></div></form></div></section>`;
@@ -987,8 +988,9 @@ async function navigate(view,preserveSelection=false) {
   if(!preserveSelection){state.selectedMember=null;state.selectedEvent=null;}
   state.view=view;
   const restricted=["members","milestones","coverage"].includes(view);
+  const databaseDenied=view==="database"&&!state.isDataMage;
   const ownProfile=view==="member-detail"&&state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===state.selectedMember;
-  if((restricted&&!canManageClubRecords())||(view==="member-detail"&&!canManageClubRecords()&&!ownProfile)){state.view="overview";render();notify("This page is available to Organizers and Data Mages.");return;}
+  if((restricted&&!canManageClubRecords())||databaseDenied||(view==="member-detail"&&!canManageClubRecords()&&!ownProfile)){state.view="overview";render();notify(databaseDenied?"Database access is restricted to Data Mages.":"This page is available to Organizers and Data Mages.");return;}
   if(view!=="overview"&&view!=="my-archer"&&view!=="database"&&view!=="data-mage")content.innerHTML=`<section class="loading-state"><div class="spinner"></div><p>Loading ${esc(view.replace(/-/g," "))}…</p></section>`;
   try{await ensureViewData(view);render();}
   catch(error){content.innerHTML=`<div class="callout">Could not load this page. ${esc(error.message||"")}</div>`;}
@@ -1044,7 +1046,8 @@ async function signIn(event) {
 async function signUp(event) {
   event.preventDefault();const form=new FormData(event.currentTarget);const msg=$("#auth-message");msg.textContent="Creating your account…";
   try{
-    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/signup`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"},body:JSON.stringify({email:form.get("email"),password:form.get("password")})});
+    const signupUrl=new URL(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/signup`);signupUrl.searchParams.set("redirect_to","https://swfa.jesicat.online/");
+    const response=await fetch(signupUrl.toString(),{method:"POST",headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"},body:JSON.stringify({email:form.get("email"),password:form.get("password")})});
     const result=await response.json();if(!response.ok)throw new Error(result.msg||result.message||result.error_description||"Could not create the account.");
     if(result.access_token){state.session=result;sessionStorage.setItem("quiverSession",JSON.stringify(result));await loadRemoteData();closeAuthModal();notify("Account created. You can request your Archer profile.")}
     else msg.textContent="Account created. Check your email to confirm it, then sign in to request your Archer profile.";
@@ -1120,6 +1123,19 @@ async function loadRemoteData() {
   const meta=metaRows.find(x=>x.meta_key==="workbook_snapshot")?.meta_value || {};
   setData(meta,{meta,members,events,results,milestones,milestone_catalogue:catalogue,coverage,growth_monthly:monthly,growth_yearly:yearly,source_urls:sourceUrls,data_quality:dataQuality,localMode:false});
 }
+async function consumeSignupConfirmation(){
+  const params=new URLSearchParams(location.hash.replace(/^#/,""));
+  const accessToken=params.get("access_token");
+  if(!accessToken||params.get("type")!=="signup")return null;
+  const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/user`,{headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${accessToken}`}});
+  if(!response.ok)throw new Error("Your email was confirmed. Sign in to continue.");
+  const user=await response.json();
+  const expiresIn=Number(params.get("expires_in")||3600);
+  const session={access_token:accessToken,refresh_token:params.get("refresh_token")||"",token_type:params.get("token_type")||"bearer",expires_in:expiresIn,expires_at:Math.floor(Date.now()/1000)+expiresIn,user};
+  sessionStorage.setItem("quiverSession",JSON.stringify(session));
+  history.replaceState(null,"",location.pathname+location.search);
+  return session;
+}
 async function start() {
   $("#signout").addEventListener("click",async()=>{sessionStorage.removeItem("quiverSession");state.session=null;state.isAdmin=false;state.myArcher=null;state.profile=null;state.view="overview";await loadRemoteData()});
   $("#auth-open").addEventListener("click",showAuthModal);
@@ -1157,7 +1173,7 @@ async function start() {
   }
   try {
     await getConfig();
-    state.session=JSON.parse(sessionStorage.getItem("quiverSession")||"null");
+    state.session=await consumeSignupConfirmation()||JSON.parse(sessionStorage.getItem("quiverSession")||"null");
     if (!state.session?.access_token)state.session=null;
     try { await loadRemoteData(); } catch (error) {
       if(state.session){state.session=null;state.isAdmin=false;state.myArcher=null;sessionStorage.removeItem("quiverSession");try{await loadRemoteData();return}catch{}}

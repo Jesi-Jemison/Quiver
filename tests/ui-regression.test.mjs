@@ -8,6 +8,7 @@ function harness(){
   const make=()=>({innerHTML:"",textContent:"",isConnected:true,open:false,events:{},classList:{add(){},remove(){},toggle(){}},setAttribute(){},removeAttribute(){},addEventListener(name,fn){this.events[name]=fn;},querySelector(){return make();},querySelectorAll(){return [];},append(child){this.child=child;},focus(){this.focused=true;},remove(){this.isConnected=false;},showModal(){this.open=true;},close(){this.open=false;this.events.close?.();},getBoundingClientRect(){return {left:0,right:100,top:0,bottom:100};}});
   const doc={querySelector(s){if(!elements.has(s))elements.set(s,make());return elements.get(s);},querySelectorAll(){return [];},createElement:make,body:make(),activeElement:make()};
   const ctx=vm.createContext({document:doc,window:{matchMedia:()=>({matches:false})},localStorage:{getItem:()=>null},Intl,URL,URLSearchParams,console,setTimeout,clearTimeout,Option:class{},CSS:{escape:s=>s}});
+  vm.runInContext(fs.readFileSync(new URL("../intelligence.js",import.meta.url),"utf8"),ctx);
   vm.runInContext(source.replace(/\nstart\(\);\s*$/,""),ctx);
   vm.runInContext(`state.view="member-detail";state.selectedMember="123456";state.data={localMode:true,meta:{snapshot_through:"2026-11-22"},members:[{member_number:"123456",name:"Test Archer",score_distribution:{},verified_arrows:3,lifetime_attended_events:1}],events:[{event_key:"test-event",event_name:"Test shoot",event_date:"2026-11-22",registered_count:1,attended_count:1}],results:[{member_number:"123456",member_name:"Test Archer",event_key:"test-event",event_name:"Test shoot",event_date:"2026-11-22",score:20,division:"Recurve",class_name:"Open",round_name:"Test round"}],milestones:[],milestone_catalogue:[],scorecards:[{card_id:"test-card",event_key:"test-event",event_name:"Test shoot",event_date:"2026-11-22",member_name:"Test Archer",member_number:"123456",expanded_end_count:1}],ends:[{card_id:"test-card",end_number:1,line_number:1,arrow_1:"X",arrow_2:"M",arrow_3:null,end_score:10}]};`,ctx);
   return {ctx,doc,elements,run:(code)=>vm.runInContext(code,ctx)};
@@ -85,6 +86,12 @@ test("event cards and table hide the source ID while preserving the event key",(
    const html=h.run(call);assert.doesNotMatch(html,/hidden-source-id/);assert.match(html,/data-event="test-event"/);
  }
 });
+test("event cards keep scorecards off the card and upcoming cards have no Results button",()=>{
+ const h=harness();h.run('state.data.events[0].results_url="https://archersdiary.com/ViewResults.aspx?id=test";state.data.results[0].scorecard_url="https://archersdiary.com/ViewScorecard.aspx?id=test";');
+ const recorded=h.run('eventListCard(state.data.events[0],false)');assert.match(recorded,/>Results<\/button>/);assert.doesNotMatch(recorded,/event-scorecards-button|Scorecards/);assert.match(recorded,/diary-icon-only/);
+ const upcoming=h.run('eventListCard(state.data.events[0],true)');assert.doesNotMatch(upcoming,/>Results<\/button>/);assert.doesNotMatch(upcoming,/event-scorecards-button|Scorecards/);assert.match(upcoming,/Open event on Archer&#39;s Diary/);
+ const resultLinks=h.run('resultScorecardLinks(state.data.results)');assert.match(resultLinks,/scorecard-icon-button/);assert.match(resultLinks,/archers-diary-mark/);assert.doesNotMatch(resultLinks,/<span>Scorecard<\/span>/);
+});
 test("result groups are collapsible and preserve collapsed state on rerender",async()=>{
  const h=harness();h.run('state.selectedEvent="test-event";state.view="event-detail";state.groupBy="division";state.collapsedResultGroups=new Set([JSON.stringify(["test-event","division","Recurve"])]);');
  await h.run('renderEventDetail("test-event")');
@@ -92,9 +99,10 @@ test("result groups are collapsible and preserve collapsed state on rerender",as
  assert.match(html,/<details class="result-group"/);assert.match(html,/<summary><h2>Recurve/);
  assert.doesNotMatch(html.match(/<details class="result-group"[^>]*>/)[0],/\sopen(?:\s|>)/);
 });
-test("profile uses fancy originals in Register, SWFA sign-in, Upcoming order",()=>{
+test("profile action links use proportionate icons and text in Register, Sign In, Upcoming order",()=>{
  const h=harness();const html=h.run('archerDiaryLinks()');
- assert.match(html,/Register%20Button\.png/);assert.match(html,/SWFA%20Sign%20In%20Button\.png/);
+ assert.match(html,/Registration%20Clipboard/);assert.match(html,/Sign-In%20Badge/);
+ for(const label of ["Register","Sign In","Upcoming Events"])assert.ok(html.includes('<span>'+label+'</span>'));
  assert.ok(html.indexOf("EventEnrol.aspx")<html.indexOf("docs.google.com/forms"));
  assert.ok(html.indexOf("docs.google.com/forms")<html.indexOf("UpcomingEvents.aspx"));
  assert.doesNotMatch(h.run('controlIcon("ticket")'),/m10 16 3 3 5-6/);
@@ -137,4 +145,52 @@ test("coverage is sidebar-only and source links are icon-only with accessible na
 test("database changes go through the reviewed RPC flow and show dependencies",()=>{
  assert.match(source,/quiver_prepare_admin_change/);assert.match(source,/quiver_review_admin_change/);assert.match(source,/quiver_commit_admin_change/);assert.match(source,/Affected relationships/);assert.match(source,/data-db-null/);assert.doesNotMatch(source,/method:"DELETE"/);
  const h=harness();assert.equal(h.run('databaseFieldType("score",42)'),"number");assert.equal(h.run('databaseFieldType("event_date",null)'),"date");assert.equal(h.run('databaseFieldType("enabled",false)'),"boolean");
+});
+
+test("milestone uploads use the form identifier, immutable paths and confirmed persisted rows",async()=>{
+ const h=harness();let serial=0;const calls=[];
+ h.ctx.crypto={randomUUID:()=>"fixture-"+(++serial)};
+ h.ctx.fetch=async(url,options)=>{calls.push({url,options});if(options.method==="PATCH")return {ok:true,json:async()=>[{milestone_id:"SWFA-001",...JSON.parse(options.body)}]};return {ok:true};};
+ h.run('state.isDataMage=true;state.session={access_token:"fixture"};state.config={supabaseUrl:"https://fixture.invalid",supabaseAnonKey:"fixture"};state.data.milestone_catalogue=[{milestone_id:"SWFA-001",badge_url:null}];renderMilestones=()=>{};');
+ h.ctx.input={dataset:{milestoneUpload:"SWFA-001"},files:[{name:"same.png",type:"image/png",size:100}],disabled:false};
+ await h.run('uploadMilestoneArtwork(input)');await h.run('uploadMilestoneArtwork(input)');
+ const uploads=calls.filter(c=>c.options.method==="POST");assert.equal(uploads.length,2);assert.notEqual(uploads[0].url,uploads[1].url);assert.ok(!uploads[0].options.headers['x-upsert']);
+ assert.ok(h.run('state.data.milestone_catalogue[0].badge_url').includes('fixture-2'));
+ for(const call of calls.filter(c=>c.options.method==="PATCH"))assert.equal(call.options.headers.prefer,'return=representation');
+});
+
+test("a zero-row artwork update is reported as a failed save",async()=>{
+ const h=harness();h.ctx.crypto={randomUUID:()=>"fixture"};h.ctx.fetch=async(url,options)=>options.method==="PATCH"?{ok:true,json:async()=>[]}:{ok:true};
+ h.run('state.isDataMage=true;state.session={access_token:"fixture"};state.config={supabaseUrl:"https://fixture.invalid",supabaseAnonKey:"fixture"};state.data.milestone_catalogue=[{milestone_id:"SWFA-001",badge_url:null}];renderMilestones=()=>{};');
+ h.ctx.input={dataset:{milestoneUpload:"SWFA-001"},files:[{name:"icon.png",type:"image/png",size:100}],disabled:false};
+ await h.run('uploadMilestoneArtwork(input)');assert.equal(h.run('state.data.milestone_catalogue[0].badge_url'),null);assert.match(h.elements.get('#toast').textContent,/not saved/);
+});
+
+test("year and chart totals render accessible hover controls and a non-hover summary",()=>{
+ const h=harness();h.run('state.dashboardHistogram={key:dashboardHistogramKey(dashboardFilters()),bins:[{label:"10",count:2}],misses:0,xs:1};renderOverview();');
+ const html=h.elements.get('#content').innerHTML;assert.match(html,/id="dashboard-year"/);assert.match(html,/Custom range/);assert.match(html,/data-chart-total="10: 2 verified arrows"/);assert.match(html,/tabindex="0" role="button"/);assert.match(html,/class="sr-only chart-accessible-summary"/);assert.match(html,/Arrow score totals/);assert.doesNotMatch(html,/<details class="chart-summary"/);assert.doesNotMatch(html,/<summary>Bow Type totals<\/summary>/);
+ const bows=h.run('bowDivisionColumns([{name:"Recurve",count:3}])');assert.match(bows,/data-chart-total="Recurve: 3 members"/);assert.doesNotMatch(bows,/<details/);assert.match(bows,/chart-accessible-summary/);
+});
+
+test("historical recent profile window and inclusive membership display remain independent of today",()=>{
+ const h=harness();h.run('state.data.results[0].event_date="2020-02-29";renderMemberProfile("123456");');
+ const html=h.elements.get('#content').innerHTML;assert.match(html,/1 day \(same day\)/);assert.match(html,/2019/);assert.match(html,/2020/);assert.match(html,/Window ends at this member/);assert.match(html,/all-time-baseline/);
+});
+
+test("production-backed previews block data writes before a request is sent",async()=>{
+ const h=harness();let requests=0;h.ctx.fetch=async()=>{requests++;throw Error('Unexpected mutation');};
+ h.run('state.isDataMage=true;state.session={access_token:"fixture"};state.config={writeEnabled:false};');
+ await assert.rejects(()=>h.run('adminRpc("quiver_prepare_admin_change",{})'),/preview is read-only/);
+ h.ctx.input={dataset:{milestoneUpload:"SWFA-001"},files:[{name:"icon.png",type:"image/png",size:10}]};
+ await h.run('uploadMilestoneArtwork(input)');assert.equal(requests,0);
+ let prevented=0;h.ctx.submitEvent={preventDefault(){prevented++;}};
+ await h.run('signUp(submitEvent)');await h.run('requestArcherProfile(submitEvent)');await h.run('uploadArcherAvatar(submitEvent)');await h.run('createCalendarEvent(submitEvent)');
+ assert.equal(prevented,4);assert.equal(requests,0);
+});
+
+test("configuration loading retains preview isolation and sends only user JWTs as bearer tokens",async()=>{
+ const h=harness();h.ctx.fetch=async()=>({ok:true,json:async()=>({supabaseUrl:"https://fixture.supabase.co",supabaseAnonKey:"sb_publishable_fixture",writeEnabled:false})});
+ await h.run('getConfig()');assert.equal(h.run('state.config.writeEnabled'),false);assert.throws(()=>h.run('requireWritableBackend()'),/preview is read-only/);
+ assert.equal(h.run('databaseHeaders().authorization'),undefined);assert.equal(h.run('databaseHeaders().apikey'),'sb_publishable_fixture');
+ h.run('state.session={access_token:"user-jwt"}');assert.equal(h.run('databaseHeaders().authorization'),'Bearer user-jwt');
 });

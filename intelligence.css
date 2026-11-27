@@ -1,0 +1,26 @@
+/* Shared accessible totals, private forms and responsive profile cards. */
+.chart-tooltip{position:fixed;z-index:10000;max-width:min(280px,calc(100vw - 16px));padding:9px 12px;border:1px solid var(--line,#596950);border-radius:9px;background:var(--ink,#183b2c);color:var(--panel,#fff);box-shadow:0 5px 20px #0003;font:600 13px/1.5 system-ui;pointer-events:none}
+.chart-tooltip[hidden]{display:none}
+[data-chart-total]{cursor:help;border-radius:6px;outline-offset:4px;touch-action:manipulation}
+[data-chart-total]:focus-visible{outline:3px solid #bb8c30}
+.chart-summary{margin-top:14px;font-size:13px;max-width:100%;overflow-x:auto}.chart-summary summary{cursor:pointer;padding:9px 0;min-height:44px}.chart-summary table{width:100%;min-width:0;table-layout:fixed;font-variant-numeric:tabular-nums}.chart-summary th,.chart-summary td{white-space:normal;overflow-wrap:anywhere}.chart-summary th{text-align:left}
+.recent-profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:16px}
+.recent-profile-grid .coverage-stat{display:flex;flex-direction:column;align-items:flex-start;gap:9px;padding:18px;min-width:0;overflow-wrap:normal;word-break:normal}
+.recent-profile-grid .coverage-stat b{font-size:clamp(18px,2vw,25px);line-height:1.3;color:var(--ink);overflow-wrap:break-word}
+.recent-profile-grid .coverage-stat span{font-size:12px;line-height:1.5;color:var(--muted,#59675e)}
+.all-time-baseline{margin:16px 0}.all-time-baseline p{margin:8px 0 0}.profile-arrow-filters{flex-wrap:wrap}
+.dashboard-filter-fields{grid-template-columns:repeat(6,minmax(135px,1fr))}.dashboard-filter-fields .filter-select{min-width:0;width:100%}
+.profile-shoot-actions .icon-text-button{flex:1 1 180px;min-height:58px;padding:10px 16px;gap:12px;font-size:14px}.profile-shoot-actions .control-icon{height:34px;width:34px;flex:0 0 34px;object-fit:contain}
+.intelligence-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));align-items:end;gap:16px;margin:20px 0}.intelligence-form label{display:flex;flex-direction:column;gap:7px;font-size:13px;min-width:0}.intelligence-form input,.intelligence-form select,.intelligence-form textarea{max-width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--panel);color:var(--ink);font:inherit}.intelligence-form input[type=checkbox]{width:20px;height:20px}.intelligence-form textarea{min-height:78px}
+.intelligence-candidate{padding:20px 0;border-top:1px solid var(--line)}.intelligence-candidate pre,.panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:450px;overflow:auto;padding:12px;background:var(--soft);font-size:12px}.intelligence-candidate summary,.panel>details>summary{cursor:pointer;min-height:44px;padding:10px 0}.intelligence-form button{min-height:44px}
+.dark-mode h1,.dark-mode h2,.dark-mode h3,.dark-mode .panel-title,.dark-mode .profile-section>summary{color:#f3f7f1}
+.dark-mode .kpi-value,.dark-mode .mini-stat b,.dark-mode .coverage-stat b,.dark-mode .score-value,.dark-mode .full-day-totals strong{color:#f3f7f1}
+.dark-mode .chart-summary table,.dark-mode .chart-summary th,.dark-mode .chart-summary td{background:#203025;color:#f3f7f1;border-color:#506151}
+.dark-mode .chart-summary thead th{background:#2b3d30}
+.dark-mode .score-col>span,.dark-mode .bow-column-caption strong,.dark-mode .bar-value,.dark-mode .bar-label,.dark-mode .daily-score-columns{color:#dce8d7}
+.dark-mode .admin-review-dialog,.dark-mode .db-field input,.dark-mode .db-field select,.dark-mode .db-field textarea{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.dark-mode .chart-tooltip{background:#f2f7ee;color:#17261c;border-color:#c6dabd}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.preview-readonly{padding:10px 14px;margin-bottom:18px;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--ink);font-size:12px}
+@media(max-width:1150px){.dashboard-filter-fields{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.dashboard-filter-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-filter-fields .filter-label:last-child{grid-column:auto}.profile-kpis{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}.recent-profile-grid{grid-template-columns:1fr}.profile-shoot-actions{display:grid;grid-template-columns:1fr}.intelligence-form{grid-template-columns:minmax(0,1fr)}}

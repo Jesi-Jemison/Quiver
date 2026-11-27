@@ -351,3 +351,5 @@ tr.clickable:hover td { background: #f8faf7; }
 .milestone-art { display: inline-block; width: 30px; height: 30px; object-fit: contain; vertical-align: middle; }
 .member-badge .milestone-art { width: 28px; height: 28px; grid-row: span 2; }
 .milestone-card .milestone-art { flex: 0 0 28px; }
+
+.milestone-toggle:has(input:disabled) { cursor: not-allowed; opacity: .55; }

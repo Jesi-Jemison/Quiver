@@ -24,7 +24,9 @@ This is a foundation, not the full permission rollout. It does not yet make publ
 - Arrow distribution filters are being added for year, division and class; choosing a filter loads expanded arrow rows once and counts verified marks only.
 - Event cards use compact registration and attendance icons, with a key and Results/Scorecards entry points.
 - Archer profile claim lookup now has a searchable member selector, and claim status copy routes requests to Data Mage review.
-- The next implementation tranche is the signed-in Archer Profile UI and uploads, Data Mage request/role manager, and milestone icon/display/badge controls. The storage and policy foundation is in migration 004; the user-facing controls are still to be built.
+- The signed-in Archer Profile now has a private avatar upload surface and a path to the member stats/history view.
+- The Data Mage-only panel lists requests, accepts claim decisions through an audited RPC, and assigns roles through the audited role RPC.
+- The Milestones view exposes Data Mage-only visibility toggles and per-milestone image upload; uploaded artwork is saved to the public milestone-art bucket and assigned to the rule.
 
 ## Approval and rollout boundary
 

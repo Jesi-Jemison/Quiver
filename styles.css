@@ -942,3 +942,6 @@ button.calendar-event-chip{cursor:pointer}.calendar-event-chip.practice{border-l
 .participation-icon { width:30px;height:28px;flex:0 0 30px; }
 .participation-ticket-art { display:block;width:30px;height:28px;object-fit:contain; }
 .participation-icon.attended-icon svg { width:24px;height:24px; }
+
+/* The Home original has more transparent inset; scale uniformly in both axes. */
+.nav-item[data-view="overview"] .nav-button-art { transform:scale(1.28); }

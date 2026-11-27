@@ -951,7 +951,7 @@ function render() {
   $("#back-button")?.classList.toggle("hidden",!state.navigationHistory.length);
   document.body.classList.toggle("dark-mode",state.darkMode);
   $("#page-label").textContent = state.view === "member-detail" ? "Member profile" : state.view === "event-detail" ? "Event detail" : state.view === "overview" ? "Overview" : state.view === "coverage" ? "Data coverage" : state.view === "my-archer" ? "Archer Profile" : state.view[0].toUpperCase()+state.view.slice(1);
-  $(".nav-item").forEach(n=>{
+  $$(".nav-item").forEach(n=>{
     const active=n.dataset.view===state.view || (state.view.endsWith("-detail")&&n.dataset.view===(state.view==="member-detail"?"members":"events"));
     n.classList.toggle("active",active);
     if(active)n.setAttribute("aria-current","page");else n.removeAttribute("aria-current");

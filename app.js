@@ -394,11 +394,12 @@ function profileArrowComparisonMarkup(memberNumber){
  const rows=state.profileBenchmarkResults||state.data.results||[],filters=state.profileArrowFilters||{year:"All",division:"All",class_name:"All"};
  const options=key=>[...new Set(rows.map(row=>key==="year"?yearOf(row.event_date):String(row[key]||"").trim()).filter(value=>value&&value!=="—"))].sort((a,b)=>key==="year"?Number(b)-Number(a):a.localeCompare(b));
  const select=(key,label,values)=>'<label class="profile-filter-label">'+label+'<select class="filter-select" data-profile-arrow-filter="'+key+'"><option value="All">All</option>'+values.map(value=>'<option value="'+esc(value)+'" '+(filters[key]===value?'selected':'')+'>'+esc(value)+'</option>').join("")+'</select></label>';
- const match=row=>(filters.year==="All"||yearOf(row.event_date)===filters.year)&&(filters.division==="All"||String(row.division||"").trim()===filters.division)&&(filters.class_name==="All"||String(row.class_name||"").trim()===filters.class_name)&&Number(row.score)>0&&Number.isFinite(Number(row.average));
+ const averageFor=row=>{if(row.average!==null&&row.average!==undefined&&row.average!==""&&Number.isFinite(Number(row.average)))return Number(row.average);const arrows=Number(row.verified_arrows),points=Number(row.verified_arrow_points);return arrows>0&&Number.isFinite(points)?points/arrows:null;};
+ const match=row=>(filters.year==="All"||yearOf(row.event_date)===filters.year)&&(filters.division==="All"||String(row.division||"").trim()===filters.division)&&(filters.class_name==="All"||String(row.class_name||"").trim()===filters.class_name)&&Number(row.score)>0&&averageFor(row)!==null;
  const selected=rows.filter(row=>String(row.member_number)===String(memberNumber)&&match(row)).sort((a,b)=>String(a.event_date).localeCompare(String(b.event_date))).slice(-18);
- const groups=new Map();for(const row of rows.filter(match)){const key=String(row.event_key)+"|"+String(row.round_name||"");const values=groups.get(key)||[];values.push(Number(row.average));groups.set(key,values);}
- const points=selected.map(row=>{const values=groups.get(String(row.event_key)+"|"+String(row.round_name||""))||[];return {label:dateLabel(row.event_date),name:String(row.event_name||"Event")+" · "+String(row.round_name||"Round"),member:Number(row.average),club:values.reduce((a,b)=>a+b,0)/(values.length||1)};});
- return '<section class="panel profile-arrow-comparison"><div class="panel-heading"><div><h2>Arrow score comparison</h2><p>Your average arrow score compared with the club average for the same event and round.</p></div></div><div class="profile-arrow-filters">'+select("year","Year",options("year"))+select("division","Division",options("division"))+select("class_name","Class",options("class_name"))+'</div>'+(points.length?profileArrowCompareSvg(points):'<div class="empty-state">No arrow averages match these filters yet.</div>')+'</section>';
+ const groups=new Map();for(const row of rows.filter(match)){const key=String(row.event_key)+"|"+String(row.round_name||"");const values=groups.get(key)||[];values.push(averageFor(row));groups.set(key,values);}
+ const points=selected.map(row=>{const values=groups.get(String(row.event_key)+"|"+String(row.round_name||""))||[];return {label:dateLabel(row.event_date),name:String(row.event_name||"Event")+" · "+String(row.round_name||"Round"),member:averageFor(row),club:values.reduce((a,b)=>a+b,0)/(values.length||1)};});
+ return '<section class="panel profile-arrow-comparison"><div class="panel-heading"><div><h2>Arrow score comparison</h2><p>Average per arrow, using verified scorecard totals when the source average is blank. Compared with the club average for the same event and round.</p></div></div><div class="profile-arrow-filters">'+select("year","Year",options("year"))+select("division","Division",options("division"))+select("class_name","Class",options("class_name"))+'</div>'+(points.length?profileArrowCompareSvg(points):'<div class="empty-state">No arrow averages match these filters yet.</div>')+'</section>';
 }
 function profileArrowCompareSvg(points){
  const all=points.flatMap(point=>[point.member,point.club]),min=Math.max(0,Math.min(...all)-1),max=Math.min(10,Math.max(...all)+1),span=max-min||1;
@@ -851,7 +852,7 @@ async function ensureViewData(view) {
         state.loadedViews.has("events")?Promise.resolve(data.events):loadTable("quiver_events"),
         loadTable("quiver_milestones",`&member_number=eq.${encodeURIComponent(memberNumber)}`),
         loadTable("quiver_milestone_catalogue"),
-        loadTable("quiver_results","", "member_number,event_key,event_date,event_name,event_id,results_url,score,round_name,division,class_name,average,rating,gmb_percent,classification")
+        loadTable("quiver_results","", "member_number,event_key,event_date,event_name,event_id,results_url,score,round_name,division,class_name,average,rating,gmb_percent,classification,verified_arrows,verified_arrow_points")
       ]);
       data.members=[...(data.members||[]).filter(member=>member.member_number!==memberNumber),...members];
       data.results=benchmark;

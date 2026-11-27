@@ -30,21 +30,33 @@ module.exports=async function handler(request,response){
     filters[field]=value;
   }
   if(filters.from&&filters.to&&filters.from>filters.to){response.status(400).json({error:"Invalid date range"});return;}
-  const fingerprint=JSON.stringify(filters),cached=cache.get(fingerprint);
-  if(cached&&cached.expires>Date.now()){response.setHeader("Cache-Control","private, max-age=60");response.status(200).json(cached.value);return;}
+  const fingerprint=JSON.stringify(filters);
   const headers={apikey:key,Authorization:"Bearer "+key};
   const root=url.replace(/\/$/,"")+"/rest/v1/";
   try{
-    const query=new URLSearchParams({select:"result_id,event_key,member_number,round_name",score:"gt.0",order:"result_id.asc"});
+    const versionResponse=await fetch(root+"rpc/quiver_data_version",{method:"POST",headers:{...headers,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});
+    const version=versionResponse.ok?await versionResponse.json():null;
+    const versionKey=fingerprint+"|"+version;
+    const versionCached=version!==null?cache.get(versionKey):null;
+    if(versionCached&&versionCached.expires>Date.now()){response.setHeader("Cache-Control","no-store");response.status(200).json(versionCached.value);return;}
+    const mappingsResponse=await fetch(root+"rpc/quiver_public_classifications",{method:"POST",headers:{...headers,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});
+    const mappings=mappingsResponse.ok?(await mappingsResponse.json()).bow_types||[]:[];
+    const query=new URLSearchParams({select:"result_id,event_key,member_number,round_name,division,event_date",score:"gt.0",order:"result_id.asc"});
     if(filters.from)query.append("event_date","gte."+filters.from);
     if(filters.to)query.append("event_date","lte."+filters.to);
     const unspecified=[];
-    for(const field of ["class_name","division","gender"])if(filters[field]&&filters[field]!=="All"){
+    for(const field of ["class_name","gender"])if(filters[field]&&filters[field]!=="All"){
       if(filters[field]==="Unspecified")unspecified.push("or("+field+".is.null,"+field+".eq.,"+field+".eq.Unspecified)");
       else query.set(field,"eq."+filters[field]);
     }
     if(unspecified.length)query.set("and","("+unspecified.join(",")+")");
-    const results=await readRows(root+"quiver_results",query,headers);
+    const resultRows=await readRows(root+"quiver_results",query,headers);
+    const results=resultRows.filter(row=>{
+      if(!filters.division||filters.division==="All")return true;
+      const matches=mappings.filter(m=>m.source_division===row.division&&row.event_date>=m.effective_from&&(!m.effective_to||row.event_date<=m.effective_to));
+      const bow=matches.length===1?matches[0].bow_type:row.division||"Unspecified";
+      return bow===filters.division;
+    });
     const selected=new Set(results.map(r=>resultKey(r.event_key,r.member_number,r.round_name)));
     const members=[...new Set(results.map(r=>String(r.member_number).trim()))];
     const bins=Array.from({length:11},(_,i)=>({label:String(i),count:0}));let misses=0,xs=0;
@@ -66,10 +78,11 @@ module.exports=async function handler(request,response){
         }
       }
     }
+    if(version!==null){const check=await fetch(root+"rpc/quiver_data_version",{method:"POST",headers:{...headers,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});if(!check.ok||await check.json()!==version)throw new Error("Source data changed during calculation. Retry for a consistent distribution.");}
     const value={bins,misses,xs};
     if(cache.size>=40)cache.delete(cache.keys().next().value);
-    cache.set(fingerprint,{expires:Date.now()+300000,value});
-    response.setHeader("Cache-Control","private, max-age=60");response.status(200).json(value);
+    if(version!==null)cache.set(versionKey,{expires:Date.now()+300000,value});
+    response.setHeader("Cache-Control","no-store");response.status(200).json(value);
   }catch(error){response.setHeader("Cache-Control","no-store");response.status(502).json({error:error.message||"Arrow distribution unavailable"});}
 };
 module.exports.config={maxDuration:60};

@@ -331,3 +331,19 @@ tr.clickable:hover td { background: #f8faf7; }
 @media (max-width: 1100px) { .shoot-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 800px) { .result-card-grid { grid-template-columns: 1fr; } .member-frequency-grid { grid-template-columns: 1fr; } }
 @media (max-width: 540px) { .shoot-grid { grid-template-columns: 1fr; } .event-section-heading { align-items: flex-start; flex-direction: column; } .participation-stats { gap: 12px; } }
+
+.milestone-admin-note { margin: 16px 0; }
+.milestone-toggle { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.milestone-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.milestone-toggle span { position: relative; width: 38px; height: 22px; border-radius: 999px; background: #d8ded8; transition: background .15s; }
+.milestone-toggle span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: white; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .15s; }
+.milestone-toggle input:checked + span { background: #6d965f; }
+.milestone-toggle input:checked + span::after { transform: translateX(16px); }
+.milestone-toggle input:focus-visible + span { outline: 2px solid #345d3a; outline-offset: 3px; }
+.member-badge-summary { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.member-badge-summary h2 { margin: 0 0 12px; color: #354d38; font-size: 16px; }
+.member-badge-list { display: flex; flex-wrap: wrap; gap: 10px; }
+.member-badge { display: grid; grid-template-columns: 30px 1fr; align-items: center; column-gap: 8px; min-width: 190px; padding: 9px 12px; border: 1px solid #dfe8da; border-radius: 10px; background: #f8fbf6; }
+.member-badge > span { grid-row: span 2; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #e9f1e3; color: #51744c; }
+.member-badge strong { color: #344d37; font-size: 11px; }
+.member-badge small { color: #89948a; font-size: 10px; }

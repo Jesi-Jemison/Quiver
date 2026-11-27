@@ -2,10 +2,11 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const content = $("#content");
 const state = {
-  data: null, config: null, session: null, isAdmin: false, myArcher: null, view: "overview", selectedMember: null,
+  data: null, config: null, session: null, isAdmin: false, isDataMage: false, currentRole: "member", myArcher: null, profile: null, view: "overview", selectedMember: null,
   selectedEvent: null, selectedCard: null, cardsLoaded: false, endsCache: new Map(),
-  memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "alphabetical", activeTrendPeriod: "yearly", eventLayout: "cards", resultLayout: "table", showUpcoming: true, upcomingCollapsed: false, memberEventFilter: "attended", scorecardLayout: "card",
+  memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "alphabetical", activeTrendPeriod: "yearly", resultSort:"first", navigationHistory:[], poppingHistory:false, darkMode:localStorage.getItem("quiverDarkMode")==="true", distributionView:"bars", eventLayout: "cards", resultLayout: "table", showUpcoming: true, upcomingCollapsed: false, memberEventFilter: "attended", scorecardLayout: "card",
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
+  loadedViews: new Set(), loadedEventKeys: new Set(), loadedScorecardEvents: new Set(),
 };
 const DATABASE_TABLES = {
   quiver_snapshot_meta: { label:"Snapshot metadata", key:"meta_key" },
@@ -120,16 +121,25 @@ function isUpcomingEvent(event) {
   const now=new Date(); const today=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
   return String(event.event_date).slice(0,10)>today;
 }
-function eventParticipation(event,upcoming=false) {
+function eventParticipation(event,upcoming=false,compact=false) {
   const registered=upcoming&&!Number(event.registered_count)?"Unknown":number(event.registered_count);
   const attended=upcoming?"Not held yet":number(event.attended_count);
   const pen=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.8 7.7a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14.8 6.7 3 3M4 16.5l3 3"/></svg>`;
-  const arrow=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg>`;
-  return `<div class="participation-stats"><span title="Registered"><i class="participation-icon registered-icon">${pen}</i><span>Registered</span><b>${registered}</b></span><span title="Attended"><i class="participation-icon attended-icon">${arrow}</i><span>Attended</span><b>${attended}</b></span></div>`;
+  const arrow=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21 19 5m-5 0h5v5M3 21l1-6m-1 6 6-1M5.2 15.8l3 3m-4.5-6.8 3.1 3.1"/></svg>`;
+  return `<div class="participation-stats"><span title="Registered"><i class="participation-icon registered-icon">${pen}</i>${compact?"":`<span>Registered</span>`}<b>${registered}</b></span><span title="Attended"><i class="participation-icon attended-icon">${arrow}</i>${compact?"":`<span>Attended</span>`}<b>${attended}</b></span></div>`;
 }
 
+function archersDiaryIcon(value,label="Open Archer’s Diary source") {
+  const href=safeHref(value);
+  return href?`<a class="diary-icon-only" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}" title="${esc(label)}">${archersDiaryMark()}</a>`:"—";
+}
+function eventCardIconKey() {
+  const pen=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.8 7.7a2.1 2.1 0 0 0-3-3L4 16.5Z"/></svg>`;
+  const arrow=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21 19 5m-5 0h5v5M3 21l1-6m-1 6 6-1M5.2 15.8l3 3m-4.5-6.8 3.1 3.1"/></svg>`;
+  return `<div class="event-icon-key"><span><i class="participation-icon registered-icon">${pen}</i> Registered</span><span><i class="participation-icon attended-icon">${arrow}</i> Attended</span><span>${archersDiaryMark()} Archer’s Diary source</span></div>`;
+}
 function eventListCard(event,upcoming=false) {
-  return `<article class="shoot-card" data-action="event" data-event="${esc(event.event_key)}"><div class="shoot-card-top"><span class="event-date-label">${dateLabel(event.event_date)}</span>${badge(upcoming?"Upcoming":"Results recorded")}</div><h3>${esc(event.event_name)}</h3><p class="small-muted">${esc(event.event_id||"Shoot")}</p>${eventParticipation(event,upcoming)}<div class="shoot-card-actions">${storedResultsButton(event.event_key,upcoming?"View event":"View stored results")}${link(event.results_url,"Original source ↗")}</div></article>`;
+  return `<article class="shoot-card" data-action="event" data-event="${esc(event.event_key)}"><div class="shoot-card-top"><span class="event-date-label">${dateLabel(event.event_date)}</span>${badge(upcoming?"Upcoming":"Results recorded")}</div><h3>${esc(event.event_name)}</h3><p class="small-muted">${esc(event.event_id||"Shoot")}</p>${eventParticipation(event,upcoming,true)}<div class="shoot-card-actions"><button type="button" class="source-link stored-link" data-action="event" data-event="${esc(event.event_key)}">Results</button><button type="button" class="source-link stored-link" data-action="event-scorecards" data-event="${esc(event.event_key)}">Scorecards</button>${archersDiaryIcon(event.results_url)}</div></article>`;
 }
 function activeCountAt(results, date) {
   const end = String(date || "").slice(0,10);
@@ -192,6 +202,8 @@ function setData(meta, snapshot) {
   $("#account-avatar").classList.toggle("hidden", !state.session);
   $("#my-archer-nav").classList.toggle("hidden", !state.session || state.data.localMode);
   $("#database-nav").classList.toggle("hidden", !state.isAdmin || state.data.localMode);
+  for(const id of ["members-nav","milestones-nav","coverage-nav"]) $("#"+id).classList.toggle("hidden",!state.isAdmin || state.data.localMode);
+  $("#data-mage-nav").classList.toggle("hidden", !state.isDataMage || state.data.localMode);
   render();
 }
 function snapshotBanner() {
@@ -239,46 +251,84 @@ function chartBars(rows, keyLabel, keyValue, maxCount = 10) {
     return `<div class="bar-item"><span class="bar-value">${number(value)}</span><div class="bar" style="height:${height}px" title="${esc(r[keyLabel])}: ${number(value)}"></div><span class="bar-label">${esc(r[keyLabel])}</span></div>`;
   }).join("")}</div>`;
 }
+async function loadArrowFilterStats(){
+  const filters=state.arrowFilters||{year:"All",division:"All",class_name:"All"};
+  if(state.data.localMode){
+    const rows=await loadArrowFilterRows();state.arrowFilterStats=filteredArrowStats(rows,filters);return state.arrowFilterStats;
+  }
+  const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_arrow_distribution`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({
+    p_year:filters.year==="All"?null:filters.year,
+    p_division:filters.division==="All"?null:filters.division,
+    p_class_name:filters.class_name==="All"?null:filters.class_name
+  })});
+  if(!response.ok)throw new Error("Could not load the filtered arrow distribution.");
+  state.arrowFilterStats=await response.json();return state.arrowFilterStats;
+}
+async function loadArrowFilterRows() {
+  if(state.arrowFilterRows)return state.arrowFilterRows;
+  await ensureScorecards();
+  const ends=state.data.localMode?(state.data.ends||[]):await loadTable("quiver_ends");
+  const cards=new Map((state.data.scorecards||[]).map(card=>[String(card.card_id),card]));
+  state.arrowFilterRows=ends.map(end=>({end,card:cards.get(String(end.card_id))})).filter(x=>x.card);
+  return state.arrowFilterRows;
+}
+function filteredArrowStats(rows,filters) {
+  const bins=Array.from({length:11},(_,i)=>({label:String(i),count:0}));
+  let misses=0,xs=0;
+  const resultMap=new Map((state.data.results||[]).map(r=>[String(r.event_key)+"|"+String(r.member_number),r]));
+  for(const {end,card} of rows) {
+    const result=resultMap.get(String(card.event_key)+"|"+String(card.member_number));
+    if((filters.year!=="All"&&yearOf(card.event_date)!==filters.year)
+      ||(filters.division!=="All"&&(result?.division||"Unspecified")!==filters.division)
+      ||(filters.class_name!=="All"&&(result?.class_name||"Unspecified")!==filters.class_name))continue;
+    if(!/verified/i.test(String(end.verification||"")))continue;
+    for(let i=1;i<=6;i++){
+      const value=String(end["arrow_"+i]??"").trim().toUpperCase();
+      if(value==="M"){misses++;continue;}
+      if(value==="X"){xs++;bins[10].count++;continue;}
+      if(/^([0-9]|10)$/.test(value))bins[Number(value)].count++;
+    }
+  }
+  return{bins,misses,xs};
+}
 function renderOverview() {
   const d = state.data;
   const members = d.members || [];
-  const active = members.filter(activeMember).length;
-  const inactive = members.length - active;
-  const activeTrend = activeMemberTrend(d.results || [], d.meta?.snapshot_through, state.activeTrendPeriod);
-  const lifetime = members.reduce((n,m) => n + (Number(m.lifetime_attended_events) || 0), 0);
-  const accuracy = totalAccuracy(members);
-  const yearRows = d.growth_yearly || [];
-  const divisions = new Map();
-  for (const m of members) { const div = m.most_common_division || m.last_division || "Unspecified"; divisions.set(div, (divisions.get(div) || 0) + 1); }
-  const divisionRows = [...divisions].sort((a,b) => b[1] - a[1]);
-  const divMax = Math.max(1, ...divisionRows.map(x => x[1]));
-  const bins = Array.from({ length: 11 }, (_, i) => ({ label: String(i), count: 0 }));
-  let misses = 0; let xs = 0;
-  for (const m of members) {
-    const dist = m.score_distribution || {};
-    misses += Number(dist.M || 0);
-    xs += Number(dist.X || 0);
-    for (let i=0; i<=10; i++) bins[i].count += Number(dist[String(i)] || 0);
-  }
-  bins[0].count += misses;
-  bins[10].count += xs;
+  const summary=d.homeSummary;
+  const active = Number(summary?.kpis?.active_members ?? members.filter(activeMember).length);
+  const inactive = Number(summary?.kpis?.member_count ?? members.length) - active;
+  const activeTrend = summary ? (state.activeTrendPeriod==="monthly"?summary.monthly_active:summary.yearly_active) : activeMemberTrend(d.results || [], d.meta?.snapshot_through, state.activeTrendPeriod);
+  const lifetime = Number(summary?.kpis?.lifetime_attended ?? members.reduce((n,m) => n + (Number(m.lifetime_attended_events) || 0), 0));
+  const defaultAccuracy = summary?.kpis?.overall_accuracy ?? totalAccuracy(members);
+  const yearRows = summary?.yearly_active || activeMemberTrend(d.results || [], d.meta?.snapshot_through, "yearly");
+  const divisionRows = summary ? summary.division_counts.map(x=>[x.name,x.count]) : (()=>{const divisions=new Map();for(const m of members){const div=m.most_common_division||m.last_division||"Unspecified";divisions.set(div,(divisions.get(div)||0)+1);}return [...divisions].sort((a,b)=>b[1]-a[1]);})();
+  const divMax = Math.max(1, ...divisionRows.map(x => Number(x[1]) || 0));
+  const arrowFilters=state.arrowFilters||{year:"All",division:"All",class_name:"All"};
+  const availableYears=summary?summary.years.map(String):[...new Set((d.events||[]).map(e=>yearOf(e.event_date)).filter(Boolean))].sort().reverse();
+  const filterOptions=key=>summary?(key==="division"?summary.divisions.map(String):summary.classes.map(String)):[...new Set((d.results||[]).map(r=>String(r[key]||"Unspecified")))].sort((a,b)=>a.localeCompare(b));
+  const defaultBins=summary?.arrow_bins;
+  const arrowStats=state.arrowFilterStats||(state.arrowFilterRows?filteredArrowStats(state.arrowFilterRows,arrowFilters):(defaultBins?{bins:defaultBins,misses:summary.misses,xs:summary.xs}:(function(){const bins=Array.from({length:11},(_,i)=>({label:String(i),count:0}));let misses=0,xs=0;for(const m of members){const dist=m.score_distribution||{};misses+=Number(dist.M||0);xs+=Number(dist.X||0);for(let i=0;i<=10;i++)bins[i].count+=Number(dist[String(i)]||0);}bins[0].count+=misses;bins[10].count+=xs;return{bins,misses,xs};})()));
+  const {bins,misses,xs}=arrowStats;
+  const arrowTotal=bins.reduce((n,b)=>n+Number(b.count||0),0);const accuracy=arrowTotal?bins.reduce((n,b,i)=>n+i*Number(b.count||0),0)/(arrowTotal*10):defaultAccuracy;
   const maxBin = Math.max(1, ...bins.map(x => x.count));
   const recent = [...(d.events || [])].sort((a,b) => String(b.event_date).localeCompare(String(a.event_date))).slice(0,5);
-  const totalAttendanceRows = (d.results || []).filter(r => Number(r.score) > 0).length;
-  content.innerHTML = `${head("The club at a glance", "A clear view of who is shooting, how members are progressing, and how the club’s records have grown.", "Shirewood Forest Archers")}<div class="kpi-grid">${kpi("Members in the record", number(members.length), "Distinct names in the workbook", "◎")}${kpi("Active in the last 12 months", number(active), `${number(inactive)} inactive at snapshot date`, "◷")}${kpi("Lifetime attended shoots", number(lifetime), "One event counted once per member", "⌁")}${kpi("Overall arrow accuracy", pct(accuracy), `${number(members.reduce((n,m)=>n+(Number(m.verified_arrows)||0),0))} verified arrows`, "◉")}</div>
-    <div class="grid-two"><section class="panel">${panelTitle("Membership growth", "People by first recorded attendance year")}${chartBars(yearRows, "year", "cumulative_members", 14)}<div class="small-muted">The newest year may be partial. This is the workbook snapshot, not a live feed.</div></section>
+  const totalAttendanceRows = Number(summary?.positive_result_rows ?? (d.results || []).filter(r => Number(r.score) > 0).length);
+  content.innerHTML = `${head("The club at a glance", "A clear view of who is shooting, how members are progressing, and how the club’s records have grown.", "Shirewood Forest Archers")}<div class="kpi-grid">${kpi("Memberships (All Time)", number(summary?.kpis?.member_count ?? members.length), "Archer records in the snapshot", "🏹")}${kpi("Memberships (Active)", number(active), `${number(inactive)} inactive at snapshot date`, "🏹")}${kpi("Lifetime attended shoots", number(lifetime), "One event counted once per member", "⌁")}${kpi("Overall arrow accuracy", pct(accuracy), `${number(arrowTotal)} filtered verified arrows`, "◉")}</div>
+    <div class="grid-two"><section class="panel">${panelTitle("Active members per year", "Distinct members with a positive score in the 12 months ending at each year point")}${chartBars(yearRows, "label", "value", 14)}<div class="small-muted">The newest year may be partial. This is the workbook snapshot, not a live feed.</div></section>
     <section class="panel">${panelTitle("Most common bow divisions", "Members grouped by their most commonly recorded division")}
       <div class="division-list">${divisionRows.slice(0,8).map(([name,count])=>`<div class="division-row"><span class="division-name">${esc(name)}</span><div class="division-track"><div class="division-fill" style="width:${Math.round(count/divMax*100)}%"></div></div><span class="division-value">${number(count)}</span></div>`).join("") || `<div class="empty-state">No division summaries available.</div>`}</div>
     </section></div>
     <section class="panel" style="margin:16px 0">${panelTitle("Active members over time", "Distinct members with a score above zero in the 12 months ending at each data point. Latest point uses the snapshot date.", `<label class="filter-label"><span class="visually-hidden">Trend period</span><select class="filter-select" id="active-period"><option value="yearly" ${state.activeTrendPeriod==="yearly"?"selected":""}>Yearly</option><option value="monthly" ${state.activeTrendPeriod==="monthly"?"selected":""}>Monthly · last 24 months</option></select></label>`)}${activeTrend.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Active members over time">${trendSvg(activeTrend)}</svg>`:`<div class="empty-state">No attended results are available to calculate active member history.</div>`}<div class="small-muted">${number(active)} active members at the latest snapshot point. Zero-score registrations are excluded.</div></section>
-    <div class="grid-two"><section class="panel">${panelTitle("Arrow score distribution", "Verified arrows only. M is 0; X is shown in the 10 bucket and tracked separately.")}
-      <div class="score-bars">${bins.map(b=>`<div class="score-col" title="${b.label}: ${number(b.count)}"><b style="height:${Math.max(3,Math.round(b.count/maxBin*128))}px"></b><span>${b.label}</span></div>`).join("")}</div>
+    <div class="grid-two"><section class="panel">${panelTitle("Arrow score distribution", "Verified arrows only. M is 0; X is shown in the 10 bucket and tracked separately.")}<div class="arrow-filter-toolbar arrow-slicers">${[["year",["All",...availableYears]],["division",["All",...filterOptions("division")]],["class_name",["All",...filterOptions("class_name")]]].map(([key,vals])=>`<div class="slicer"><strong>${key==="class_name"?"Class":key[0].toUpperCase()+key.slice(1)}</strong><div class="group-tabs">${vals.map(v=>`<button type="button" class="group-tab ${String(arrowFilters[key])===String(v)?"active":""}" data-arrow-filter="${key}" data-value="${esc(v)}">${esc(v)}</button>`).join("")}</div></div>`).join("")}</div>
+      <div class="group-tabs distribution-toggle"><button class="group-tab ${state.distributionView==="bars"?"active":""}" data-action="distribution-view" data-view="bars">Score bars</button><button class="group-tab ${state.distributionView==="target"?"active":""}" data-action="distribution-view" data-view="target">Target view</button></div>${state.distributionView==="bars"?`<div class="score-bars">${bins.map(b=>`<div class="score-col" title="${b.label}: ${number(b.count)}"><b style="height:${Math.max(3,Math.round(b.count/maxBin*128))}px"></b><span>${b.label}</span></div>`).join("")}</div>`:`<div class="distribution-target">${bins.map((b,i)=>`<span class="distribution-cluster score-${i}" style="--cluster-size:${Math.min(3.2,0.7+Math.sqrt(Number(b.count||0))/8)}" title="${i}: ${number(b.count)} arrows">${Number(b.count)?i:""}</span>`).join("")}</div>`}
       <div class="score-legend"><span class="score-chip">M misses: ${number(misses)}</span><span class="score-chip">X tens: ${number(xs)}</span><span class="score-chip">Attended result rows: ${number(totalAttendanceRows)}</span></div>
     </section><section class="panel">${panelTitle("Recent recorded shoots", "Results and registrations from the snapshot", `<button class="subtle-link" data-action="view" data-view="events">Browse events</button>`)}
       <div class="event-list">${recent.map(eventCard).join("") || `<div class="empty-state">No events are available.</div>`}</div>
     </section></div>
     <div class="callout"><strong>How attendance is counted:</strong> a member with a non-zero result is marked attended. A zero result is treated as registered but did not attend. A missing event entry means no registration is recorded in this dataset. Active status is measured against the snapshot date.</div>`;
   $("#active-period")?.addEventListener("change",e=>{state.activeTrendPeriod=e.target.value;renderOverview()});
+  $("[data-arrow-filter]").forEach(button=>button.addEventListener("click",async()=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[button.dataset.arrowFilter]=button.dataset.value;try{await loadArrowFilterStats();renderOverview()}catch(error){notify(error.message)}}));
+  for(const [id,key] of [["arrow-year","year"],["arrow-division","division"],["arrow-class","class_name"]])$(`#${id}`)?.addEventListener("change",async e=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[key]=e.target.value;try{await loadArrowFilterStats();renderOverview()}catch(error){notify(error.message)}});
 }
 function eventCard(event) {
   const [day, month] = slugDate(event.event_date);
@@ -310,6 +360,7 @@ function renderMembers() {
   bindFilter("member-activity","activity",renderMembers,"memberFilters");
 }
 function renderMemberProfile(memberNumber) {
+  const personalProfile=state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===memberNumber;
   const member=state.data.members.find(x=>x.member_number===memberNumber);
   if(!member){state.view="members";render();return;}
   const info=memberInsights(memberNumber);
@@ -321,12 +372,12 @@ function renderMemberProfile(memberNumber) {
   const distribution=member.score_distribution||{};
   const visibleEvents=state.memberEventFilter==="all"?info.memberEvents:info.memberEvents.filter(event=>event.attended);
   const frequencyTable=(title,rows,label)=>`<section class="member-frequency"><h3>${title}</h3><div class="table-scroll"><table><thead><tr><th>${label}</th><th>Attended events</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.name)}</td><td>${number(row.count)}</td></tr>`).join("")||`<tr><td colspan="2" class="empty-row">No attended records</td></tr>`}</tbody></table></div></section>`;
-  content.innerHTML=`<div class="profile-top"><div class="profile-initial">${esc(member.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase())}</div><div class="profile-heading"><div class="eyebrow">Member profile · ${esc(member.member_number)}</div><h1>${esc(member.name)}</h1><p>First seen ${dateLabel(info.firstSeen)} · Last seen ${dateLabel(info.lastSeen)}</p></div><button class="back-button" data-action="view" data-view="members">Back to members</button></div><div class="profile-kpis"><div class="mini-stat"><span>Activity</span><b>${activeMember(member)?"Active":"Inactive"}</b><small>12 months to snapshot date</small></div><div class="mini-stat"><span>Registered events</span><b>${number(info.registered)}</b><small>Distinct event entries</small></div><div class="mini-stat"><span>Attended events</span><b>${number(info.attended)}</b><small>At least one score above zero</small></div><div class="mini-stat"><span>Club attendance</span><b>${pct(info.attendanceRate)}</b><small>${number(info.attendedInRange)} of ${number(info.clubEvents)} club events between first and last seen</small></div><div class="mini-stat"><span>No-show rate</span><b>${pct(info.noShowRate)}</b><small>${number(info.noShows)} zero-score events of ${number(info.registered)} registrations</small></div><div class="mini-stat"><span>Average arrow</span><b>${number(member.average_arrow_score,2)}</b><small>Out of 10</small></div><div class="mini-stat"><span>Overall accuracy</span><b>${pct(member.overall_accuracy)}</b><small>${number(member.verified_arrows)} verified arrows</small></div></div><div class="grid-two"><section class="panel">${panelTitle("Performance over time","Combined event scores for attended shoots")}${trendRows.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Member score trend">${trendSvg(trendRows)}</svg>`:`<div class="empty-state">No attended scores are available to plot.</div>`}</section><section class="panel">${panelTitle("Recent shooting profile","The recent division window ends with the member last appearing in the records.")}<div class="coverage-grid"><div class="coverage-stat"><b>${esc(info.recentDivision)}</b><span>Most frequent division · latest 12 months</span></div><div class="coverage-stat"><b>${esc(info.latestClass)}</b><span>Last recorded class</span></div><div class="coverage-stat"><b>${esc(member.last_gender||"—")}</b><span>Latest recorded gender</span></div><div class="coverage-stat"><b>${esc(member.last_round||"—")}</b><span>Latest recorded round</span></div><div class="coverage-stat"><b>${number(distribution.M||0)}</b><span>Recorded misses (M)</span></div><div class="coverage-stat"><b>${number(distribution.X||0)}</b><span>Special X tens</span></div></div></section></div><section class="panel member-history-panel">${panelTitle("Division and class history","Counts are distinct attended events across all available years.")}<div class="member-frequency-grid">${frequencyTable("Divisions",info.divisionCounts,"Division")}${frequencyTable("Classes",info.classCounts,"Class")}</div></section><section class="panel table-panel member-events-panel">${panelTitle("Event history",state.memberEventFilter==="all"?"All registered events, including zero-score no-shows.":"All attended events. Switch to registrations to include no-shows.",`<div class="group-tabs"><button class="group-tab ${state.memberEventFilter==="attended"?"active":""}" data-action="member-events-filter" data-filter="attended">Attended</button><button class="group-tab ${state.memberEventFilter==="all"?"active":""}" data-action="member-events-filter" data-filter="all">All registrations</button></div>`)}<div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Status</th><th>Round scores</th><th>Overall</th><th>Stored event results</th><th>Scorecards and original links</th></tr></thead><tbody>${visibleEvents.length?visibleEvents.map(event=>`<tr><td>${dateLabel(event.event_date)}</td><td><span class="member-name">${esc(event.event_name)}</span></td><td>${badge(event.attended?"Attended":event.noShow?"Registered, did not attend":"Registration recorded")}</td><td>${event.rounds.map(round=>`<span class="round-score-chip">${esc(round.name)}: ${number(round.score)}</span>`).join("")||"—"}</td><td class="score-value">${number(event.score)}</td><td>${storedResultsButton(event.event_key)} ${link(event.results_url,"Original results ↗")}</td><td>${resultScorecardLinks(event.rows)}</td></tr>`).join(""):`<tr><td colspan="7" class="empty-row">${state.memberEventFilter==="attended"&&info.memberEvents.length?"No attended events are recorded. Switch to All registrations to review no-shows.":"No event registrations are recorded for this member."}</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">Club attendance rate = attended events divided by all events recorded between first and last seen. No-show rate = zero-score registered events divided by all events registered.</span></div></section><section class="panel" style="margin-bottom:16px">${panelTitle("Attendance milestones","Progress is recalculated from distinct attended events in this snapshot. It remains provisional until club review.")}<div class="milestone-grid">${journeyRules.map(rule=>{const target=Number(rule.threshold);const done=Number(member.lifetime_attended_events)||0;const ratio=Math.min(100,Math.round(done/target*100));return `<article class="milestone-card"><div class="milestone-top">${milestoneIcon(rule)}${badge(done>=target?"Threshold met · provisional":"In progress")}</div><h3>${esc(rule.milestone_name||rule.milestone_id)}</h3><p>${number(Math.min(done,target))} of ${number(target)} attended shoots${done>=target?" · first met by current snapshot":""}</p><div class="progress-track"><div class="progress-fill" style="width:${ratio}%"></div></div></article>`}).join("")||`<div class="empty-state">No attendance-threshold milestones are listed.</div>`}</div></section><section class="panel">${panelTitle("Recorded milestone evidence","Workbook evidence remains provisional until checked against club rules.")}<div class="milestone-grid">${evidence.slice(0,12).map(x=>`<article class="milestone-card"><div class="milestone-top">${milestoneIcon(badgeRules.get(x.milestone_id))}${badge(x.status)}</div><h3>${esc(x.milestone_name||x.milestone_id)}</h3><p>${dateLabel(x.occurrence_date)} · ${esc(x.evidence||"Evidence recorded")}</p></article>`).join("")||`<div class="empty-state">No milestone evidence is recorded for this member.</div>`}</div></section>`;
+  content.innerHTML=`<div class="profile-top"><div class="profile-initial">${esc(member.name.split(/\s+/).map(x=>x[0]).slice(0,2).join("").toUpperCase())}</div><div class="profile-heading"><div class="eyebrow">Member profile · ${esc(member.member_number)}</div><h1>${esc(member.name)}</h1><p>First seen ${dateLabel(info.firstSeen)} · Last seen ${dateLabel(info.lastSeen)}</p></div><button class="back-button" data-action="view" data-view="${personalProfile?"my-archer":"members"}">${personalProfile?"Back to Archer Profile":"Back to members"}</button></div><div class="profile-kpis"><div class="mini-stat"><span>Activity</span><b>${activeMember(member)?"Active":"Inactive"}</b><small>12 months to snapshot date</small></div><div class="mini-stat"><span>Registered events</span><b>${number(info.registered)}</b><small>Distinct event entries</small></div><div class="mini-stat"><span>Attended events</span><b>${number(info.attended)}</b><small>At least one score above zero</small></div><div class="mini-stat"><span>Club attendance</span><b>${pct(info.attendanceRate)}</b><small>${number(info.attendedInRange)} of ${number(info.clubEvents)} club events between first and last seen</small></div><div class="mini-stat"><span>No-show rate</span><b>${pct(info.noShowRate)}</b><small>${number(info.noShows)} zero-score events of ${number(info.registered)} registrations</small></div><div class="mini-stat"><span>Average arrow</span><b>${number(member.average_arrow_score,2)}</b><small>Out of 10</small></div><div class="mini-stat"><span>Overall accuracy</span><b>${pct(member.overall_accuracy)}</b><small>${number(member.verified_arrows)} verified arrows</small></div></div><div class="grid-two"><section class="panel">${panelTitle("Performance over time","Combined event scores for attended shoots")}${trendRows.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Member score trend">${trendSvg(trendRows)}</svg>`:`<div class="empty-state">No attended scores are available to plot.</div>`}</section><section class="panel">${panelTitle("Recent shooting profile","The recent division window ends with the member last appearing in the records.")}<div class="coverage-grid"><div class="coverage-stat"><b>${esc(info.recentDivision)}</b><span>Most frequent division · latest 12 months</span></div><div class="coverage-stat"><b>${esc(info.latestClass)}</b><span>Last recorded class</span></div><div class="coverage-stat"><b>${esc(member.last_gender||"—")}</b><span>Latest recorded gender</span></div><div class="coverage-stat"><b>${esc(member.last_round||"—")}</b><span>Latest recorded round</span></div><div class="coverage-stat"><b>${number(distribution.M||0)}</b><span>Recorded misses (M)</span></div><div class="coverage-stat"><b>${number(distribution.X||0)}</b><span>Special X tens</span></div></div></section></div><section class="panel member-history-panel">${panelTitle("Division and class history","Counts are distinct attended events across all available years.")}<div class="member-frequency-grid">${frequencyTable("Divisions",info.divisionCounts,"Division")}${frequencyTable("Classes",info.classCounts,"Class")}</div></section><section class="panel table-panel member-events-panel">${panelTitle("Event history",state.memberEventFilter==="all"?"All registered events, including zero-score no-shows.":"All attended events. Switch to registrations to include no-shows.",`<div class="group-tabs"><button class="group-tab ${state.memberEventFilter==="attended"?"active":""}" data-action="member-events-filter" data-filter="attended">Attended</button><button class="group-tab ${state.memberEventFilter==="all"?"active":""}" data-action="member-events-filter" data-filter="all">All registrations</button></div>`)}<div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Status</th><th>Round scores</th><th>Overall</th><th>Stored event results</th><th>Scorecards and original links</th></tr></thead><tbody>${visibleEvents.length?visibleEvents.map(event=>`<tr><td>${dateLabel(event.event_date)}</td><td><span class="member-name">${esc(event.event_name)}</span></td><td>${badge(event.attended?"Attended":event.noShow?"Registered, did not attend":"Registration recorded")}</td><td>${event.rounds.map(round=>`<span class="round-score-chip">${esc(round.name)}: ${number(round.score)}</span>`).join("")||"—"}</td><td class="score-value">${number(event.score)}</td><td>${storedResultsButton(event.event_key)} ${link(event.results_url,"Original results ↗")}</td><td>${resultScorecardLinks(event.rows)}</td></tr>`).join(""):`<tr><td colspan="7" class="empty-row">${state.memberEventFilter==="attended"&&info.memberEvents.length?"No attended events are recorded. Switch to All registrations to review no-shows.":"No event registrations are recorded for this member."}</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">Club attendance rate = attended events divided by all events recorded between first and last seen. No-show rate = zero-score registered events divided by all events registered.</span></div></section><section class="panel" style="margin-bottom:16px">${panelTitle("Attendance milestones","Progress is recalculated from distinct attended events in this snapshot. It remains provisional until club review.")}<div class="milestone-grid">${journeyRules.map(rule=>{const target=Number(rule.threshold);const done=Number(member.lifetime_attended_events)||0;const ratio=Math.min(100,Math.round(done/target*100));return `<article class="milestone-card"><div class="milestone-top">${milestoneIcon(rule)}${badge(done>=target?"Threshold met · provisional":"In progress")}</div><h3>${esc(rule.milestone_name||rule.milestone_id)}</h3><p>${number(Math.min(done,target))} of ${number(target)} attended shoots${done>=target?" · first met by current snapshot":""}</p><div class="progress-track"><div class="progress-fill" style="width:${ratio}%"></div></div></article>`}).join("")||`<div class="empty-state">No attendance-threshold milestones are listed.</div>`}</div></section><section class="panel">${panelTitle("Recorded milestone evidence","Workbook evidence remains provisional until checked against club rules.")}<div class="milestone-grid">${evidence.slice(0,12).map(x=>`<article class="milestone-card"><div class="milestone-top">${milestoneIcon(badgeRules.get(x.milestone_id))}${badge(x.status)}</div><h3>${esc(x.milestone_name||x.milestone_id)}</h3><p>${dateLabel(x.occurrence_date)} · ${esc(x.evidence||"Evidence recorded")}</p></article>`).join("")||`<div class="empty-state">No milestone evidence is recorded for this member.</div>`}</div></section>`;
 }
 function trendSvg(rows) {
   const values = rows.map(r=>r.value); const min = Math.min(0,...values); const max = Math.max(1,...values);
   const points = rows.map((r,i)=>`${40+i*(560/Math.max(1,rows.length-1))},${190-((r.value-min)/(max-min||1))*150}`).join(" ");
-  const circles = rows.map((r,i)=>{const x=40+i*(560/Math.max(1,rows.length-1));const y=190-((r.value-min)/(max-min||1))*150;return `<circle cx="${x}" cy="${y}" r="4" fill="#6d965f"><title>${esc(r.name)}: ${number(r.value)}</title></circle>`}).join("");
+  const circles = rows.map((r,i)=>{const x=40+i*(560/Math.max(1,rows.length-1));const y=190-((r.value-min)/(max-min||1))*150;return `<circle cx="${x}" cy="${y}" r="4" fill="#6d965f"><title>${esc(r.name)}: ${number(r.value)}</title></circle><text x="${x}" y="${y-9}" text-anchor="middle" fill="#527b5a" font-size="10" font-weight="700">${number(r.value)}</text>`}).join("");
   return `<line x1="40" y1="190" x2="600" y2="190" stroke="#e4ebe3"/><polyline points="${points}" fill="none" stroke="#78a467" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${circles}<text x="40" y="218" fill="#87918a" font-size="10">${esc(rows[0]?.label||"")}</text><text x="600" y="218" text-anchor="end" fill="#87918a" font-size="10">${esc(rows.at(-1)?.label||"")}</text>`;
 }
 function renderEventCollection(events,upcoming=false) {
@@ -345,35 +396,42 @@ function renderEvents() {
   });
   const upcoming=filtered.filter(isUpcomingEvent).sort((a,b)=>String(a.event_date).localeCompare(String(b.event_date)));
   const archive=filtered.filter(e=>!isUpcomingEvent(e)).sort((a,b)=>String(b.event_date).localeCompare(String(a.event_date)));
-  content.innerHTML=`${head("Event history","Browse upcoming shoots and the full archive. Filter by year or month, and switch between cards and a table.","Events")}<section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="event-search" value="${esc(state.eventQuery)}" placeholder="Search event name or ID" /></div>${selectFilter("Year","event-year",years,year)}<label class="filter-label"><span class="visually-hidden">Month</span><select class="filter-select" id="event-month"><option value="All">Month: All</option>${monthNames.map((name,i)=>`<option value="${String(i+1).padStart(2,"0")}" ${month===String(i+1).padStart(2,"0")?"selected":""}>${name}</option>`).join("")}</select></label><label class="upcoming-toggle"><input id="show-upcoming" type="checkbox" ${state.showUpcoming?"checked":""}> Show upcoming</label><div class="group-tabs" aria-label="Event layout"><button class="group-tab ${state.eventLayout==="cards"?"active":""}" data-action="event-layout" data-layout="cards">Cards</button><button class="group-tab ${state.eventLayout==="table"?"active":""}" data-action="event-layout" data-layout="table">Table</button></div></div></section>${state.showUpcoming?`<section class="event-section"><div class="event-section-heading"><div><div class="eyebrow">Next on the calendar</div><h2>Upcoming</h2><span class="small-muted">${number(upcoming.length)} future events</span></div><button class="subtle-link" data-action="upcoming-collapse" aria-expanded="${!state.upcomingCollapsed}">${state.upcomingCollapsed?"Expand":"Collapse"} upcoming</button></div>${state.upcomingCollapsed?"":renderEventCollection(upcoming,true)}</section>`:""}<section class="event-section"><div class="event-section-heading"><div><div class="eyebrow">Latest from the archive</div><h2>Event archive</h2><span class="small-muted">${number(archive.length)} events</span></div></div>${renderEventCollection(archive,false)}</section><p class="small-muted">Stored event snapshot through ${dateLabel(state.data.meta?.snapshot_through)}. Future events appear here when included in the records.</p>`;
+  content.innerHTML=`${head("Event history","Browse upcoming shoots and the full archive. Filter by year or month, and switch between cards and a table.","Events")}${state.eventLayout==="cards"?eventCardIconKey():""}<section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="event-search" value="${esc(state.eventQuery)}" placeholder="Search event name or ID" /></div>${selectFilter("Year","event-year",years,year)}<label class="filter-label"><span class="visually-hidden">Month</span><select class="filter-select" id="event-month"><option value="All">Month: All</option>${monthNames.map((name,i)=>`<option value="${String(i+1).padStart(2,"0")}" ${month===String(i+1).padStart(2,"0")?"selected":""}>${name}</option>`).join("")}</select></label><label class="upcoming-toggle"><input id="show-upcoming" type="checkbox" ${state.showUpcoming?"checked":""}> Show upcoming</label><div class="group-tabs" aria-label="Event layout"><button class="group-tab ${state.eventLayout==="cards"?"active":""}" data-action="event-layout" data-layout="cards">Cards</button><button class="group-tab ${state.eventLayout==="table"?"active":""}" data-action="event-layout" data-layout="table">Table</button></div></div></section>${state.showUpcoming?`<section class="event-section"><div class="event-section-heading"><div><div class="eyebrow">Next on the calendar</div><h2>Upcoming</h2><span class="small-muted">${number(upcoming.length)} future events</span></div><button class="subtle-link" data-action="upcoming-collapse" aria-expanded="${!state.upcomingCollapsed}">${state.upcomingCollapsed?"Expand":"Collapse"} upcoming</button></div>${state.upcomingCollapsed?"":renderEventCollection(upcoming,true)}</section>`:""}<section class="event-section"><div class="event-section-heading"><div><div class="eyebrow">Latest from the archive</div><h2>Event archive</h2><span class="small-muted">${number(archive.length)} events</span></div></div>${renderEventCollection(archive,false)}</section><p class="small-muted">Stored event snapshot through ${dateLabel(state.data.meta?.snapshot_through)}. Future events appear here when included in the records.</p>`;
   $("#event-search")?.addEventListener("input",e=>{state.eventQuery=e.target.value;renderEvents();const x=$("#event-search");x.focus();x.setSelectionRange(x.value.length,x.value.length)});
   $("#event-year")?.addEventListener("change",e=>{state.eventFilters||={};state.eventFilters.year=e.target.value;renderEvents()});
   $("#event-month")?.addEventListener("change",e=>{state.eventFilters||={};state.eventFilters.month=e.target.value;renderEvents()});
   $("#show-upcoming")?.addEventListener("change",e=>{state.showUpcoming=e.target.checked;renderEvents()});
 }
+function compareArcherNames(a,b,by="first"){const parts=n=>{const raw=String(n||"").trim();if(raw.includes(",")){const [last,...first]=raw.split(",");return {first:first.join(" ").trim(),last:last.trim()};}const words=raw.split(/\s+/);return {first:words[0]||"",last:words.slice(1).join(" ")||words[0]||""};};const x=parts(a),y=parts(b);return (by==="last"?x.last.localeCompare(y.last)||x.first.localeCompare(y.first):x.first.localeCompare(y.first)||x.last.localeCompare(y.last));}
 function summarizeResultRows(rows) {
   const members=new Map();
   for(const row of rows){
     const key=row.member_number||row.member_name;
-    const item=members.get(key)||{member_number:row.member_number,member_name:row.member_name,event_key:row.event_key,rows:[],rounds:new Map(),overall:0,attended:false,zero:false,divisions:new Set(),classes:new Set()};
+    const item=members.get(key)||{member_number:row.member_number,member_name:row.member_name,event_key:row.event_key,rows:[],rounds:new Map(),overall:0,attended:false,zero:false,divisions:new Set(),classes:new Set(),average:row.average,rating:row.rating,gmb_percent:row.gmb_percent,classification:row.classification};
+    for(const field of ["average","rating","gmb_percent","classification"])if(item[field]==null&&row[field]!=null)item[field]=row[field];
     item.rows.push(row); const score=Number(row.score);
     if(Number.isFinite(score)){item.overall+=score;const round=row.round_name||"Unlabelled round";item.rounds.set(round,(item.rounds.get(round)||0)+score);if(score>0)item.attended=true;if(score===0)item.zero=true;}
     if(row.division)item.divisions.add(row.division);if(row.class_name)item.classes.add(row.class_name);
     members.set(key,item);
   }
-  return [...members.values()].map(item=>({...item,status:item.attended?"Attended":item.zero?"Registered, did not attend":"Unknown",rounds:[...item.rounds].map(([name,score])=>({name,score})).sort((a,b)=>a.name.localeCompare(b.name)),divisions:[...item.divisions].sort(),classes:[...item.classes].sort()})).sort((a,b)=>String(a.member_name).localeCompare(String(b.member_name)));
+  return [...members.values()].map(item=>({...item,status:item.attended?"Attended":item.zero?"Registered, did not attend":"Unknown",rounds:[...item.rounds].map(([name,score])=>({name,score})).sort((a,b)=>a.name.localeCompare(b.name)),divisions:[...item.divisions].sort(),classes:[...item.classes].sort()})).sort((a,b)=>compareArcherNames(a.member_name,b.member_name,state.resultSort));
 }
+function formatResultStat(value,digits=0,suffix=""){const n=Number(value);return value==null||value===""||!Number.isFinite(n)?"—":`${n.toFixed(digits)}${suffix}`;}
 function resultScorecardLinks(rows) {
   const cards=rows.filter(row=>row.scorecard_url||row.member_number).map(row=>`<div class="source-pair">${storedScorecardButton(row.event_key,row.member_number,row.scorecard_url,"Stored · "+(row.round_name||"scorecard"))}${link(row.scorecard_url,"Original ↗")}</div>`);
   return cards.length?cards.join(""):"—";
 }
 function renderResultMembers(entries,roundNames) {
-  if(state.resultLayout==="cards")return `<div class="result-card-grid">${entries.map(item=>`<article class="member-result-card"><div class="result-card-top">${item.member_number?`<button class="member-profile-link" data-action="member" data-member="${esc(item.member_number)}"><strong class="member-name">${esc(item.member_name)}</strong><span class="member-id">#${esc(item.member_number)}</span></button>`:`<strong class="member-name">${esc(item.member_name)}</strong>`}${badge(item.status)}</div><div class="result-overall"><span>Overall score</span><strong>${number(item.overall)}</strong></div><div class="result-round-list">${roundNames.map(name=>`<span><small>${esc(name)}</small><b>${number(item.rounds.find(r=>r.name===name)?.score)}</b></span>`).join("")}</div><div class="small-muted">${[item.divisions.join(", "),item.classes.join(", ")].filter(Boolean).map(esc).join(" · ")||"Division/class not recorded"}</div><div class="result-card-links">${resultScorecardLinks(item.rows)}</div></article>`).join("")}</div>`;
-  return `<div class="table-scroll"><table><thead><tr><th>Member</th><th>Division</th><th>Class</th>${roundNames.map(name=>`<th>${esc(name)}</th>`).join("")}<th>Overall</th><th>Status</th><th>Scorecards</th></tr></thead><tbody>${entries.map(item=>`<tr><td>${item.member_number?`<button class="member-profile-link" data-action="member" data-member="${esc(item.member_number)}"><span class="member-name">${esc(item.member_name)}</span><span class="member-id">#${esc(item.member_number)}</span></button>`:`<span class="member-name">${esc(item.member_name)}</span>`}</td><td>${esc(item.divisions.join(", ")||"—")}</td><td>${esc(item.classes.join(", ")||"—")}</td>${roundNames.map(name=>`<td>${item.rounds.some(r=>r.name===name)?number(item.rounds.find(r=>r.name===name).score):"—"}</td>`).join("")}<td class="score-value">${number(item.overall)}</td><td>${badge(item.status)}</td><td>${resultScorecardLinks(item.rows)}</td></tr>`).join("")||`<tr><td colspan="${roundNames.length+6}" class="empty-row">No member results in this group.</td></tr>`}</tbody></table></div>`;
+  if(state.resultLayout==="cards")return `<div class="result-card-grid">${entries.map(item=>`<article class="member-result-card"><div class="result-card-top">${item.member_number?`<button class="member-profile-link" data-action="member" data-member="${esc(item.member_number)}"><strong class="member-name">${esc(item.member_name)}</strong><span class="member-id">#${esc(item.member_number)}</span></button>`:`<strong class="member-name">${esc(item.member_name)}</strong>`}${badge(item.status)}</div><div class="result-overall"><span>Overall · Avg · %GMB</span><strong>${number(item.overall)} · ${formatResultStat(item.average,2)} · ${formatResultStat(item.gmb_percent,1,"%")}</strong></div><div class="small-muted">Rating: ${esc(item.rating||"—")} · Classification: ${esc(item.classification||"—")}</div><div class="result-round-list">${roundNames.map(name=>`<span><small>${esc(name)}</small><b>${number(item.rounds.find(r=>r.name===name)?.score)}</b></span>`).join("")}</div><div class="small-muted">${[item.divisions.join(", "),item.classes.join(", ")].filter(Boolean).map(esc).join(" · ")||"Division/class not recorded"}</div><div class="result-card-links">${resultScorecardLinks(item.rows)}</div></article>`).join("")}</div>`;
+  return `<div class="table-scroll"><table><thead><tr><th>Member</th><th>Division</th><th>Class</th>${roundNames.map(name=>`<th>${esc(name)}</th>`).join("")}<th>Overall</th><th>Average</th><th>Rating</th><th>%GMB</th><th>Classification</th><th>Status</th><th>Scorecards</th></tr></thead><tbody>${entries.map(item=>`<tr><td>${item.member_number?`<button class="member-profile-link" data-action="member" data-member="${esc(item.member_number)}"><span class="member-name">${esc(item.member_name)}</span><span class="member-id">#${esc(item.member_number)}</span></button>`:`<span class="member-name">${esc(item.member_name)}</span>`}</td><td>${esc(item.divisions.join(", ")||"—")}</td><td>${esc(item.classes.join(", ")||"—")}</td>${roundNames.map(name=>`<td>${item.rounds.some(r=>r.name===name)?number(item.rounds.find(r=>r.name===name).score):"—"}</td>`).join("")}<td class="score-value">${number(item.overall)}</td><td>${formatResultStat(item.average,2)}</td><td>${esc(item.rating||"—")}</td><td>${formatResultStat(item.gmb_percent,1,"%")}</td><td>${esc(item.classification||"—")}</td><td>${badge(item.status)}</td><td>${resultScorecardLinks(item.rows)}</td></tr>`).join("")||`<tr><td colspan="${roundNames.length+6}" class="empty-row">No member results in this group.</td></tr>`}</tbody></table></div>`;
 }
-function renderEventDetail(eventKey) {
+async function renderEventDetail(eventKey) {
   const event=state.data.events.find(x=>x.event_key===eventKey);
   if(!event){state.view="events";state.selectedEvent=null;render();return;}
+  await ensureScorecards(eventKey);
+  const eventCards=(state.data.scorecards||[]).filter(card=>card.event_key===eventKey).sort((a,b)=>String(a.member_name).localeCompare(String(b.member_name)));
+  const selectedCard=eventCards.find(card=>String(card.card_id)===String(state.selectedCard));
+  const selectedEnds=selectedCard?await getCardEnds(selectedCard):[];
   const all=state.data.results.filter(r=>r.event_key===eventKey);
   const filters=state.eventDetailFilters||{division:"All",class_name:"All",gender:"All",round_name:"All"};
   const filtered=all.filter(r=>matchesResultFilters(r,filters));
@@ -384,31 +442,37 @@ function renderEventDetail(eventKey) {
   for(const row of filtered){const label=field?(row[field]||"Not recorded"):"All results · alphabetical";buckets.set(label,[...(buckets.get(label)||[]),row]);}
   const groups=[...buckets].sort((a,b)=>state.groupBy==="alphabetical"?0:a[0].localeCompare(b[0])).map(([label,items])=>{
     const keys=[...new Set(items.map(row=>row.member_number||row.member_name))];
-    const entries=keys.map(key=>allMembers.get(key)).filter(Boolean).sort((a,b)=>String(a.member_name).localeCompare(String(b.member_name)));
+    const entries=keys.map(key=>allMembers.get(key)).filter(Boolean).sort((a,b)=>compareArcherNames(a.member_name,b.member_name,state.resultSort));
     return {label,entries};
   });
-  content.innerHTML=`<div class="page-head"><div><div class="eyebrow">Event detail · ${dateLabel(event.event_date)}</div><h1>${esc(event.event_name)}</h1><p>Results by member, with each round score and the combined event total.</p></div><button class="back-button" data-action="view" data-view="events">Back to events</button></div><div class="event-detail-meta"><span class="score-chip">${number(event.registered_count)} registered</span><span class="score-chip">${number(event.attended_count)} attended</span><span class="score-chip">${number(event.no_show_count)} no-shows</span><span class="score-chip">${esc(event.event_id||"No source ID")}</span>${link(event.results_url,"Original results ↗")}</div><section class="panel table-panel"><div class="table-toolbar">${resultFilters("event-detail",filters)}<div class="group-tabs" aria-label="Group results">${["alphabetical","division","class","round"].map(value=>`<button class="group-tab ${state.groupBy===value?"active":""}" data-action="group" data-group="${value}">${value==="alphabetical"?"A–Z":value[0].toUpperCase()+value.slice(1)}</button>`).join("")}</div><div class="group-tabs" aria-label="Results layout"><button class="group-tab ${state.resultLayout==="table"?"active":""}" data-action="result-layout" data-layout="table">Table</button><button class="group-tab ${state.resultLayout==="cards"?"active":""}" data-action="result-layout" data-layout="cards">Cards</button></div></div>${groups.map(group=>`<section class="result-group"><h2>${esc(group.label)} <span class="small-muted">· ${group.entries.length} members</span></h2>${renderResultMembers(group.entries,roundNames)}</section>`).join("")||`<div class="empty-state">No results in this view. Try clearing a filter or selecting another group.</div>`}</section><p class="small-muted">${number(filtered.length)} result rows for ${number(summarizeResultRows(filtered).length)} members shown. Overall adds the recorded scores across the event rounds. A zero score means registered but did not attend.</p>`;
+  content.innerHTML=`<div class="page-head"><div><div class="eyebrow">Event detail · ${dateLabel(event.event_date)}</div><h1>${esc(event.event_name)}</h1><p>Results by member, with each round score and the combined event total.</p></div><button class="back-button" data-action="view" data-view="events">Back to events</button></div><div class="event-detail-meta"><span class="score-chip">${number(event.registered_count)} registered</span><span class="score-chip">${number(event.attended_count)} attended</span><span class="score-chip">${number(event.no_show_count)} no-shows</span><span class="score-chip">${esc(event.event_id||"No source ID")}</span>${link(event.results_url,"Original results ↗")}</div><section class="panel table-panel"><div class="table-toolbar">${resultFilters("event-detail",filters)}<div class="group-tabs" aria-label="Group results">${["alphabetical","division","class","round"].map(value=>`<button class="group-tab ${state.groupBy===value?"active":""}" data-action="group" data-group="${value}">${value==="alphabetical"?"A–Z":value[0].toUpperCase()+value.slice(1)}</button>`).join("")}</div><div class="group-tabs" aria-label="Sort results"><button class="group-tab ${state.resultSort==="first"?"active":""}" data-action="result-sort" data-sort="first">First name A–Z</button><button class="group-tab ${state.resultSort==="last"?"active":""}" data-action="result-sort" data-sort="last">Last name A–Z</button></div><div class="group-tabs" aria-label="Results layout"><button class="group-tab ${state.resultLayout==="table"?"active":""}" data-action="result-layout" data-layout="table">Table</button><button class="group-tab ${state.resultLayout==="cards"?"active":""}" data-action="result-layout" data-layout="cards">Cards</button></div></div>${groups.map(group=>`<section class="result-group"><h2>${esc(group.label)} <span class="small-muted">· ${group.entries.length} members</span></h2>${renderResultMembers(group.entries,roundNames)}</section>`).join("")||`<div class="empty-state">No results in this view. Try clearing a filter or selecting another group.</div>`}</section><section class="panel event-scorecards-panel"><div class="panel-heading"><div><h2>Stored scorecards</h2><p>${number(eventCards.length)} linked to this event</p></div></div>${eventCards.length?`<div class="event-scorecard-list">${eventCards.map(card=>`<article class="event-scorecard-row"><span><strong>${esc(card.member_name)}</strong><small>${number(card.expanded_end_count)} ends · ${number(card.verified_end_count)} verified ends</small></span><button class="secondary-button" data-action="card" data-card="${esc(card.card_id)}">Open scorecard</button></article>`).join("")}</div>`:`<div class="empty-state">No stored scorecards are linked to this event.</div>`}</section>${selectedCard?`<section class="panel selected-scorecard"><div class="scorecard-detail-toolbar"><strong>${esc(selectedCard.member_name)} · ${esc(selectedCard.event_name)}</strong><div class="scorecard-layout-toggle" role="group" aria-label="Scorecard display"><button type="button" data-scorecard-layout="card" class="${state.scorecardLayout==="card"?"active":""}">Arrow cards</button><button type="button" data-scorecard-layout="table" class="${state.scorecardLayout==="table"?"active":""}">Table</button><button type="button" data-scorecard-layout="target" class="${state.scorecardLayout==="target"?"active":""}">Target</button></div></div><div class="small-muted">${dateLabel(selectedCard.event_date)} · ${number(selectedCard.expanded_end_count)} expanded ends · ${archersDiaryLink(selectedCard.scorecard_url,"Original scorecard")}</div>${scorecardGroups(selectedEnds).map(group=>`<div class="round-block"><div class="round-head"><strong>${esc(group.title)}</strong><span>${group.items.length} ends · ordered as recorded</span></div>${state.scorecardLayout==="table"?scorecardEndTable(group.items):state.scorecardLayout==="target"?scorecardTarget(group.items):scorecardEndCards(group.items)}</div>`).join("")||`<div class="empty-state">This scorecard has no expanded end rows.</div>`}<div class="callout"><strong>Score notation:</strong> M counts as zero and X counts as ten. Target view places score labels on scoring rings for illustration. The stored data does not include physical impact coordinates.</div></section>`:""}<p class="small-muted">${number(filtered.length)} result rows for ${number(summarizeResultRows(filtered).length)} members shown. Overall adds the recorded scores across the event rounds. A zero score means registered but did not attend.</p>`;
   bindFilter("event-detail-division","division",render,"eventDetailFilters");
   bindFilter("event-detail-class","class_name",render,"eventDetailFilters");
   bindFilter("event-detail-gender","gender",render,"eventDetailFilters");
   bindFilter("event-detail-round","round_name",render,"eventDetailFilters");
+  $("[data-scorecard-layout]").forEach(button=>button.addEventListener("click",()=>{state.scorecardLayout=button.dataset.scorecardLayout;renderEventDetail(eventKey)}));
 }
-async function ensureScorecards() {
-  if (state.cardsLoaded) return;
-  try {
-    state.data.scorecards = await loadTable("quiver_scorecards");
-    state.cardsLoaded = true;
-  } catch { notify("Could not load scorecards. Check the database setup."); }
+async function ensureScorecards(eventKey=null) {
+  if(eventKey){
+    if(state.loadedScorecardEvents.has(eventKey))return;
+    const rows=state.data.localMode?(state.data.scorecards||[]).filter(card=>card.event_key===eventKey):await loadTable("quiver_scorecards",`&event_key=eq.${encodeURIComponent(eventKey)}`);
+    state.data.scorecards=[...(state.data.scorecards||[]).filter(card=>card.event_key!==eventKey),...rows];
+    state.loadedScorecardEvents.add(eventKey);return;
+  }
+  if(state.cardsLoaded)return;
+  try{state.data.scorecards=await loadTable("quiver_scorecards");state.cardsLoaded=true;}
+  catch{notify("Could not load scorecards. Check the database setup.");}
 }
 async function openStoredScorecard(eventKey, memberNumber, scorecardUrl) {
-  await ensureScorecards();
+  state.selectedEvent=eventKey;await ensureViewData("event-detail");await ensureScorecards(eventKey);
   const cards = state.data.scorecards || [];
   const card = (scorecardUrl && cards.find(item => item.event_key === eventKey && item.member_number === memberNumber && item.scorecard_url === scorecardUrl))
     || cards.find(item => item.event_key === eventKey && item.member_number === memberNumber);
   if (!card) { notify("There is no stored scorecard linked to this result."); return; }
   state.selectedCard = card.card_id;
-  state.view = "scorecards";
-  await renderScorecards();
+  state.selectedEvent = eventKey;
+  state.view = "event-detail";
+  await renderEventDetail(eventKey);
 }
 async function loadTable(table, filter = "") {
   const rows = [];
@@ -444,10 +508,23 @@ function arrowMark(value) {
   return `<span class="arrow-mark ${cls}" title="${esc(title)}">${esc(mark)}</span>`;
 }
 function scorecardEndCards(items) {
-  return `<div class="scorecard-end-grid">${items.map(end=>`<article class="scorecard-end-card"><div class="end-card-head"><strong>End ${number(end.end_number)}</strong><span>${number(end.end_score)} pts</span></div><div class="end-arrows" aria-label="Arrow scores">${[1,2,3,4,5,6].map(i=>arrowMark(end[`arrow_${i}`])).join("")}</div><div class="end-card-foot"><span>Running total <b>${number(end.cumulative_score)}</b></span><span>Avg <b>${number(end.average,2)}</b></span></div></article>`).join("")}</div>`;
+  return `<div class="scorecard-end-grid">${items.map(end=>`<article class="scorecard-end-card"><div class="end-card-head"><strong>End ${number(end.end_number)}</strong><span>${number(end.end_score)} pts</span></div><div class="end-arrows" aria-label="Arrow scores">${[1,2,3,4,5,6].map(i=>end[`arrow_${i}`]).filter(v=>v!=null&&String(v).trim()&&String(v).trim()!==".").map(arrowMark).join("")}</div><div class="end-card-foot"><span>Running total <b>${number(end.cumulative_score)}</b></span><span>Avg <b>${number(end.average,2)}</b></span></div></article>`).join("")}</div>`;
+}
+function scorecardTarget(items) {
+  return `<div class="target-end-list">${items.map((end,index)=>{
+    const arrows=[1,2,3,4,5,6].map(i=>String(end[`arrow_${i}`]??"").trim().toUpperCase()).filter(v=>v&&v!==".");
+    const points=arrows.map(v=>v==="X"?10:v==="M"?0:Number(v));
+    const placements=points.map((value,i)=>{
+      const score=Number.isFinite(value)?value:0, radius=score===10?5:Math.max(12,68-score*6.2), angle=(i*60+index*19-90)*Math.PI/180;
+      const x=80+radius*Math.cos(angle),y=80+radius*Math.sin(angle);
+      return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" class="target-arrow-marker"/><text x="${x.toFixed(1)}" y="${(y+2.5).toFixed(1)}" class="target-arrow-label">${esc(arrows[i])}</text></g>`;
+    }).join("");
+    return `<article class="target-end-card"><div class="end-card-head"><strong>End ${number(end.end_number)}</strong><span>${number(end.end_score)} pts</span></div><svg class="target-face" viewBox="0 0 160 160" role="img" aria-label="Illustrative scoring target for End ${number(end.end_number)}">${[68,54,40,26,12].map((r,i)=>`<circle cx="80" cy="80" r="${r}" class="target-ring ring-${i}"/>`).join("")}<circle cx="80" cy="80" r="4" class="target-center"/>${placements}</svg><div class="target-arrow-key">${arrows.map((v,i)=>`<span>${i+1}: ${esc(v)}</span>`).join("")||"No arrows recorded"}</div></article>`;
+  }).join("")}</div>`;
 }
 function scorecardEndTable(items) {
-  return `<div class="table-scroll"><table class="arrow-grid"><thead><tr><th>End</th><th>Arrow 1</th><th>Arrow 2</th><th>Arrow 3</th><th>Arrow 4</th><th>Arrow 5</th><th>Arrow 6</th><th>End score</th><th>Running total</th><th>Average</th><th>Check</th></tr></thead><tbody>${items.map(end=>`<tr><td>${number(end.end_number)}</td>${[1,2,3,4,5,6].map(i=>`<td class="arrow-cell">${arrowMark(end[`arrow_${i}`])}</td>`).join("")}<td>${number(end.end_score)}</td><td>${number(end.cumulative_score)}</td><td>${number(end.average,2)}</td><td>${esc(end.verification||"—")}</td></tr>`).join("")}</tbody></table></div>`;
+  const slotCount=Math.max(0,...items.map(end=>{let n=0;for(let i=1;i<=6;i++)if(end[`arrow_${i}`]!=null&&String(end[`arrow_${i}`]).trim()&&String(end[`arrow_${i}`]).trim()!==".")n=i;return n;}));
+  return `<div class="table-scroll"><table class="arrow-grid"><thead><tr><th>End</th>${Array.from({length:slotCount},(_,i)=>`<th>Arrow ${i+1}</th>`).join("")}<th>End score</th><th>Running total</th><th>Average</th><th>Check</th></tr></thead><tbody>${items.map(end=>`<tr><td>${number(end.end_number)}</td>${Array.from({length:slotCount},(_,i)=>{const v=end[`arrow_${i+1}`];return v!=null&&String(v).trim()&&String(v).trim()!=="."?`<td class="arrow-cell">${arrowMark(v)}</td>`:`<td class="empty-arrow">—</td>`}).join("")}<td>${number(end.end_score)}</td><td>${number(end.cumulative_score)}</td><td>${number(end.average,2)}</td><td>${esc(end.verification||"—")}</td></tr>`).join("")}</tbody></table></div>`;
 }
 async function renderScorecards() {
   if(!state.cardsLoaded&&!state.data.localMode){
@@ -478,7 +555,7 @@ async function getCardEnds(card) {
 function renderMilestones() {
   const catalogue=state.data.milestone_catalogue||[]; const earned=state.data.milestones||[];
   const publicCatalogue=catalogue.filter(rule=>rule.display_in_master!==false);
-  const listed=state.isAdmin?catalogue:publicCatalogue;
+  const listed=state.isDataMage?catalogue:publicCatalogue;
   const q=state.milestoneQuery.toLowerCase().trim();
   const categories=[...new Set(listed.map(rule=>rule.category).filter(Boolean))].sort();
   const category=state.milestoneCategory||"All";
@@ -488,11 +565,12 @@ function renderMilestones() {
   const displayReady=catalogue.length>0&&catalogue.every(rule=>Object.prototype.hasOwnProperty.call(rule,"display_in_master")&&Object.prototype.hasOwnProperty.call(rule,"display_as_badge"));
   const masterCount=catalogue.filter(rule=>rule.display_in_master!==false).length;
   const badgeCount=catalogue.filter(rule=>rule.display_as_badge!==false).length;
-  content.innerHTML=`${head("Milestones",state.isAdmin?"Review the complete catalogue and choose which milestones appear in the master list and Archer profile badges.":"Browse milestones currently displayed to members and review recorded evidence.","Member milestones")}<div class="coverage-grid"><div class="coverage-stat"><b>${number(state.isAdmin?catalogue.length:publicCatalogue.length)}</b><span>${state.isAdmin?"Milestones in the full catalogue":"Milestones in the master view"}</span></div><div class="coverage-stat"><b>${number(masterCount)}</b><span>Enabled in master view</span></div><div class="coverage-stat"><b>${number(badgeCount)}</b><span>Enabled as profile badges</span></div><div class="coverage-stat"><b>${number(earned.length)}</b><span>Recorded evidence rows</span></div><div class="coverage-stat"><b>${number(provisional)}</b><span>Provisional evidence rows</span></div></div>${state.isAdmin?`<div class="callout milestone-admin-note"><strong>Admin display controls:</strong> ${displayReady?"changes save to the Quiver database immediately. Hidden milestones stay in this admin catalogue so you can turn them back on later.":"apply supabase/migrations/202611270002_quiver_milestone_display_controls.sql in Supabase before changing display settings."}</div>`:""}<section class="panel" style="margin-bottom:16px">${panelTitle("Attendance milestones","Progress for lifetime shoot-count rules enabled in the master view.")}<div class="milestone-grid">${journeyRules.map(rule=>{const target=Number(rule.threshold);const eligible=state.data.members.filter(member=>(Number(member.lifetime_attended_events)||0)>=target).length;return `<article class="milestone-card"><div class="milestone-top">${milestoneIcon(rule)}<span class="small-muted">${number(eligible)} members</span></div><h3>${esc(rule.milestone_name||rule.milestone_id)}</h3><p>${number(target)} attended shoots · recalculated from result rows</p></article>`}).join("")||`<div class="empty-state">No attendance-count milestones are enabled in the master view.</div>`}</div></section><section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="milestone-search" value="${esc(state.milestoneQuery)}" placeholder="Search milestones or rules" /></div>${selectFilter("Category","milestone-category",categories,category)}</div><div class="table-scroll"><table><thead><tr><th>Milestone</th><th>Category</th><th>Rule threshold</th><th>Evaluation</th><th>Recorded evidence</th><th>Badge artwork</th>${state.isAdmin?`<th>Master view</th><th>Profile badge</th>`:""}</tr></thead><tbody>${shown.map(rule=>{const count=earned.filter(item=>item.milestone_id===rule.milestone_id).length;const simple=String(rule.measure||"").toLowerCase()==="shoots";const computed=simple?state.data.members.filter(member=>(Number(member.lifetime_attended_events)||0)>=Number(rule.threshold)).length:null;return `<tr><td><span class="member-name">${esc(rule.milestone_name||rule.milestone_id)}</span><span class="member-id">${esc(rule.milestone_id)}</span></td><td>${esc(rule.category||"—")}</td><td>${esc(rule.threshold??"—")} ${esc(rule.measure||"")}</td><td>${badge(simple?"Computed · provisional":"Evidence only · rule review")}</td><td>${computed===null?number(count):`${number(computed)} threshold met`} <span class="small-muted">${computed===null?"recorded rows":"members"}</span></td><td>${state.isAdmin?milestoneArtworkPicker(rule,!displayReady):milestoneIcon(rule)}</td>${state.isAdmin?`<td>${milestoneDisplayToggle(rule,"display_in_master","Show in master view",!displayReady)}</td><td>${milestoneDisplayToggle(rule,"display_as_badge","Show as Archer badge",!displayReady)}</td>`:""}</tr>`}).join("")||`<tr><td colspan="${state.isAdmin?8:6}" class="empty-row">No milestones match your search.</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">${state.isAdmin?"The full catalogue remains visible here. Public master views and Archer badges follow the switches above.":"Only milestones enabled for the master view are shown."} Exact lifetime shoot-count rules are computed; other rules remain evidence-only pending club review.</span></div></section><section class="panel" style="margin-top:16px">${panelTitle("Member milestone lookup","Open a member profile to see attendance progress and enabled milestone badges.")}<div class="table-scroll"><table><thead><tr><th>Member</th><th>Lifetime attended</th><th>Recorded evidence</th><th>Provisional</th></tr></thead><tbody>${state.data.members.map(member=>{const records=earned.filter(item=>item.member_number===member.member_number);return `<tr class="clickable" data-action="member" data-member="${esc(member.member_number)}"><td><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></td><td>${number(member.lifetime_attended_events)}</td><td>${number(records.length)}</td><td>${number(records.filter(item=>String(item.status).toLowerCase().includes("provisional")).length)}</td></tr>`}).join("")}</tbody></table></div></section>`;
+  content.innerHTML=`${head("Milestones",state.isDataMage?"Review the complete catalogue and choose which milestones appear in the master list and Archer profile badges.":"Browse milestones currently displayed to members and review recorded evidence.","Member milestones")}<div class="coverage-grid"><div class="coverage-stat"><b>${number(state.isDataMage?catalogue.length:publicCatalogue.length)}</b><span>${state.isDataMage?"Milestones in the full catalogue":"Milestones in the master view"}</span></div><div class="coverage-stat"><b>${number(masterCount)}</b><span>Enabled in master view</span></div><div class="coverage-stat"><b>${number(badgeCount)}</b><span>Enabled as profile badges</span></div><div class="coverage-stat"><b>${number(earned.length)}</b><span>Recorded evidence rows</span></div><div class="coverage-stat"><b>${number(provisional)}</b><span>Provisional evidence rows</span></div></div>${state.isDataMage?`<div class="callout milestone-admin-note"><strong>Admin display controls:</strong> ${displayReady?"changes save to the Quiver database immediately. Hidden milestones stay in this admin catalogue so you can turn them back on later.":"apply supabase/migrations/202611270002_quiver_milestone_display_controls.sql in Supabase before changing display settings."}</div>`:""}<section class="panel" style="margin-bottom:16px">${panelTitle("Attendance milestones","Progress for lifetime shoot-count rules enabled in the master view.")}<div class="milestone-grid">${journeyRules.map(rule=>{const target=Number(rule.threshold);const eligible=state.data.members.filter(member=>(Number(member.lifetime_attended_events)||0)>=target).length;return `<article class="milestone-card"><div class="milestone-top">${milestoneIcon(rule)}<span class="small-muted">${number(eligible)} members</span></div><h3>${esc(rule.milestone_name||rule.milestone_id)}</h3><p>${number(target)} attended shoots · recalculated from result rows</p></article>`}).join("")||`<div class="empty-state">No attendance-count milestones are enabled in the master view.</div>`}</div></section><section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="milestone-search" value="${esc(state.milestoneQuery)}" placeholder="Search milestones or rules" /></div>${selectFilter("Category","milestone-category",categories,category)}</div><div class="table-scroll"><table><thead><tr><th>Milestone</th><th>Category</th><th>Rule threshold</th><th>Evaluation</th><th>Recorded evidence</th><th>Badge artwork</th>${state.isDataMage?`<th>Master view</th><th>Profile badge</th>`:""}</tr></thead><tbody>${shown.map(rule=>{const count=earned.filter(item=>item.milestone_id===rule.milestone_id).length;const simple=String(rule.measure||"").toLowerCase()==="shoots";const computed=simple?state.data.members.filter(member=>(Number(member.lifetime_attended_events)||0)>=Number(rule.threshold)).length:null;return `<tr><td><span class="member-name">${esc(rule.milestone_name||rule.milestone_id)}</span><span class="member-id">${esc(rule.milestone_id)}</span></td><td>${esc(rule.category||"—")}</td><td>${esc(rule.threshold??"—")} ${esc(rule.measure||"")}</td><td>${badge(simple?"Computed · provisional":"Evidence only · rule review")}</td><td>${computed===null?number(count):`${number(computed)} threshold met`} <span class="small-muted">${computed===null?"recorded rows":"members"}</span></td><td>${state.isDataMage?milestoneArtworkPicker(rule,!displayReady):milestoneIcon(rule)}</td>${state.isDataMage?`<td>${milestoneDisplayToggle(rule,"display_in_master","Show in master view",!displayReady)}</td><td>${milestoneDisplayToggle(rule,"display_as_badge","Show as Archer badge",!displayReady)}</td>`:""}</tr>`}).join("")||`<tr><td colspan="${state.isDataMage?8:6}" class="empty-row">No milestones match your search.</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">${state.isDataMage?"The full catalogue remains visible here. Public master views and Archer badges follow the switches above.":"Only milestones enabled for the master view are shown."} Exact lifetime shoot-count rules are computed; other rules remain evidence-only pending club review.</span></div></section><section class="panel" style="margin-top:16px">${panelTitle("Member milestone lookup","Open a member profile to see attendance progress and enabled milestone badges.")}<div class="table-scroll"><table><thead><tr><th>Member</th><th>Lifetime attended</th><th>Recorded evidence</th><th>Provisional</th></tr></thead><tbody>${state.data.members.map(member=>{const records=earned.filter(item=>item.member_number===member.member_number);return `<tr class="clickable" data-action="member" data-member="${esc(member.member_number)}"><td><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></td><td>${number(member.lifetime_attended_events)}</td><td>${number(records.length)}</td><td>${number(records.filter(item=>String(item.status).toLowerCase().includes("provisional")).length)}</td></tr>`}).join("")}</tbody></table></div></section>`;
   $("#milestone-search")?.addEventListener("input",event=>{state.milestoneQuery=event.target.value;renderMilestones();const input=$("#milestone-search");input.focus();input.setSelectionRange(input.value.length,input.value.length)});
   $("#milestone-category")?.addEventListener("change",event=>{state.milestoneCategory=event.target.value;renderMilestones()});
   $("[data-milestone-flag]").forEach(input=>input.addEventListener("change",()=>void saveMilestoneDisplay(input)));
   $("[data-milestone-badge]").forEach(select=>select.addEventListener("change",()=>void saveMilestoneBadge(select)));
+  $("[data-milestone-upload]").forEach(input=>input.addEventListener("change",()=>void uploadMilestoneArtwork(input)));
 }
 function milestoneIcon(rule) {
   const raw=String(rule?.badge_url||"").trim();
@@ -504,13 +582,32 @@ function milestoneArtworkPicker(rule,disabled=false) {
   const selected=String(rule.badge_url||"").split("/").pop();
   const labelFor=file=>file.replace(/^\d+_/,"").replace(/\.webp$/i,"").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
   const options=MILESTONE_BADGE_FILES.map(file=>'<option value="'+esc(file)+'" '+(selected===file?"selected":"")+'>'+esc(labelFor(file))+'</option>').join("");
-  return '<div class="milestone-art-picker">'+milestoneIcon(rule)+'<select data-milestone-badge="true" data-milestone="'+esc(rule.milestone_id)+'" aria-label="Badge artwork for '+esc(rule.milestone_name||rule.milestone_id)+'" '+(disabled?"disabled":"")+'><option value="">No badge selected</option>'+options+'</select></div>';
+  return '<div class="milestone-art-picker">'+milestoneIcon(rule)+'<select data-milestone-badge="true" data-milestone="'+esc(rule.milestone_id)+'" aria-label="Badge artwork for '+esc(rule.milestone_name||rule.milestone_id)+'" '+(disabled?"disabled":"")+'><option value="">No badge selected</option>'+options+'</select>'+(disabled?"":'<label class="milestone-art-upload"><span>Upload icon</span><input type="file" accept="image/png,image/jpeg,image/webp" data-milestone-upload="'+esc(rule.milestone_id)+'"></label>')+'</div>';
+}
+async function uploadMilestoneArtwork(input){
+  if(!state.isDataMage||!state.session)return;
+  const file=input.files?.[0];const id=input.dataset.milestone;
+  if(!file)return;
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024){notify("Choose PNG, JPEG or WebP artwork under 5 MB.");input.value="";return;}
+  const rule=(state.data.milestone_catalogue||[]).find(item=>item.milestone_id===id);if(!rule)return;
+  input.disabled=true;
+  try{
+    const base=state.config.supabaseUrl.replace(/\/$/,"");
+    const name=file.name.toLowerCase().replace(/[^a-z0-9._-]+/g,"-").slice(-100)||"milestone-icon";
+    const objectPath="milestones/"+encodeURIComponent(id)+"/"+encodeURIComponent(name);
+    let response=await fetch(base+"/storage/v1/object/quiver-milestone-art/"+objectPath,{method:"POST",headers:databaseHeaders({"content-type":file.type,"x-upsert":"true"}),body:file});
+    if(!response.ok)throw new Error(await response.text());
+    const badgeUrl=base+"/storage/v1/object/public/quiver-milestone-art/"+objectPath;
+    response=await fetch(base+"/rest/v1/quiver_milestone_catalogue?milestone_id=eq."+encodeURIComponent(id),{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=minimal"}),body:JSON.stringify({badge_url:badgeUrl})});
+    if(!response.ok)throw new Error(await response.text());
+    rule.badge_url=badgeUrl;renderMilestones();notify("Milestone icon uploaded and assigned.");
+  }catch(error){input.disabled=false;notify(error.message||"Could not upload this milestone icon.");}
 }
 function milestoneDisplayToggle(rule,field,label,disabled=false) {
   return `<label class="milestone-toggle"><input type="checkbox" data-milestone-flag="true" data-milestone="${esc(rule.milestone_id)}" data-field="${field}" aria-label="${esc(label)} for ${esc(rule.milestone_name||rule.milestone_id)}" ${rule[field]!==false?"checked":""} ${disabled?"disabled":""}><span></span></label>`;
 }
 async function saveMilestoneDisplay(input) {
-  if(!state.isAdmin||!state.session){notify("Sign in with an organiser account to change milestone display settings.");return;}
+  if(!state.isDataMage||!state.session){notify("Sign in with an Data Mage account to change milestone display settings.");return;}
   const field=input.dataset.field;
   if(!["display_in_master","display_as_badge"].includes(field)){notify("This milestone setting is not available.");return;}
   const rule=(state.data.milestone_catalogue||[]).find(item=>item.milestone_id===input.dataset.milestone);
@@ -518,12 +615,12 @@ async function saveMilestoneDisplay(input) {
   const previous=rule[field]!==false; const value=input.checked;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_milestone_catalogue?milestone_id=eq.${encodeURIComponent(rule.milestone_id)}`;
   const response=await fetch(url,{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=minimal"}),body:JSON.stringify({[field]:value})});
-  if(!response.ok){input.checked=previous;notify(response.status===400?"Apply the milestone display migration in Supabase, then refresh this page.":"Could not save the milestone setting. Confirm your organiser access and try again.");return;}
+  if(!response.ok){input.checked=previous;notify(response.status===400?"Apply the milestone display migration in Supabase, then refresh this page.":"Could not save the milestone setting. Confirm your Data Mage access and try again.");return;}
   rule[field]=value;notify("Milestone display setting saved.");renderMilestones();
 }
 
 async function saveMilestoneBadge(input) {
-  if(!state.isAdmin||!state.session)return;
+  if(!state.isDataMage||!state.session)return;
   const rule=(state.data.milestone_catalogue||[]).find(item=>item.milestone_id===input.dataset.milestone);
   if(!rule)return;
   const previous=String(rule.badge_url||"").split("/").pop();
@@ -537,6 +634,44 @@ async function saveMilestoneBadge(input) {
     rule.badge_url=badgeUrl;renderMilestones();notify("Milestone badge updated.");
   } catch(error) {input.value=previous;input.disabled=false;notify(error.message);}
 }
+async function renderDataMagePanel(){
+  if(!state.isDataMage){content.innerHTML=`${head("Data Mage","This panel is restricted to Data Mage accounts.","Access control")}<div class="callout">Data Mage access is required.</div>`;return;}
+  if(state.data.localMode){content.innerHTML=`${head("Data Mage","User requests, roles and milestone settings.","Access control")}<div class="callout">Connect the Supabase project and apply the approved permissions migrations to load account requests.</div>`;return;}
+  content.innerHTML=`${head("Data Mage","Review member claims, manage account roles and configure milestone visibility.","Super administration")}`+`<section class="panel"><div class="loading-state"><div class="spinner"></div><p>Loading account requests…</p></div></section>`;
+  try{
+    const [profiles,roles,claims]=await Promise.all([loadTable("quiver_profiles"),loadTable("quiver_user_roles"),loadTable("quiver_user_archers")]);
+    const roleByUser=new Map(roles.map(row=>[row.user_id,row]));
+    const profileByUser=new Map(profiles.map(row=>[row.user_id,row]));
+    const pending=claims.filter(row=>row.claim_status==="pending");
+    content.innerHTML=`${head("Data Mage","Review member claims, manage account roles and configure milestone visibility.","Super administration")}`+
+    `<section class="panel table-panel"><div class="panel-head"><div><h2 class="panel-title">Archer profile requests</h2><p class="panel-subtitle">Requests require a Data Mage decision before the account is linked.</p></div><span class="pill">${number(pending.length)} pending</span></div><div class="table-scroll"><table><thead><tr><th>Account</th><th>Requested member</th><th>Requested</th><th>Review</th></tr></thead><tbody>${pending.map(row=>`<tr><td>${esc(profileByUser.get(row.user_id)?.email||row.user_id)}</td><td>${esc(state.data.members.find(m=>m.member_number===row.member_number)?.name||row.member_number||"—")} <span class="member-id">#${esc(row.member_number||"")}</span></td><td>${dateLabel(row.requested_at)}</td><td><button class="secondary-button" data-claim-decision="approve" data-user="${esc(row.user_id)}">Approve</button> <button class="secondary-button" data-claim-decision="reject" data-user="${esc(row.user_id)}">Reject</button></td></tr>`).join("")||`<tr><td colspan="4">No pending Archer profile requests.</td></tr>`}</tbody></table></div></section>`+
+    `<section class="panel table-panel"><div class="panel-head"><div><h2 class="panel-title">Account roles</h2><p class="panel-subtitle">New accounts begin as Members. Assign Organizer access only when appropriate.</p></div></div><div class="table-scroll"><table><thead><tr><th>Account</th><th>Current role</th><th>Assign role</th></tr></thead><tbody>${profiles.map(profile=>{const role=roleByUser.get(profile.user_id)?.role||"member";return `<tr><td>${esc(profile.display_name||profile.email||profile.user_id)}<span class="member-id">${esc(profile.email||"")}</span></td><td>${esc(role)}</td><td><select class="filter-select" data-role-select="${esc(profile.user_id)}"><option value="member" ${role==="member"?"selected":""}>Member</option><option value="organizer" ${role==="organizer"?"selected":""}>Organizer</option><option value="data_mage" ${role==="data_mage"?"selected":""}>Data Mage</option></select> <button class="secondary-button" data-role-save="${esc(profile.user_id)}">Save role</button></td></tr>`}).join("")||`<tr><td colspan="3">No signed-in accounts are available.</td></tr>`}</tbody></table></div></section>`+
+    `<section class="panel"><h2>Milestone settings</h2><p class="small-muted">Visibility and badge defaults are managed in the Milestones workspace. Master list defaults on; profile badges default off.</p><button class="secondary-button" id="open-milestones">Manage milestones</button></section>`;
+    $("[data-claim-decision]").forEach(button=>button.addEventListener("click",()=>void reviewClaim(button)));
+    $("[data-role-save]").forEach(button=>button.addEventListener("click",()=>void assignRole(button)));
+    $("#open-milestones").addEventListener("click",()=>navigate("milestones"));
+  }catch(error){content.innerHTML=`${head("Data Mage","Review member claims, manage account roles and configure milestone visibility.","Super administration")}<div class="callout">The Data Mage migration is not available in the connected database yet, or the account directory could not be loaded. ${esc(error.message||"")}</div>`;}
+}
+async function reviewClaim(button){
+  button.disabled=true;
+  try{
+    const userId=button.dataset.user;const approve=button.dataset.claimDecision==="approve";
+    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_review_archer_claim`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,approve,note:null})});
+    if(!response.ok)throw new Error(await response.text());
+    notify(approve?"Archer profile approved.":"Archer profile request rejected.");await renderDataMagePanel();
+  }catch(error){button.disabled=false;notify(error.message||"Could not review the request.");}
+}
+async function assignRole(button){
+  const userId=button.dataset.roleSave;const newRole=$(`[data-role-select="${CSS.escape(userId)}"]`)?.value;
+  if(!newRole)return;
+  button.disabled=true;
+  try{
+    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_assign_user_role`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,new_role:newRole})});
+    if(!response.ok)throw new Error(await response.text());
+    notify("Account role updated.");await renderDataMagePanel();
+  }catch(error){button.disabled=false;notify(error.message||"Could not update this role.");}
+}
+
 function renderCoverage() {
   const rows = state.data.coverage || [];
   const years = [...rows].sort((a,b)=>String(a.year).localeCompare(String(b.year)));
@@ -547,24 +682,26 @@ function renderCoverage() {
   const ends = rows.reduce((n,r)=>n+(Number(r.verified_ends)||0),0);
   content.innerHTML = `${head("Data coverage", "See which years have event records, results and verified scorecards, plus the source provenance and rows needing review.", "Workbook snapshot")}<div class="coverage-grid"><div class="coverage-stat"><b>${number(captured)}</b><span>Captured event records</span></div><div class="coverage-stat"><b>${number(resultRows)}</b><span>Result rows in coverage table</span></div><div class="coverage-stat"><b>${number(ends)}</b><span>Verified ends</span></div><div class="coverage-stat"><b>${number(sources.length || state.data.meta.source_url_count)}</b><span>Source URL records</span></div><div class="coverage-stat"><b>${number(issues.length || state.data.meta.data_quality_count)}</b><span>Data quality review rows</span></div><div class="coverage-stat"><b>${esc(state.data.meta.snapshot_through||"—")}</b><span>Latest results snapshot date</span></div></div><section class="panel table-panel"><div class="table-toolbar">${panelTitle("Year-by-year coverage", "Capture counts come from the workbook, not a live refresh.")}</div><div class="table-scroll"><table><thead><tr><th>Year</th><th>Captured events</th><th>Events with results</th><th>Result rows</th><th>Positive results</th><th>Scorecard URLs</th><th>Scorecards verified</th><th>Verified ends</th></tr></thead><tbody>${years.map(r=>`<tr><td>${esc(r.year)}</td><td>${number(r.captured_event_records)}</td><td>${number(r.events_with_results)}</td><td>${number(r.result_rows)}</td><td>${number(r.positive_result_rows)}</td><td>${number(r.linked_scorecard_urls)}</td><td>${number(r.verified_scorecards)}</td><td>${number(r.verified_ends)}</td></tr>`).join("")}</tbody></table></div></section><section class="panel table-panel" style="margin-top:16px"><div class="table-toolbar">${panelTitle("Data quality queue", "Unmatched source cards and other review issues are kept visible.")}</div><div class="table-scroll"><table><thead><tr><th>Issue</th><th>Date</th><th>Member</th><th>Event ID</th><th>Review</th><th>Source</th></tr></thead><tbody>${issues.slice(0,300).map(r=>`<tr><td class="quality-issue">${esc(r.issue)}</td><td>${dateLabel(r.event_date)}</td><td>${esc(r.member_name||"—")}<div class="small-muted">${esc(r.member_number||"")}</div></td><td>${esc(r.event_id||"—")}</td><td>${esc(r.review||"—")}</td><td>${link(r.scorecard_url,"Open card")}</td></tr>`).join("") || `<tr><td colspan="6" class="empty-row">${state.isAdmin ? "No data quality details were loaded." : "Detailed review notes are available to organisers."}</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">${state.isAdmin ? `Showing the first 300 of ${number(issues.length)} rows.` : "Source inventory and review notes are organiser-only."}</span></div></section>`;
 }
+function archerDiaryLinks(){return `<div class="profile-action-links"><a class="primary-button" target="_blank" rel="noopener" href="https://archersdiary.com/EventEnrol.aspx?id=a0f7cc2e-b39a-455d-8689-f1acbe6b9cdd">Register for your next shoot</a><a class="secondary-button" target="_blank" rel="noopener" href="https://archersdiary.com/UpcomingEvents.aspx">Upcoming events</a><a class="secondary-button" target="_blank" rel="noopener" href="https://docs.google.com/forms/d/e/1FAIpQLSdzfUKknurh6PQ0PJKJEiOFBKcTgIy3bzh7jLkZjKTApRTkfQ/viewform?pli=1">Sign in on the day</a></div>`;}
 function renderMyArcher() {
   const claim=state.myArcher;
-  if(!state.session){content.innerHTML=`${head("My Archer","Sign in to save a link to your own member record.","Personal profile")}<button class="primary-button" id="auth-open-inline">Sign in or sign up</button>`;$("#auth-open-inline").addEventListener("click",showAuthModal);return;}
+  if(!state.session){content.innerHTML=`${head("Archer Profile","Sign in to save a link to your own member record.","Personal profile")}<button class="primary-button" id="auth-open-inline">Sign in or sign up</button>`;$("#auth-open-inline").addEventListener("click",showAuthModal);return;}
   if(claim?.claim_status==="approved"){
     const member=state.data.members.find(m=>m.member_number===claim.member_number);
     const catalogue=new Map((state.data.milestone_catalogue||[]).map(rule=>[rule.milestone_id,rule]));
     const badges=member?(state.data.milestones||[]).filter(item=>item.member_number===member.member_number&&catalogue.get(item.milestone_id)?.display_as_badge!==false).sort((a,b)=>String(b.occurrence_date).localeCompare(String(a.occurrence_date))):[];
-    content.innerHTML=`${head("My Archer","Your account is linked to this member record.","Personal profile")}<section class="panel"><div class="profile-top"><div class="profile-initial">♙</div><div class="profile-heading"><div class="eyebrow">Approved Archer profile · ${esc(claim.member_number)}</div><h1>${esc(member?.name||"Member record")}</h1><p>Lifetime attended ${number(member?.lifetime_attended_events)} shoots · Last attended ${dateLabel(member?.last_attended)}</p></div>${member?`<button class="primary-button" data-action="member" data-member="${esc(member.member_number)}">Open Archer profile</button>`:""}</div><div class="callout">Your linked Archer profile uses the club’s event and scorecard records. Organisers manage the underlying records.</div><section class="member-badge-summary"><h2>Milestone badges</h2><div class="member-badge-list">${badges.map(item=>`<span class="member-badge">${milestoneIcon(catalogue.get(item.milestone_id))}<strong>${esc(item.milestone_name||catalogue.get(item.milestone_id)?.milestone_name||item.milestone_id)}</strong><small>${dateLabel(item.occurrence_date)} · ${esc(item.status||"Recorded")}</small></span>`).join("")||`<div class="empty-state">No enabled milestone badges are recorded for this Archer.</div>`}</div></section></section>`;return;
+    content.innerHTML=`${head("Archer Profile","Your account is linked to this member record.","Personal profile")}${archerAvatarPanel()}${archerDiaryLinks()}<section class="panel"><div class="profile-top"><div class="profile-initial">♙</div><div class="profile-heading"><div class="eyebrow">Approved Archer profile · ${esc(claim.member_number)}</div><h1>${esc(member?.name||"Member record")}</h1><p>Lifetime attended ${number(member?.lifetime_attended_events)} shoots · Last attended ${dateLabel(member?.last_attended)}</p></div>${member?`<button class="primary-button" data-action="member" data-member="${esc(member.member_number)}">View stats and history</button>`:""}</div><div class="callout">Your linked Archer profile uses the club’s event and scorecard records. Data Mages manage the underlying records.</div><section class="member-badge-summary"><h2>Milestone badges</h2><div class="member-badge-list">${badges.map(item=>`<span class="member-badge">${milestoneIcon(catalogue.get(item.milestone_id))}<strong>${esc(item.milestone_name||catalogue.get(item.milestone_id)?.milestone_name||item.milestone_id)}</strong><small>${dateLabel(item.occurrence_date)} · ${esc(item.status||"Recorded")}</small></span>`).join("")||`<div class="empty-state">No enabled milestone badges are recorded for this Archer.</div>`}</div></section></section>`;$ ("#avatar-upload-form")?.addEventListener("submit",uploadArcherAvatar);return;
   }
-  if(claim){const status=claim.claim_status||"pending";content.innerHTML=`${head("My Archer","Your profile link is awaiting an organiser’s review.","Personal profile")}<section class="panel"><div class="eyebrow">${status==="rejected"?"Request needs review":"Request submitted"}</div><h1>${esc(state.data.members.find(m=>m.member_number===claim.member_number)?.name||claim.member_number||"Archer profile")}</h1><p class="small-muted">Status: ${esc(status)} · Requested ${dateLabel(claim.requested_at)}</p><div class="callout">An organiser checks that each account is linked to the correct member record. Contact an organiser if this request was rejected or needs changing.</div></section>`;return;}
+  if(claim){const status=claim.claim_status||"pending";content.innerHTML=`${head("Archer Profile","Your profile link is awaiting Data Mage review.","Personal profile")}${archerAvatarPanel()}${archerDiaryLinks()}<section class="panel"><div class="eyebrow">${status==="rejected"?"Request needs review":"Request submitted"}</div><h1>${esc(state.data.members.find(m=>m.member_number===claim.member_number)?.name||claim.member_number||"Archer profile")}</h1><p class="small-muted">Status: ${esc(status)} · Requested ${dateLabel(claim.requested_at)}</p><div class="callout">A Data Mage checks that each account is linked to the correct member record. Contact a Data Mage if this request was rejected or needs changing.</div></section>`;$ ("#avatar-upload-form")?.addEventListener("submit",uploadArcherAvatar);return;}
   const members=[...state.data.members].sort((a,b)=>a.name.localeCompare(b.name));
-  content.innerHTML=`${head("My Archer","Request a link between your sign-in and your own club member record.","Personal profile")}<section class="panel auth-panel-inline"><h2>Choose your member record</h2><p class="small-muted">Your request stays pending until an organiser confirms the match. Each member record can be linked to one account.</p><form id="archer-request-form" class="login-form"><label><span class="small-muted">Member</span><select class="filter-select" name="member_number" required><option value="">Choose your name</option>${members.map(m=>`<option value="${esc(m.member_number)}">${esc(m.name)} · #${esc(m.member_number)}</option>`).join("")}</select></label><button class="primary-button" type="submit">Request Archer profile link</button><div class="login-message" id="archer-message" role="status"></div></form></section>`;
+  content.innerHTML=`${head("Archer Profile","Request a link between your sign-in and your own club member record.","Personal profile")}${archerAvatarPanel()}<section class="panel auth-panel-inline"><h2>Choose your member record</h2><p class="small-muted">Your request stays pending until Data Mage confirms the match. Each member record can be linked to one account.</p><form id="archer-request-form" class="login-form"><label><span class="small-muted">Search member name</span><input class="filter-input" id="archer-search" type="search" placeholder="Start typing your name" autocomplete="off"><select class="filter-select" name="member_number" id="archer-member" required><option value="">Choose your matching member record</option>${members.map(m=>`<option value="${esc(m.member_number)}">${esc(m.name)} · #${esc(m.member_number)}</option>`).join("")}</select></label><button class="primary-button" type="submit">Request Archer profile link</button><div class="login-message" id="archer-message" role="status"></div></form></section>`;
+  $("#archer-search").addEventListener("input",event=>{const q=event.target.value.trim().toLowerCase();const select=$("#archer-member");const options=[...select.options];options.forEach((option,index)=>{if(index===0)return;option.hidden=q.length>0&&!option.textContent.toLowerCase().includes(q)})});
   $("#archer-request-form").addEventListener("submit",requestArcherProfile);
 }
 async function requestArcherProfile(event){
   event.preventDefault();const memberNumber=new FormData(event.currentTarget).get("member_number");const message=$("#archer-message");
   const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({user_id:state.session.user.id,member_number:memberNumber,claim_status:"pending"})});
-  if(!response.ok){message.textContent=response.status===409?"This account or member record already has a request. Contact an organiser if it needs changing.":`Could not submit the request: ${await response.text()}`;return;}
+  if(!response.ok){message.textContent=response.status===409?"This account or member record already has a request. Contact a Data Mage if it needs changing.":`Could not submit the request: ${await response.text()}`;return;}
   state.myArcher=(await response.json())[0];renderMyArcher();notify("Archer profile request sent for review.");
 }
 function databaseHeaders(extra={}) { return {apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,accept:"application/json",...extra}; }
@@ -609,22 +746,122 @@ async function deleteDatabaseRow() {
   notify("Row deleted.");state.dbSelected=null;state.endsCache.clear();
   try{await loadRemoteData();state.view="database";await loadDatabaseRows();renderDatabase()}catch(err){notify(`Deleted, but dashboard refresh failed: ${err.message}`)}
 }
+function localMonthKey(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}`;}
+function renderCalendar(){
+  const rows=state.calendarEvents||[];const responses=state.calendarResponses||[];const month=state.calendarMonth||localMonthKey(new Date());const start=new Date(`${month}-01T00:00:00`);const end=new Date(start.getFullYear(),start.getMonth()+1,1);
+  const instances=(state.data.events||[]).filter(ev=>String(ev.event_date||"").startsWith(month)).map(ev=>({id:ev.event_key,title:ev.event_name,kind:"shoot",instance_at:new Date(`${ev.event_date}T12:00:00`).toISOString(),details:`${number(ev.attended_count)} attended`,event_key:ev.event_key}));for(const ev of rows){const first=new Date(ev.starts_at);if(!Number.isFinite(first.getTime()))continue;const until=new Date(ev.recurrence_until||ev.starts_at);for(let d=new Date(first);d<end&&d<=until;){if(d>=start)instances.push({...ev,instance_at:d.toISOString()});if(ev.recurrence==="weekly")d.setDate(d.getDate()+7);else if(ev.recurrence==="fortnightly")d.setDate(d.getDate()+14);else if(ev.recurrence==="monthly")d.setMonth(d.getMonth()+1);else break;}}
+  instances.sort((a,b)=>a.instance_at.localeCompare(b.instance_at));const mine=new Map(responses.map(x=>[x.event_id,x]));content.innerHTML=`${head("Club calendar","Shoots, practice sessions and club dates in one place.","Calendar")}<section class="panel calendar-toolbar"><button class="secondary-button" data-action="calendar-month" data-step="-1">Previous</button><strong>${new Intl.DateTimeFormat("en-AU",{month:"long",year:"numeric"}).format(start)}</strong><button class="secondary-button" data-action="calendar-month" data-step="1">Next</button></section>${state.isAdmin?`<section class="panel"><h2>Add a club event or practice</h2><form id="calendar-create-form" class="calendar-create-form"><label>Title<input name="title" required maxlength="120"></label><label>Type<select name="kind"><option value="practice">Practice session</option><option value="club_event">Club event</option><option value="agm">AGM</option><option value="presentation">Presentation</option><option value="anniversary">Member anniversary</option></select></label><label>Starts<input name="starts_at" type="datetime-local" required></label><label>Ends<input name="ends_at" type="datetime-local"></label><label>Repeats<select name="recurrence"><option value="none">One time</option><option value="weekly">Weekly</option><option value="fortnightly">Fortnightly</option><option value="monthly">Monthly</option></select></label><label>Repeat until<input name="recurrence_until" type="date"></label><label>Details<input name="details" maxlength="500"></label><button class="primary-button" type="submit">Add to calendar</button></form></section>`:""}<section class="panel"><div class="calendar-event-list">${instances.map(ev=>{const r=mine.get(ev.id);return `<article class="calendar-event-row"><div><span class="eyebrow">${esc(ev.kind||"club event")}</span><h3>${esc(ev.title)}</h3><p>${dateLabel(ev.instance_at)} · ${new Date(ev.instance_at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})}${ev.details?` · ${esc(ev.details)}`:""}</p></div>${ev.event_key?`<button class="secondary-button" data-action="event" data-event="${esc(ev.event_key)}">View results</button>`:state.session?`<div class="calendar-actions"><button class="group-tab ${r?.pinned?"active":""}" data-action="calendar-response" data-id="${esc(ev.id)}" data-field="pinned">${r?.pinned?"★ Pinned":"☆ Pin"}</button><button class="group-tab ${r?.attending?"active":""}" data-action="calendar-response" data-id="${esc(ev.id)}" data-field="attending">${r?.attending?"✓ Going":"I’m going"}</button></div>`:`<span class="small-muted">Sign in to pin or RSVP</span>`}</article>`;}).join("")||`<div class="empty-state">No club dates are scheduled for this month.</div>`}</div></section>`;
+  $("#calendar-create-form")?.addEventListener("submit",createCalendarEvent);
+}
+async function createCalendarEvent(e){e.preventDefault();if(!state.isAdmin)return;const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));const payload={title:data.title,kind:data.kind,starts_at:new Date(data.starts_at).toISOString(),ends_at:data.ends_at?new Date(data.ends_at).toISOString():null,details:data.details||null,recurrence:data.recurrence,recurrence_until:data.recurrence_until?new Date(`${data.recurrence_until}T23:59:59`).toISOString():null,created_by:state.session.user.id};const res=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_events`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not save this club date. Apply the calendar migration, then try again.");return;}state.calendarEvents=[...(state.calendarEvents||[]),...(await res.json())];renderCalendar();notify("Added to the club calendar.");}
+async function toggleCalendarResponse(button){if(!state.session)return;const field=button.dataset.field;const eventId=button.dataset.id;const prior=(state.calendarResponses||[]).find(x=>x.event_id===eventId);const payload={user_id:state.session.user.id,event_id:eventId,pinned:field==="pinned"?!prior?.pinned:!!prior?.pinned,attending:field==="attending"?!prior?.attending:!!prior?.attending};const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_responses?on_conflict=user_id,event_id`;const res=await fetch(url,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not update your calendar RSVP.");return;}state.calendarResponses=[...(state.calendarResponses||[]).filter(x=>x.event_id!==eventId),...(await res.json())];renderCalendar();}
 function render() {
   if (!state.data) return;
-  $("#page-label").textContent = state.view === "member-detail" ? "Member profile" : state.view === "event-detail" ? "Event detail" : state.view === "overview" ? "Overview" : state.view === "coverage" ? "Data coverage" : state.view === "my-archer" ? "My Archer" : state.view[0].toUpperCase()+state.view.slice(1);
+  const restricted=["members","milestones","coverage"].includes(state.view);
+  const ownProfile=state.view==="member-detail"&&state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===state.selectedMember;
+  if((restricted&&!state.isAdmin)||(state.view==="member-detail"&&!state.isAdmin&&!ownProfile)){state.view="overview";notify("This page is available to Organizers and Data Mages.");}
+  $("#back-button")?.classList.toggle("hidden",!state.navigationHistory.length);
+  document.body.classList.toggle("dark-mode",state.darkMode);
+  $("#page-label").textContent = state.view === "member-detail" ? "Member profile" : state.view === "event-detail" ? "Event detail" : state.view === "overview" ? "Overview" : state.view === "coverage" ? "Data coverage" : state.view === "my-archer" ? "Archer Profile" : state.view[0].toUpperCase()+state.view.slice(1);
   $$(".nav-item").forEach(n=>n.classList.toggle("active",n.dataset.view===state.view || (state.view.endsWith("-detail")&&n.dataset.view===(state.view==="member-detail"?"members":"events"))));
   if (state.view==="overview") renderOverview();
+  else if(state.view==="calendar")renderCalendar();
   else if (state.view==="members") renderMembers();
   else if (state.view==="member-detail") renderMemberProfile(state.selectedMember);
   else if (state.view==="events") renderEvents();
   else if (state.view==="event-detail") renderEventDetail(state.selectedEvent);
-  else if (state.view==="scorecards") void renderScorecards();
+  else if (state.view==="scorecards") { state.view="events"; renderEvents(); }
   else if (state.view==="milestones") renderMilestones();
   else if (state.view==="coverage") renderCoverage();
   else if (state.view==="my-archer") renderMyArcher();
+  else if (state.view==="data-mage") void renderDataMagePanel();
   else if (state.view==="database") void (state.dbRows.length||state.dbSelected!==null?renderDatabase():loadDatabaseRows().then(renderDatabase).catch(e=>notify(`Could not load database table: ${e.message}`)));
 }
-function navigate(view) { state.view=view; state.selectedMember=null; state.selectedEvent=null; if (view==="scorecards") void ensureScorecards().then(render); render(); }
+async function ensureViewData(view) {
+  if(state.data?.localMode)return;
+  const data=state.data;
+  if(view==="calendar"&&!state.loadedViews.has("calendar")){const [calendarEvents,clubEvents,responses]=await Promise.all([loadTable("quiver_calendar_events","&order=starts_at.asc"),loadTable("quiver_events"),state.session?loadTable("quiver_calendar_responses",`&user_id=eq.${encodeURIComponent(state.session.user.id)}`):Promise.resolve([])]);state.calendarEvents=calendarEvents;state.data.events=clubEvents;state.calendarResponses=responses;state.loadedViews.add("calendar");}
+  if(view==="events"&&!state.loadedViews.has("events")){
+    data.events=await loadTable("quiver_events");state.loadedViews.add("events");
+  }
+  if(view==="members"&&!state.loadedViews.has("members")){
+    const [members,results]=await Promise.all([loadTable("quiver_members"),loadTable("quiver_results")]);
+    data.members=members;data.results=results;state.loadedViews.add("members");
+  }
+  if(view==="member-detail"){
+    const memberNumber=state.selectedMember;
+    const own=!state.isAdmin&&state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===memberNumber;
+    if(own&&!state.loadedViews.has("member-detail:"+memberNumber)){
+      const [members,results,events,milestones,catalogue]=await Promise.all([
+        loadTable("quiver_members",`&member_number=eq.${encodeURIComponent(memberNumber)}`),
+        loadTable("quiver_results",`&member_number=eq.${encodeURIComponent(memberNumber)}`),
+        state.loadedViews.has("events")?Promise.resolve(data.events):loadTable("quiver_events"),
+        loadTable("quiver_milestones",`&member_number=eq.${encodeURIComponent(memberNumber)}`),
+        loadTable("quiver_milestone_catalogue")
+      ]);
+      data.members=[...(data.members||[]).filter(member=>member.member_number!==memberNumber),...members];
+      data.results=[...(data.results||[]).filter(row=>row.member_number!==memberNumber),...results];
+      data.events=events;data.milestones=[...(data.milestones||[]).filter(row=>row.member_number!==memberNumber),...milestones];data.milestone_catalogue=catalogue;
+      state.loadedViews.add("member-detail:"+memberNumber);
+    }else{
+      if(!state.loadedViews.has("members")){
+        const [members,results]=await Promise.all([loadTable("quiver_members"),loadTable("quiver_results")]);data.members=members;data.results=results;state.loadedViews.add("members");
+      }
+      if(!state.loadedViews.has("member-profile-support")){
+        const [milestones,catalogue]=await Promise.all([loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue")]);data.milestones=milestones;data.milestone_catalogue=catalogue;state.loadedViews.add("member-profile-support");
+      }
+    }
+  }
+  if(view==="milestones"&&!state.loadedViews.has("milestones")){
+    const [milestones,catalogue]=await Promise.all([loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue")]);
+    data.milestones=milestones;data.milestone_catalogue=catalogue;state.loadedViews.add("milestones");
+  }
+  if(view==="coverage"&&!state.loadedViews.has("coverage")){
+    const [coverage,sourceUrls,dataQuality]=await Promise.all([loadTable("quiver_coverage"),state.isAdmin?loadTable("quiver_source_urls"):Promise.resolve([]),state.isAdmin?loadTable("quiver_data_quality"):Promise.resolve([])]);
+    data.coverage=coverage;data.source_urls=sourceUrls;data.data_quality=dataQuality;state.loadedViews.add("coverage");
+  }
+  if(view==="event-detail"){
+    const key=state.selectedEvent;
+    if(!key)return;
+    if(!data.events.some(event=>event.event_key===key)){
+      const rows=await loadTable("quiver_events",`&event_key=eq.${encodeURIComponent(key)}`);
+      data.events=[...data.events,...rows];
+    }
+    if(!state.loadedEventKeys.has(key)){
+      const [results]=await Promise.all([loadTable("quiver_results",`&event_key=eq.${encodeURIComponent(key)}`)]);
+      data.results=[...(data.results||[]).filter(row=>row.event_key!==key),...results];
+      state.loadedEventKeys.add(key);
+    }
+    await ensureScorecards(key);
+  }
+  if(view==="my-archer"&&state.myArcher?.claim_status==="approved"){
+    const key=state.myArcher.member_number;
+    if(!state.loadedViews.has("my-archer:"+key)){
+      const filter=`&member_number=eq.${encodeURIComponent(key)}`;
+      const [members,results,milestones,catalogue]=await Promise.all([
+        loadTable("quiver_members",filter),loadTable("quiver_results",filter),
+        loadTable("quiver_milestones",filter),loadTable("quiver_milestone_catalogue")
+      ]);
+      data.members=[...(data.members||[]).filter(member=>member.member_number!==key),...members];
+      data.results=[...(data.results||[]).filter(row=>row.member_number!==key),...results];
+      data.milestones=[...(data.milestones||[]).filter(row=>row.member_number!==key),...milestones];
+      data.milestone_catalogue=catalogue;
+      state.loadedViews.add("my-archer:"+key);
+    }
+  }
+}
+async function navigate(view,preserveSelection=false) {
+  if(!state.poppingHistory&&state.view!==view){state.navigationHistory.push({view:state.view,selectedMember:state.selectedMember,selectedEvent:state.selectedEvent,selectedCard:state.selectedCard});if(state.navigationHistory.length>30)state.navigationHistory.shift();}
+  if(!preserveSelection){state.selectedMember=null;state.selectedEvent=null;}
+  state.view=view;
+  const restricted=["members","milestones","coverage"].includes(view);
+  const ownProfile=view==="member-detail"&&state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===state.selectedMember;
+  if((restricted&&!state.isAdmin)||(view==="member-detail"&&!state.isAdmin&&!ownProfile)){state.view="overview";render();notify("This page is available to Organizers and Data Mages.");return;}
+  if(view!=="overview"&&view!=="my-archer"&&view!=="database"&&view!=="data-mage")content.innerHTML=`<section class="loading-state"><div class="spinner"></div><p>Loading ${esc(view.replace(/-/g," "))}…</p></section>`;
+  try{await ensureViewData(view);render();}
+  catch(error){content.innerHTML=`<div class="callout">Could not load this page. ${esc(error.message||"")}</div>`;}
+}
+
 function notify(message) { const toast=$("#toast"); toast.textContent=message; toast.classList.add("visible"); setTimeout(()=>toast.classList.remove("visible"),2600); }
 
 async function localStart() {
@@ -685,15 +922,64 @@ async function checkIsAdmin(){
   if(!state.session?.access_token)return false;
   try{const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_is_admin`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});return response.ok&&await response.json()===true}catch{return false}
 }
+async function loadCurrentRole(){
+  if(!state.session?.access_token)return "member";
+  try{
+    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_current_role`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});
+    if(response.ok)return await response.json();
+  }catch{}
+  return await checkIsAdmin()?"organizer":"member";
+}
 async function loadMyArcher(){
   if(!state.session?.user?.id)return null;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers?select=*&user_id=eq.${encodeURIComponent(state.session.user.id)}&limit=1`;
   const response=await fetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
   const rows=await response.json();return rows[0]||null;
 }
+async function loadArcherProfile(){
+  if(!state.session?.user?.id)return null;
+  const base=state.config.supabaseUrl.replace(/\/$/,"");
+  try{
+    const url=`${base}/rest/v1/quiver_profiles?select=*&user_id=eq.${encodeURIComponent(state.session.user.id)}&limit=1`;
+    const response=await fetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
+    const profile=(await response.json())[0]||null;if(!profile?.avatar_path)return profile;
+    const signed=await fetch(`${base}/storage/v1/object/sign/quiver-avatars/${profile.avatar_path}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({expiresIn:3600})});
+    if(signed.ok){const data=await signed.json();profile.avatar_url=data.signedURL?.startsWith("http")?data.signedURL:`${base}/storage/v1${data.signedURL}`;}
+    return profile;
+  }catch{return null}
+}
+function archerAvatarPanel(){
+  const url=state.profile?.avatar_url;
+  return `<section class="panel archer-avatar-panel"><div class="profile-top"><div class="profile-initial avatar-preview">${url?`<img src="${esc(url)}" alt="Your avatar">`:"♙"}</div><div class="profile-heading"><h2>Your profile photo</h2><p class="small-muted">Upload a PNG, JPEG or WebP image up to 5 MB. Only your account and Data Mage reviewers can access this private file.</p></div></div><form id="avatar-upload-form" class="login-form"><label><span class="small-muted">Choose an avatar</span><input id="avatar-file" type="file" accept="image/png,image/jpeg,image/webp" required></label><button class="secondary-button" type="submit">Upload photo</button><div class="login-message" id="avatar-message" role="status"></div></form></section>`;
+}
+async function uploadArcherAvatar(event){
+  event.preventDefault();const file=$("#avatar-file")?.files?.[0];const msg=$("#avatar-message");if(!file||!msg)return;
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024){msg.textContent="Choose a PNG, JPEG or WebP under 5 MB.";return;}
+  const base=state.config.supabaseUrl.replace(/\/$/,"");const ext=file.type==="image/jpeg"?"jpg":file.type.split("/")[1];const path=`${state.session.user.id}/avatar.${ext}`;
+  try{
+    let response=await fetch(`${base}/storage/v1/object/quiver-avatars/${path}`,{method:"POST",headers:databaseHeaders({"content-type":file.type,"x-upsert":"true"}),body:file});
+    if(!response.ok)throw new Error(await response.text());
+    response=await fetch(`${base}/rest/v1/quiver_profiles?on_conflict=user_id`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify({user_id:state.session.user.id,email:state.session.user.email,avatar_path:path,updated_at:new Date().toISOString()})});
+    if(!response.ok)throw new Error(await response.text());
+    state.profile=await loadArcherProfile();renderMyArcher();notify("Profile photo updated.");
+  }catch(error){msg.textContent=error.message||"Could not upload this photo."}
+}
 async function loadRemoteData() {
-  content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading member, event and milestone records…</p></section>`;
-  state.isAdmin=await checkIsAdmin();state.myArcher=await loadMyArcher();
+  content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading the club overview…</p></section>`;
+  state.isAdmin=await checkIsAdmin();state.currentRole=await loadCurrentRole();state.isDataMage=state.currentRole==="data_mage";state.myArcher=await loadMyArcher();state.profile=await loadArcherProfile();
+  state.loadedViews=new Set();state.loadedEventKeys=new Set();state.loadedScorecardEvents=new Set();state.cardsLoaded=false;state.arrowFilterRows=null;state.arrowFilterStats=null;
+  try{
+    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_home_dashboard`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
+    if(response.ok){
+      const home=await response.json();
+      if(home?.members?.length){
+        const meta=home.meta||{};
+        setData(meta,{meta,members:home.members,events:home.events||[],results:[],scorecards:[],ends:[],milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],homeSummary:home,localMode:false});
+        return;
+      }
+    }
+  }catch{}
+  // Compatibility fallback while the compact dashboard migration is being rolled out.
   const [metaRows,members,events,results,milestones,catalogue,coverage,monthly,yearly,sourceUrls,dataQuality] = await Promise.all([
     loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results"),loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue"),loadTable("quiver_coverage"),loadTable("quiver_growth_monthly"),loadTable("quiver_growth_yearly"),
     state.isAdmin?loadTable("quiver_source_urls"):Promise.resolve([]),state.isAdmin?loadTable("quiver_data_quality"):Promise.resolve([])
@@ -703,8 +989,10 @@ async function loadRemoteData() {
   setData(meta,{meta,members,events,results,milestones,milestone_catalogue:catalogue,coverage,growth_monthly:monthly,growth_yearly:yearly,source_urls:sourceUrls,data_quality:dataQuality,localMode:false});
 }
 async function start() {
-  $("#signout").addEventListener("click",async()=>{sessionStorage.removeItem("quiverSession");state.session=null;state.isAdmin=false;state.myArcher=null;state.view="overview";await loadRemoteData()});
+  $("#signout").addEventListener("click",async()=>{sessionStorage.removeItem("quiverSession");state.session=null;state.isAdmin=false;state.myArcher=null;state.profile=null;state.view="overview";await loadRemoteData()});
   $("#auth-open").addEventListener("click",showAuthModal);
+  $("#back-button")?.addEventListener("click",()=>{const p=state.navigationHistory.pop();if(!p)return;state.poppingHistory=true;state.view=p.view;state.selectedMember=p.selectedMember;state.selectedEvent=p.selectedEvent;state.selectedCard=p.selectedCard;void navigate(p.view,true).finally(()=>state.poppingHistory=false);});
+  $("#theme-toggle")?.addEventListener("click",()=>{state.darkMode=!state.darkMode;localStorage.setItem("quiverDarkMode",String(state.darkMode));document.body.classList.toggle("dark-mode",state.darkMode);});
   $("#account-avatar").addEventListener("click",()=>navigate("my-archer"));
   $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
   $$(".nav-item").forEach(n=>n.addEventListener("click",()=>{ $("#sidebar").classList.remove("open"); navigate(n.dataset.view); }));
@@ -712,15 +1000,20 @@ async function start() {
     const target=e.target.closest("[data-action]"); if (!target) return;
     const action=target.dataset.action;
     if(action==="view") navigate(target.dataset.view);
-    if(action==="member"){state.selectedMember=target.dataset.member;state.view="member-detail";render();}
-    if(action==="event"){state.selectedEvent=target.dataset.event;state.view="event-detail";render();}
+    if(action==="member"){state.navigationHistory.push({view:state.view,selectedMember:state.selectedMember,selectedEvent:state.selectedEvent,selectedCard:state.selectedCard});state.selectedMember=target.dataset.member;void navigate("member-detail",true);}
+    if(action==="event"){state.navigationHistory.push({view:state.view,selectedMember:state.selectedMember,selectedEvent:state.selectedEvent,selectedCard:state.selectedCard});state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=false;void navigate("event-detail",true);}
+    if(action==="event-scorecards"){state.navigationHistory.push({view:state.view,selectedMember:state.selectedMember,selectedEvent:state.selectedEvent,selectedCard:state.selectedCard});state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=true;void navigate("event-detail",true);}
     if(action==="stored-card"){void openStoredScorecard(target.dataset.event,target.dataset.member,target.dataset.scorecardUrl);}
     if(action==="group"){state.groupBy=target.dataset.group;render();}
     if(action==="event-layout"){state.eventLayout=target.dataset.layout;renderEvents();}
     if(action==="member-events-filter"){state.memberEventFilter=target.dataset.filter;renderMemberProfile(state.selectedMember);}
-    if(action==="result-layout"){state.resultLayout=target.dataset.layout;renderEventDetail(state.selectedEvent);}
+    if(action==="result-layout"){state.resultLayout=target.dataset.layout;void renderEventDetail(state.selectedEvent);}
+    if(action==="result-sort"){state.resultSort=target.dataset.sort;void renderEventDetail(state.selectedEvent);}
+    if(action==="distribution-view"){state.distributionView=target.dataset.view;renderOverview();}
+    if(action==="calendar-month"){const d=new Date(`${state.calendarMonth||new Date().toISOString().slice(0,7)}-01T00:00:00`);d.setMonth(d.getMonth()+Number(target.dataset.step));state.calendarMonth=localMonthKey(d);renderCalendar();}
+    if(action==="calendar-response")void toggleCalendarResponse(target);
     if(action==="upcoming-collapse"){state.upcomingCollapsed=!state.upcomingCollapsed;renderEvents();}
-    if(action==="card"){state.selectedCard=target.dataset.card;void renderScorecards();}
+    if(action==="card"){state.selectedCard=target.dataset.card;state.selectedEvent=state.data.scorecards?.find(c=>String(c.card_id)===String(target.dataset.card))?.event_key||state.selectedEvent;void navigate("event-detail",true);}
     if(action==="db-row"){state.dbSelected=Number(target.dataset.row);renderDatabase();}
   });
   if (["localhost","127.0.0.1"].includes(location.hostname)) {

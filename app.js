@@ -124,7 +124,7 @@ function eventParticipation(event,upcoming=false,compact=false) {
   const registered=upcoming&&!Number(event.registered_count)?"Unknown":number(event.registered_count);
   const attended=upcoming?"Not held yet":number(event.attended_count);
   const pen=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.8 7.7a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14.8 6.7 3 3M4 16.5l3 3"/></svg>`;
-  const arrow=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h16M13 6l6 6-6 6M5 9l-3 3 3 3"/></svg>`;
+  const arrow=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21 19 5m-5 0h5v5M3 21l1-6m-1 6 6-1M5.2 15.8l3 3m-4.5-6.8 3.1 3.1"/></svg>`;
   return `<div class="participation-stats"><span title="Registered"><i class="participation-icon registered-icon">${pen}</i>${compact?"":`<span>Registered</span>`}<b>${registered}</b></span><span title="Attended"><i class="participation-icon attended-icon">${arrow}</i>${compact?"":`<span>Attended</span>`}<b>${attended}</b></span></div>`;
 }
 

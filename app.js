@@ -120,16 +120,16 @@ function isUpcomingEvent(event) {
   const now=new Date(); const today=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
   return String(event.event_date).slice(0,10)>today;
 }
-function eventParticipation(event,upcoming=false) {
+function eventParticipation(event,upcoming=false,compact=false) {
   const registered=upcoming&&!Number(event.registered_count)?"Unknown":number(event.registered_count);
   const attended=upcoming?"Not held yet":number(event.attended_count);
   const pen=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.8 7.7a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14.8 6.7 3 3M4 16.5l3 3"/></svg>`;
-  const arrow=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg>`;
-  return `<div class="participation-stats"><span title="Registered"><i class="participation-icon registered-icon">${pen}</i><span>Registered</span><b>${registered}</b></span><span title="Attended"><i class="participation-icon attended-icon">${arrow}</i><span>Attended</span><b>${attended}</b></span></div>`;
+  const arrow=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h16M13 6l6 6-6 6M5 9l-3 3 3 3"/></svg>`;
+  return `<div class="participation-stats"><span title="Registered"><i class="participation-icon registered-icon">${pen}</i>${compact?"":`<span>Registered</span>`}<b>${registered}</b></span><span title="Attended"><i class="participation-icon attended-icon">${arrow}</i>${compact?"":`<span>Attended</span>`}<b>${attended}</b></span></div>`;
 }
 
 function eventListCard(event,upcoming=false) {
-  return `<article class="shoot-card" data-action="event" data-event="${esc(event.event_key)}"><div class="shoot-card-top"><span class="event-date-label">${dateLabel(event.event_date)}</span>${badge(upcoming?"Upcoming":"Results recorded")}</div><h3>${esc(event.event_name)}</h3><p class="small-muted">${esc(event.event_id||"Shoot")}</p>${eventParticipation(event,upcoming)}<div class="shoot-card-actions">${storedResultsButton(event.event_key,upcoming?"View event":"View stored results")}${link(event.results_url,"Original source ↗")}</div></article>`;
+  return `<article class="shoot-card" data-action="event" data-event="${esc(event.event_key)}"><div class="shoot-card-top"><span class="event-date-label">${dateLabel(event.event_date)}</span>${badge(upcoming?"Upcoming":"Results recorded")}</div><h3>${esc(event.event_name)}</h3><p class="small-muted">${esc(event.event_id||"Shoot")}</p>${eventParticipation(event,upcoming,true)}<div class="shoot-card-actions"><button type="button" class="source-link stored-link" data-action="event" data-event="${esc(event.event_key)}">Results</button><button type="button" class="source-link stored-link" data-action="event-scorecards" data-event="${esc(event.event_key)}">Scorecards</button>${archersDiaryLink(event.results_url,"Original results")}</div></article>`;
 }
 function activeCountAt(results, date) {
   const end = String(date || "").slice(0,10);
@@ -247,7 +247,7 @@ function renderOverview() {
   const activeTrend = activeMemberTrend(d.results || [], d.meta?.snapshot_through, state.activeTrendPeriod);
   const lifetime = members.reduce((n,m) => n + (Number(m.lifetime_attended_events) || 0), 0);
   const accuracy = totalAccuracy(members);
-  const yearRows = d.growth_yearly || [];
+  const yearRows = activeMemberTrend(d.results || [], d.meta?.snapshot_through, "yearly");
   const divisions = new Map();
   for (const m of members) { const div = m.most_common_division || m.last_division || "Unspecified"; divisions.set(div, (divisions.get(div) || 0) + 1); }
   const divisionRows = [...divisions].sort((a,b) => b[1] - a[1]);
@@ -266,7 +266,7 @@ function renderOverview() {
   const recent = [...(d.events || [])].sort((a,b) => String(b.event_date).localeCompare(String(a.event_date))).slice(0,5);
   const totalAttendanceRows = (d.results || []).filter(r => Number(r.score) > 0).length;
   content.innerHTML = `${head("The club at a glance", "A clear view of who is shooting, how members are progressing, and how the club’s records have grown.", "Shirewood Forest Archers")}<div class="kpi-grid">${kpi("Members in the record", number(members.length), "Distinct names in the workbook", "◎")}${kpi("Active in the last 12 months", number(active), `${number(inactive)} inactive at snapshot date`, "◷")}${kpi("Lifetime attended shoots", number(lifetime), "One event counted once per member", "⌁")}${kpi("Overall arrow accuracy", pct(accuracy), `${number(members.reduce((n,m)=>n+(Number(m.verified_arrows)||0),0))} verified arrows`, "◉")}</div>
-    <div class="grid-two"><section class="panel">${panelTitle("Membership growth", "People by first recorded attendance year")}${chartBars(yearRows, "year", "cumulative_members", 14)}<div class="small-muted">The newest year may be partial. This is the workbook snapshot, not a live feed.</div></section>
+    <div class="grid-two"><section class="panel">${panelTitle("Active members per year", "Distinct members with a positive score in the 12 months ending at each year point")}${chartBars(yearRows, "label", "value", 14)}<div class="small-muted">The newest year may be partial. This is the workbook snapshot, not a live feed.</div></section>
     <section class="panel">${panelTitle("Most common bow divisions", "Members grouped by their most commonly recorded division")}
       <div class="division-list">${divisionRows.slice(0,8).map(([name,count])=>`<div class="division-row"><span class="division-name">${esc(name)}</span><div class="division-track"><div class="division-fill" style="width:${Math.round(count/divMax*100)}%"></div></div><span class="division-value">${number(count)}</span></div>`).join("") || `<div class="empty-state">No division summaries available.</div>`}</div>
     </section></div>
@@ -407,8 +407,9 @@ async function openStoredScorecard(eventKey, memberNumber, scorecardUrl) {
     || cards.find(item => item.event_key === eventKey && item.member_number === memberNumber);
   if (!card) { notify("There is no stored scorecard linked to this result."); return; }
   state.selectedCard = card.card_id;
-  state.view = "scorecards";
-  await renderScorecards();
+  state.selectedEvent = eventKey;
+  state.view = "event-detail";
+  await renderEventDetail(eventKey);
 }
 async function loadTable(table, filter = "") {
   const rows = [];
@@ -618,7 +619,7 @@ function render() {
   else if (state.view==="member-detail") renderMemberProfile(state.selectedMember);
   else if (state.view==="events") renderEvents();
   else if (state.view==="event-detail") renderEventDetail(state.selectedEvent);
-  else if (state.view==="scorecards") void renderScorecards();
+  else if (state.view==="scorecards") { state.view="events"; renderEvents(); }
   else if (state.view==="milestones") renderMilestones();
   else if (state.view==="coverage") renderCoverage();
   else if (state.view==="my-archer") renderMyArcher();
@@ -713,14 +714,15 @@ async function start() {
     const action=target.dataset.action;
     if(action==="view") navigate(target.dataset.view);
     if(action==="member"){state.selectedMember=target.dataset.member;state.view="member-detail";render();}
-    if(action==="event"){state.selectedEvent=target.dataset.event;state.view="event-detail";render();}
+    if(action==="event"){state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=false;state.view="event-detail";render();}
+    if(action==="event-scorecards"){state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=true;state.view="event-detail";render();}
     if(action==="stored-card"){void openStoredScorecard(target.dataset.event,target.dataset.member,target.dataset.scorecardUrl);}
     if(action==="group"){state.groupBy=target.dataset.group;render();}
     if(action==="event-layout"){state.eventLayout=target.dataset.layout;renderEvents();}
     if(action==="member-events-filter"){state.memberEventFilter=target.dataset.filter;renderMemberProfile(state.selectedMember);}
     if(action==="result-layout"){state.resultLayout=target.dataset.layout;renderEventDetail(state.selectedEvent);}
     if(action==="upcoming-collapse"){state.upcomingCollapsed=!state.upcomingCollapsed;renderEvents();}
-    if(action==="card"){state.selectedCard=target.dataset.card;void renderScorecards();}
+    if(action==="card"){state.selectedCard=target.dataset.card;state.view="event-detail";state.selectedEvent=state.data.scorecards?.find(c=>String(c.card_id)===String(target.dataset.card))?.event_key||state.selectedEvent;render();}
     if(action==="db-row"){state.dbSelected=Number(target.dataset.row);renderDatabase();}
   });
   if (["localhost","127.0.0.1"].includes(location.hostname)) {

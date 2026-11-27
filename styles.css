@@ -396,3 +396,6 @@ tr.clickable:hover td { background: #f8faf7; }
 .archer-avatar-panel .avatar-preview img { width: 100%; height: 100%; object-fit: cover; }
 .archer-avatar-panel .login-form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
 .archer-avatar-panel .login-form label { flex: 1 1 16rem; }
+
+.milestone-art-upload { display: inline-flex; align-items: center; gap: .35rem; color: var(--muted, #6f7d73); font-size: .78rem; white-space: nowrap; }
+.milestone-art-upload input { max-width: 9.5rem; font-size: .72rem; }

@@ -327,7 +327,7 @@ function renderOverview() {
     </section></div>
     <div class="callout"><strong>How attendance is counted:</strong> a member with a non-zero result is marked attended. A zero result is treated as registered but did not attend. A missing event entry means no registration is recorded in this dataset. Active status is measured against the snapshot date.</div>`;
   $("#active-period")?.addEventListener("change",e=>{state.activeTrendPeriod=e.target.value;renderOverview()});
-  $("[data-arrow-filter]").forEach(button=>button.addEventListener("click",async()=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[button.dataset.arrowFilter]=button.dataset.value;try{await loadArrowFilterStats();renderOverview()}catch(error){notify(error.message)}}));
+  $$("[data-arrow-filter]").forEach(button=>button.addEventListener("click",async()=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[button.dataset.arrowFilter]=button.dataset.value;try{await loadArrowFilterStats();renderOverview()}catch(error){notify(error.message)}}));
   for(const [id,key] of [["arrow-year","year"],["arrow-division","division"],["arrow-class","class_name"]])$(`#${id}`)?.addEventListener("change",async e=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[key]=e.target.value;try{await loadArrowFilterStats();renderOverview()}catch(error){notify(error.message)}});
 }
 function eventCard(event) {

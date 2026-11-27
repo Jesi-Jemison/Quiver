@@ -16,21 +16,23 @@ The export also records the source workbook checksum, the capture date, all work
 
 ## Database and access
 
-Review and apply both SQL migrations in order. They create only `public.quiver_*` tables and policies. The second migration gives allowlisted organisers read, insert, update and delete access through the app. It does not change the existing `swfa.*` schema or let the app edit its organiser allowlist. For first access:
+Apply all three SQL migrations in order. They create only `public.quiver_*` tables and policies and do not change the existing `swfa.*` schema. The third migration allows anyone to read the public dashboard tables. Writes stay limited to allowlisted organisers.
 
-1. Create or invite the organiser account in Supabase Auth.
-2. Find the account UUID in the Supabase dashboard or SQL editor.
-3. Insert the UUID into `public.quiver_admins`.
-4. Configure the anon/publishable key and project URL in Vercel.
-
-Example allowlist insert, replacing the placeholder with the verified Auth UUID:
+To add your email as an organiser, first sign up and confirm that email in Quiver. Then run this in the Supabase SQL Editor, replacing the example address:
 
 ```sql
 insert into public.quiver_admins (user_id)
-values ('00000000-0000-0000-0000-000000000000');
+select id from auth.users
+where lower(email) = lower('your-email@example.com')
+  and email_confirmed_at is not null
+on conflict (user_id) do nothing;
 ```
 
-Only allowlisted authenticated users can read and write Quiver tables. Browser code never receives the service-role key. After signing in, use **Database** to inspect any table, add a row, edit a row, or delete a row. Deletes are permanent; removing a scorecard also removes its ends because of the foreign-key cascade.
+Anyone can browse events, member results, scorecards, and the rest of the published dashboard. Signup is optional. A signed-in user can request a link to one Archer record; an organiser approves the request. Only allowlisted organisers see **Database** and can add, edit, or delete club records. Browser code never receives the service-role key. Deletes are permanent; removing a scorecard also removes its ends because of the foreign-key cascade.
+
+In Supabase, enable email signups under **Authentication → Sign In / Providers → Email** if signups are disabled. Email confirmation is recommended. New accounts remain ordinary users until an organiser approves an Archer link or adds the verified email to `quiver_admins`.
+
+Public tables expose member names, event results, scorecard arrows, and linked source URLs. Organiser-only source review notes and data-quality records remain private.
 
 ## Import
 
@@ -44,7 +46,7 @@ The importer posts to the new prefixed tables in batches of 250 and uses upserts
 
 ## Vercel
 
-This is a plain static site with a small Node function at `/api/config`. Import the repository into Vercel with the repository root as the project root. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the Vercel project settings. No build command is required. Test a private preview first, then configure Deployment Protection before attaching any public domain. The workbook dataset is not bundled into the Git source or static assets.
+This is a plain static site with a small Node function at `/api/config`. Import the Quiver repository into Vercel with the repository root as the project root. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the Vercel project settings. No build command is required. Vercel Deployment Protection must allow visitors through for the site to be publicly viewable. The workbook dataset is stored in Supabase and is not bundled into Git or static assets.
 
 ## QA checks
 
@@ -55,6 +57,7 @@ This is a plain static site with a small Node function at `/api/config`. Import 
 - Open several scorecards with multiple rounds and confirm the end table retains the original M and X marks and source link.
 - Compare member counts, 2026 coverage, and scorecard rows with the source workbook.
 - Check milestone rows remain marked provisional where the workbook says provisional.
-- Ensure unauthenticated users cannot query the Supabase tables and that Vercel protection is on before sharing the URL.
-- Test a database edit and reload the page to confirm the change persisted. Verify that a non-allowlisted account and unauthenticated request are denied.
+- Confirm unauthenticated users can read the dashboard tables and cannot write them.
+- Confirm a signed-up user can request only one Archer link and cannot change club records.
+- Test a database edit and reload the page to confirm the change persisted. Verify that public reads work while an unauthenticated request and a normal signed-in account are denied all writes.
 - Workbook-derived summaries are stored in the database. Editing source results or ends does not automatically recalculate every summary; rebuild and reimport the snapshot when those base records change.

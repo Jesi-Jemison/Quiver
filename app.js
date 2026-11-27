@@ -396,6 +396,7 @@ async function renderEventDetail(eventKey) {
   bindFilter("event-detail-class","class_name",render,"eventDetailFilters");
   bindFilter("event-detail-gender","gender",render,"eventDetailFilters");
   bindFilter("event-detail-round","round_name",render,"eventDetailFilters");
+  $("[data-scorecard-layout]").forEach(button=>button.addEventListener("click",()=>{state.scorecardLayout=button.dataset.scorecardLayout;renderEventDetail(eventKey)}));
 }
 async function ensureScorecards() {
   if (state.cardsLoaded) return;

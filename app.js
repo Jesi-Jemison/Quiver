@@ -6,6 +6,7 @@ const state = {
   selectedEvent: null, selectedCard: null, cardsLoaded: false, endsCache: new Map(),
   memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "alphabetical", activeTrendPeriod: "yearly", eventLayout: "cards", resultLayout: "table", showUpcoming: true, upcomingCollapsed: false, memberEventFilter: "attended", scorecardLayout: "card",
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
+  loadedViews: new Set(), loadedEventKeys: new Set(), loadedScorecardEvents: new Set(),
 };
 const DATABASE_TABLES = {
   quiver_snapshot_meta: { label:"Snapshot metadata", key:"meta_key" },
@@ -201,6 +202,7 @@ function setData(meta, snapshot) {
   $("#account-avatar").classList.toggle("hidden", !state.session);
   $("#my-archer-nav").classList.toggle("hidden", !state.session || state.data.localMode);
   $("#database-nav").classList.toggle("hidden", !state.isAdmin || state.data.localMode);
+  for(const id of ["members-nav","milestones-nav","coverage-nav"]) $("#"+id).classList.toggle("hidden",!state.isAdmin || state.data.localMode);
   $("#data-mage-nav").classList.toggle("hidden", !state.isDataMage || state.data.localMode);
   render();
 }
@@ -279,25 +281,25 @@ function filteredArrowStats(rows,filters) {
 function renderOverview() {
   const d = state.data;
   const members = d.members || [];
-  const active = members.filter(activeMember).length;
-  const inactive = members.length - active;
-  const activeTrend = activeMemberTrend(d.results || [], d.meta?.snapshot_through, state.activeTrendPeriod);
-  const lifetime = members.reduce((n,m) => n + (Number(m.lifetime_attended_events) || 0), 0);
-  const accuracy = totalAccuracy(members);
-  const yearRows = activeMemberTrend(d.results || [], d.meta?.snapshot_through, "yearly");
-  const divisions = new Map();
-  for (const m of members) { const div = m.most_common_division || m.last_division || "Unspecified"; divisions.set(div, (divisions.get(div) || 0) + 1); }
-  const divisionRows = [...divisions].sort((a,b) => b[1] - a[1]);
-  const divMax = Math.max(1, ...divisionRows.map(x => x[1]));
+  const summary=d.homeSummary;
+  const active = Number(summary?.kpis?.active_members ?? members.filter(activeMember).length);
+  const inactive = Number(summary?.kpis?.member_count ?? members.length) - active;
+  const activeTrend = summary ? (state.activeTrendPeriod==="monthly"?summary.monthly_active:summary.yearly_active) : activeMemberTrend(d.results || [], d.meta?.snapshot_through, state.activeTrendPeriod);
+  const lifetime = Number(summary?.kpis?.lifetime_attended ?? members.reduce((n,m) => n + (Number(m.lifetime_attended_events) || 0), 0));
+  const accuracy = summary?.kpis?.overall_accuracy ?? totalAccuracy(members);
+  const yearRows = summary?.yearly_active || activeMemberTrend(d.results || [], d.meta?.snapshot_through, "yearly");
+  const divisionRows = summary ? summary.division_counts.map(x=>[x.name,x.count]) : (()=>{const divisions=new Map();for(const m of members){const div=m.most_common_division||m.last_division||"Unspecified";divisions.set(div,(divisions.get(div)||0)+1);}return [...divisions].sort((a,b)=>b[1]-a[1]);})();
+  const divMax = Math.max(1, ...divisionRows.map(x => Number(x[1]) || 0));
   const arrowFilters=state.arrowFilters||{year:"All",division:"All",class_name:"All"};
-  const availableYears=[...new Set((d.events||[]).map(e=>yearOf(e.event_date)).filter(Boolean))].sort().reverse();
-  const filterOptions=key=>[...new Set((d.results||[]).map(r=>String(r[key]||"Unspecified")))].sort((a,b)=>a.localeCompare(b));
-  const arrowStats=state.arrowFilterRows?filteredArrowStats(state.arrowFilterRows,arrowFilters):(function(){const bins=Array.from({length:11},(_,i)=>({label:String(i),count:0}));let misses=0,xs=0;for(const m of members){const dist=m.score_distribution||{};misses+=Number(dist.M||0);xs+=Number(dist.X||0);for(let i=0;i<=10;i++)bins[i].count+=Number(dist[String(i)]||0);}bins[0].count+=misses;bins[10].count+=xs;return{bins,misses,xs};})();
+  const availableYears=summary?summary.years.map(String):[...new Set((d.events||[]).map(e=>yearOf(e.event_date)).filter(Boolean))].sort().reverse();
+  const filterOptions=key=>summary?(key==="division"?summary.divisions.map(String):summary.classes.map(String)):[...new Set((d.results||[]).map(r=>String(r[key]||"Unspecified")))].sort((a,b)=>a.localeCompare(b));
+  const defaultBins=summary?.arrow_bins;
+  const arrowStats=state.arrowFilterStats||(state.arrowFilterRows?filteredArrowStats(state.arrowFilterRows,arrowFilters):(defaultBins?{bins:defaultBins,misses:summary.misses,xs:summary.xs}:(function(){const bins=Array.from({length:11},(_,i)=>({label:String(i),count:0}));let misses=0,xs=0;for(const m of members){const dist=m.score_distribution||{};misses+=Number(dist.M||0);xs+=Number(dist.X||0);for(let i=0;i<=10;i++)bins[i].count+=Number(dist[String(i)]||0);}bins[0].count+=misses;bins[10].count+=xs;return{bins,misses,xs};})()));
   const {bins,misses,xs}=arrowStats;
   const maxBin = Math.max(1, ...bins.map(x => x.count));
   const recent = [...(d.events || [])].sort((a,b) => String(b.event_date).localeCompare(String(a.event_date))).slice(0,5);
-  const totalAttendanceRows = (d.results || []).filter(r => Number(r.score) > 0).length;
-  content.innerHTML = `${head("The club at a glance", "A clear view of who is shooting, how members are progressing, and how the club’s records have grown.", "Shirewood Forest Archers")}<div class="kpi-grid">${kpi("Members in the record", number(members.length), "Distinct names in the workbook", "◎")}${kpi("Active in the last 12 months", number(active), `${number(inactive)} inactive at snapshot date`, "◷")}${kpi("Lifetime attended shoots", number(lifetime), "One event counted once per member", "⌁")}${kpi("Overall arrow accuracy", pct(accuracy), `${number(members.reduce((n,m)=>n+(Number(m.verified_arrows)||0),0))} verified arrows`, "◉")}</div>
+  const totalAttendanceRows = Number(summary?.positive_result_rows ?? (d.results || []).filter(r => Number(r.score) > 0).length);
+  content.innerHTML = `${head("The club at a glance", "A clear view of who is shooting, how members are progressing, and how the club’s records have grown.", "Shirewood Forest Archers")}<div class="kpi-grid">${kpi("Members in the record", number(summary?.kpis?.member_count ?? members.length), "Distinct names in the workbook", "◎")}${kpi("Active in the last 12 months", number(active), `${number(inactive)} inactive at snapshot date`, "◷")}${kpi("Lifetime attended shoots", number(lifetime), "One event counted once per member", "⌁")}${kpi("Overall arrow accuracy", pct(accuracy), `${number(summary?.kpis?.verified_arrows ?? members.reduce((n,m)=>n+(Number(m.verified_arrows)||0),0))} verified arrows`, "◉")}</div>
     <div class="grid-two"><section class="panel">${panelTitle("Active members per year", "Distinct members with a positive score in the 12 months ending at each year point")}${chartBars(yearRows, "label", "value", 14)}<div class="small-muted">The newest year may be partial. This is the workbook snapshot, not a live feed.</div></section>
     <section class="panel">${panelTitle("Most common bow divisions", "Members grouped by their most commonly recorded division")}
       <div class="division-list">${divisionRows.slice(0,8).map(([name,count])=>`<div class="division-row"><span class="division-name">${esc(name)}</span><div class="division-track"><div class="division-fill" style="width:${Math.round(count/divMax*100)}%"></div></div><span class="division-value">${number(count)}</span></div>`).join("") || `<div class="empty-state">No division summaries available.</div>`}</div>
@@ -431,12 +433,16 @@ async async function renderEventDetail(eventKey) {
   bindFilter("event-detail-round","round_name",render,"eventDetailFilters");
   $("[data-scorecard-layout]").forEach(button=>button.addEventListener("click",()=>{state.scorecardLayout=button.dataset.scorecardLayout;renderEventDetail(eventKey)}));
 }
-async function ensureScorecards() {
-  if (state.cardsLoaded) return;
-  try {
-    state.data.scorecards = await loadTable("quiver_scorecards");
-    state.cardsLoaded = true;
-  } catch { notify("Could not load scorecards. Check the database setup."); }
+async function ensureScorecards(eventKey=null) {
+  if(eventKey){
+    if(state.loadedScorecardEvents.has(eventKey))return;
+    const rows=state.data.localMode?(state.data.scorecards||[]).filter(card=>card.event_key===eventKey):await loadTable("quiver_scorecards",`&event_key=eq.${encodeURIComponent(eventKey)}`);
+    state.data.scorecards=[...(state.data.scorecards||[]).filter(card=>card.event_key!==eventKey),...rows];
+    state.loadedScorecardEvents.add(eventKey);return;
+  }
+  if(state.cardsLoaded)return;
+  try{state.data.scorecards=await loadTable("quiver_scorecards");state.cardsLoaded=true;}
+  catch{notify("Could not load scorecards. Check the database setup.");}
 }
 async function openStoredScorecard(eventKey, memberNumber, scorecardUrl) {
   await ensureScorecards();
@@ -721,6 +727,9 @@ async function deleteDatabaseRow() {
 }
 function render() {
   if (!state.data) return;
+  const restricted=["members","milestones","coverage"].includes(state.view);
+  const ownProfile=state.view==="member-detail"&&state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===state.selectedMember;
+  if((restricted&&!state.isAdmin)||(state.view==="member-detail"&&!state.isAdmin&&!ownProfile)){state.view="overview";notify("This page is available to Organizers and Data Mages.");}
   $("#page-label").textContent = state.view === "member-detail" ? "Member profile" : state.view === "event-detail" ? "Event detail" : state.view === "overview" ? "Overview" : state.view === "coverage" ? "Data coverage" : state.view === "my-archer" ? "Archer Profile" : state.view[0].toUpperCase()+state.view.slice(1);
   $$(".nav-item").forEach(n=>n.classList.toggle("active",n.dataset.view===state.view || (state.view.endsWith("-detail")&&n.dataset.view===(state.view==="member-detail"?"members":"events"))));
   if (state.view==="overview") renderOverview();
@@ -735,7 +744,69 @@ function render() {
   else if (state.view==="data-mage") void renderDataMagePanel();
   else if (state.view==="database") void (state.dbRows.length||state.dbSelected!==null?renderDatabase():loadDatabaseRows().then(renderDatabase).catch(e=>notify(`Could not load database table: ${e.message}`)));
 }
-function navigate(view) { state.view=view; state.selectedMember=null; state.selectedEvent=null; if (view==="scorecards") void ensureScorecards().then(render); render(); }
+async function ensureViewData(view) {
+  if(state.data?.localMode)return;
+  const data=state.data;
+  if(view==="events"&&!state.loadedViews.has("events")){
+    data.events=await loadTable("quiver_events");state.loadedViews.add("events");
+  }
+  if((view==="members"||view==="member-detail")&&!state.loadedViews.has("members")){
+    const [members,results]=await Promise.all([loadTable("quiver_members"),loadTable("quiver_results")]);
+    data.members=members;data.results=results;state.loadedViews.add("members");
+  }
+  if(view==="member-detail"&&!state.loadedViews.has("member-profile-support")){
+    const [milestones,catalogue]=await Promise.all([loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue")]);
+    data.milestones=milestones;data.milestone_catalogue=catalogue;state.loadedViews.add("member-profile-support");
+  }
+  if(view==="milestones"&&!state.loadedViews.has("milestones")){
+    const [milestones,catalogue]=await Promise.all([loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue")]);
+    data.milestones=milestones;data.milestone_catalogue=catalogue;state.loadedViews.add("milestones");
+  }
+  if(view==="coverage"&&!state.loadedViews.has("coverage")){
+    const [coverage,sourceUrls,dataQuality]=await Promise.all([loadTable("quiver_coverage"),state.isAdmin?loadTable("quiver_source_urls"):Promise.resolve([]),state.isAdmin?loadTable("quiver_data_quality"):Promise.resolve([])]);
+    data.coverage=coverage;data.source_urls=sourceUrls;data.data_quality=dataQuality;state.loadedViews.add("coverage");
+  }
+  if(view==="event-detail"){
+    const key=state.selectedEvent;
+    if(!key)return;
+    if(!data.events.some(event=>event.event_key===key)){
+      const rows=await loadTable("quiver_events",`&event_key=eq.${encodeURIComponent(key)}`);
+      data.events=[...data.events,...rows];
+    }
+    if(!state.loadedEventKeys.has(key)){
+      const [results]=await Promise.all([loadTable("quiver_results",`&event_key=eq.${encodeURIComponent(key)}`)]);
+      data.results=[...(data.results||[]).filter(row=>row.event_key!==key),...results];
+      state.loadedEventKeys.add(key);
+    }
+    await ensureScorecards(key);
+  }
+  if(view==="my-archer"&&state.myArcher?.claim_status==="approved"){
+    const key=state.myArcher.member_number;
+    if(!state.loadedViews.has("my-archer:"+key)){
+      const filter=`&member_number=eq.${encodeURIComponent(key)}`;
+      const [members,results,milestones,catalogue]=await Promise.all([
+        loadTable("quiver_members",filter),loadTable("quiver_results",filter),
+        loadTable("quiver_milestones",filter),loadTable("quiver_milestone_catalogue")
+      ]);
+      data.members=[...(data.members||[]).filter(member=>member.member_number!==key),...members];
+      data.results=[...(data.results||[]).filter(row=>row.member_number!==key),...results];
+      data.milestones=[...(data.milestones||[]).filter(row=>row.member_number!==key),...milestones];
+      data.milestone_catalogue=catalogue;
+      state.loadedViews.add("my-archer:"+key);
+    }
+  }
+}
+async function navigate(view,preserveSelection=false) {
+  if(!preserveSelection){state.selectedMember=null;state.selectedEvent=null;}
+  state.view=view;
+  const restricted=["members","milestones","coverage"].includes(view);
+  const ownProfile=view==="member-detail"&&state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===state.selectedMember;
+  if((restricted&&!state.isAdmin)||(view==="member-detail"&&!state.isAdmin&&!ownProfile)){state.view="overview";render();notify("This page is available to Organizers and Data Mages.");return;}
+  if(view!=="overview"&&view!=="my-archer"&&view!=="database"&&view!=="data-mage")content.innerHTML=`<section class="loading-state"><div class="spinner"></div><p>Loading ${esc(view.replace(/-/g," "))}…</p></section>`;
+  try{await ensureViewData(view);render();}
+  catch(error){content.innerHTML=`<div class="callout">Could not load this page. ${esc(error.message||"")}</div>`;}
+}
+
 function notify(message) { const toast=$("#toast"); toast.textContent=message; toast.classList.add("visible"); setTimeout(()=>toast.classList.remove("visible"),2600); }
 
 async function localStart() {
@@ -839,8 +910,21 @@ async function uploadArcherAvatar(event){
   }catch(error){msg.textContent=error.message||"Could not upload this photo."}
 }
 async function loadRemoteData() {
-  content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading member, event and milestone records…</p></section>`;
+  content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading the club overview…</p></section>`;
   state.isAdmin=await checkIsAdmin();state.currentRole=await loadCurrentRole();state.isDataMage=state.currentRole==="data_mage";state.myArcher=await loadMyArcher();state.profile=await loadArcherProfile();
+  state.loadedViews=new Set();state.loadedEventKeys=new Set();state.loadedScorecardEvents=new Set();state.cardsLoaded=false;
+  try{
+    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_home_dashboard`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
+    if(response.ok){
+      const home=await response.json();
+      if(home?.members?.length){
+        const meta=home.meta||{};
+        setData(meta,{meta,members:home.members,events:home.events||[],results:[],scorecards:[],ends:[],milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],homeSummary:home,localMode:false});
+        return;
+      }
+    }
+  }catch{}
+  // Compatibility fallback while the compact dashboard migration is being rolled out.
   const [metaRows,members,events,results,milestones,catalogue,coverage,monthly,yearly,sourceUrls,dataQuality] = await Promise.all([
     loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results"),loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue"),loadTable("quiver_coverage"),loadTable("quiver_growth_monthly"),loadTable("quiver_growth_yearly"),
     state.isAdmin?loadTable("quiver_source_urls"):Promise.resolve([]),state.isAdmin?loadTable("quiver_data_quality"):Promise.resolve([])
@@ -859,16 +943,16 @@ async function start() {
     const target=e.target.closest("[data-action]"); if (!target) return;
     const action=target.dataset.action;
     if(action==="view") navigate(target.dataset.view);
-    if(action==="member"){state.selectedMember=target.dataset.member;state.view="member-detail";render();}
-    if(action==="event"){state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=false;state.view="event-detail";render();}
-    if(action==="event-scorecards"){state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=true;state.view="event-detail";render();}
+    if(action==="member"){state.selectedMember=target.dataset.member;void navigate("member-detail",true);}
+    if(action==="event"){state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=false;void navigate("event-detail",true);}
+    if(action==="event-scorecards"){state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=true;void navigate("event-detail",true);}
     if(action==="stored-card"){void openStoredScorecard(target.dataset.event,target.dataset.member,target.dataset.scorecardUrl);}
     if(action==="group"){state.groupBy=target.dataset.group;render();}
     if(action==="event-layout"){state.eventLayout=target.dataset.layout;renderEvents();}
     if(action==="member-events-filter"){state.memberEventFilter=target.dataset.filter;renderMemberProfile(state.selectedMember);}
     if(action==="result-layout"){state.resultLayout=target.dataset.layout;renderEventDetail(state.selectedEvent);}
     if(action==="upcoming-collapse"){state.upcomingCollapsed=!state.upcomingCollapsed;renderEvents();}
-    if(action==="card"){state.selectedCard=target.dataset.card;state.view="event-detail";state.selectedEvent=state.data.scorecards?.find(c=>String(c.card_id)===String(target.dataset.card))?.event_key||state.selectedEvent;render();}
+    if(action==="card"){state.selectedCard=target.dataset.card;state.selectedEvent=state.data.scorecards?.find(c=>String(c.card_id)===String(target.dataset.card))?.event_key||state.selectedEvent;void navigate("event-detail",true);}
     if(action==="db-row"){state.dbSelected=Number(target.dataset.row);renderDatabase();}
   });
   if (["localhost","127.0.0.1"].includes(location.hostname)) {

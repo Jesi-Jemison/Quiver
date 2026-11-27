@@ -852,3 +852,31 @@ tr.clickable:hover td { background: #f8faf7; }
 .milestone-card-toggles{display:grid;gap:8px;padding-top:12px;margin-top:12px;border-top:1px solid var(--line)}
 .milestone-detail-head{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 18px}.milestone-detail-head h2{margin:10px 0 4px}.milestone-detail-head p{margin:0}
 @media(max-width:760px){.table-toolbar:has(.milestone-layout-switch){align-items:stretch;flex-direction:column}.milestone-layout-switch{align-self:flex-start}.milestone-detail-head{align-items:flex-start;flex-direction:column}.milestone-admin-cards{grid-template-columns:1fr;padding:10px}.milestone-admin-table th:last-child,.milestone-explanation{min-width:180px}}
+
+
+/* Club month grid and labelled milestone controls */
+.calendar-month-nav{display:flex;align-items:center;justify-content:space-between;padding:14px 18px}
+.calendar-month-nav strong{font-size:1.15rem;color:var(--ink)}
+.calendar-month-panel{padding:14px}
+.calendar-key{display:flex;gap:18px;justify-content:flex-end;padding:4px 4px 12px;color:var(--muted);font-size:.8rem}
+.calendar-key>span{display:inline-flex;align-items:center;gap:6px}
+.calendar-key-dot{width:10px;height:10px;border-radius:50%;background:#618c59}.calendar-key-dot.practice{background:#d39a38}.calendar-key-dot.club_event{background:#607ea5}
+.club-calendar-scroll{overflow-x:auto}
+.club-calendar-grid{min-width:760px}
+.club-calendar-weekdays,.club-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.club-calendar-weekdays{background:var(--soft);border:1px solid var(--line);border-radius:10px 10px 0 0}
+.club-calendar-weekdays span{padding:11px 12px;color:var(--muted);font-size:.76rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.club-calendar-days{border-left:1px solid var(--line);border-top:1px solid var(--line)}
+.club-calendar-day{min-height:126px;padding:8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel);overflow:hidden}
+.club-calendar-day.is-outside{background:var(--soft)}
+.club-calendar-date{display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;color:var(--ink);font-size:.84rem;font-weight:700}
+.club-calendar-date span{padding:2px 6px;border-radius:99px;background:#e8f2df;color:#426c40;font-size:.62rem}
+.club-calendar-events{display:grid;gap:5px}
+.calendar-event-chip{display:grid;gap:2px;width:100%;padding:6px 7px;border:0;border-left:3px solid #618c59;border-radius:5px;background:#eef5e9;color:#29432f;text-align:left;font:inherit;font-size:.7rem}
+button.calendar-event-chip{cursor:pointer}.calendar-event-chip.practice{border-left-color:#d39a38;background:#fff6e5}.calendar-event-chip.agm,.calendar-event-chip.presentation,.calendar-event-chip.anniversary,.calendar-event-chip.club-event{border-left-color:#607ea5;background:#edf3fb}
+.calendar-event-kind{text-transform:uppercase;letter-spacing:.06em;font-size:.56rem;font-weight:800;opacity:.8}.calendar-event-chip strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.calendar-event-chip small{font-size:.62rem;color:var(--muted)}
+.calendar-event-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}.calendar-response-button{padding:3px 5px;border:1px solid #d8e3d5;border-radius:5px;background:#fff;color:#536658;font-size:.62rem;cursor:pointer}.calendar-response-button.active{background:#dcebcf;color:#315a32}
+.calendar-admin-details{padding:16px 18px}.calendar-admin-details summary{cursor:pointer;font-weight:700;color:var(--ink)}.calendar-admin-details[open] summary{margin-bottom:14px}
+.milestone-card-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--muted);font-size:.78rem}
+.dark-mode .calendar-event-chip{background:#22362a;color:#e3f0dd}.dark-mode .calendar-event-chip.practice{background:#3c3220}.dark-mode .calendar-event-chip.agm,.dark-mode .calendar-event-chip.presentation,.dark-mode .calendar-event-chip.anniversary,.dark-mode .calendar-event-chip.club-event{background:#223044}
+@media(max-width:760px){.calendar-month-nav{padding:10px}.calendar-month-panel{padding:8px}.club-calendar-grid{min-width:680px}.club-calendar-day{min-height:104px;padding:6px}.calendar-key{justify-content:flex-start;flex-wrap:wrap}.calendar-event-actions{display:grid}.profile-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}

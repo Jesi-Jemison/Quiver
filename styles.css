@@ -357,3 +357,31 @@ tr.clickable:hover td { background: #f8faf7; }
 .password-field{position:relative;display:block}.password-field .text-input{padding-right:42px}.password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#64776b;cursor:pointer}.password-toggle:hover{background:#f0f4ef;color:#244b37}.password-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.card-arrow{display:flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #dfe8dc;border-radius:8px;font-size:12px}.card-arrow span{font-size:18px;line-height:1}.selected-scorecard{scroll-margin-top:84px}
 
 .milestone-art-picker{display:flex;align-items:center;gap:7px;min-width:190px}.milestone-art-picker select{max-width:180px;padding:6px 24px 6px 8px;border:1px solid #dfe6df;border-radius:7px;background:#fff;color:#536458;font-size:11px}.milestone-art-picker select:disabled{background:#f4f6f3;color:#98a19a}
+
+
+/* Scorecard detail and source marks */
+.diary-source-link{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.archers-diary-mark{width:27px;height:27px;display:block;flex:none;border-radius:50%;overflow:hidden}
+.participation-icon{width:20px;height:20px;display:grid;place-items:center}
+.participation-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.registered-icon{color:#537752!important}.attended-icon{color:#a85d35!important}
+.scorecard-detail-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px 0}
+.scorecard-layout-toggle{display:inline-flex;padding:3px;border:1px solid #e1e8df;border-radius:9px;background:#f7f9f6}
+.scorecard-layout-toggle button{border:0;background:transparent;padding:7px 11px;border-radius:7px;color:#68766b;font-size:12px}
+.scorecard-layout-toggle button.active{background:#fff;color:#294a31;box-shadow:0 1px 4px #20302018;font-weight:700}
+.scorecard-end-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px}
+.scorecard-end-card{min-width:0;border:1px solid #dfe6dd;border-radius:8px;background:#fff;overflow:hidden}
+.end-card-head,.end-card-foot{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#f0f1ef;color:#415045;font-size:12px}
+.end-card-head strong{color:#25382a}.end-card-head span{font-weight:700}
+.end-arrows{display:flex;gap:4px;padding:9px;min-height:42px;align-items:center}
+.arrow-mark{display:grid;place-items:center;min-width:30px;height:30px;padding:0 5px;border:1px solid #e1e5e1;border-radius:3px;background:#fff;color:#17261b;font-variant-numeric:tabular-nums;font-size:13px}
+.arrow-mark.score-10,.arrow-mark.score-9{background:#ffd91a;border-color:#ecc600}
+.arrow-mark.score-8,.arrow-mark.score-7{background:#ed2929;border-color:#da1717;color:#111}
+.arrow-mark.score-6,.arrow-mark.score-5{background:#a9d8e5;border-color:#88c4d3}
+.arrow-mark.score-4,.arrow-mark.score-3{background:#101010;border-color:#101010;color:#fff}
+.arrow-mark.score-2,.arrow-mark.score-1{background:#fff;border-color:#d9dfdc}
+.arrow-mark.x{background:#fff0c9;border-color:#d19c33;color:#8b5710;font-weight:800}
+.arrow-mark.m{background:#f1f2f0;border-color:#e1e4df;color:#7a827c}
+.end-card-foot{border-top:1px solid #e5e9e5;background:#fafbf9;font-size:10px;color:#718075}
+.end-card-foot span{display:flex;gap:5px;align-items:center}.end-card-foot b{font-size:12px;color:#293c2e}
+@media(max-width:720px){.scorecard-end-grid{grid-template-columns:1fr}.scorecard-detail-toolbar{padding-inline:12px;align-items:flex-start;flex-direction:column}.end-arrows{flex-wrap:wrap}}

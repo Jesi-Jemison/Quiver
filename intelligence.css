@@ -15,6 +15,9 @@
 .intelligence-candidate{padding:20px 0;border-top:1px solid var(--line)}.intelligence-candidate pre,.panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:450px;overflow:auto;padding:12px;background:var(--soft);font-size:12px}.intelligence-candidate summary,.panel>details>summary{cursor:pointer;min-height:44px;padding:10px 0}.intelligence-form button{min-height:44px}
 .dark-mode h1,.dark-mode h2,.dark-mode h3,.dark-mode .panel-title,.dark-mode .profile-section>summary{color:#f3f7f1}
 .dark-mode .kpi-value,.dark-mode .mini-stat b,.dark-mode .coverage-stat b,.dark-mode .score-value,.dark-mode .full-day-totals strong{color:#f3f7f1}
+.dark-mode .chart-summary table,.dark-mode .chart-summary th,.dark-mode .chart-summary td{background:#203025;color:#f3f7f1;border-color:#506151}
+.dark-mode .chart-summary thead th{background:#2b3d30}
+.dark-mode .score-col>span,.dark-mode .bow-column-caption strong,.dark-mode .bar-value,.dark-mode .bar-label,.dark-mode .daily-score-columns{color:#dce8d7}
 .dark-mode .admin-review-dialog,.dark-mode .db-field input,.dark-mode .db-field select,.dark-mode .db-field textarea{background:var(--panel);color:var(--ink);border-color:var(--line)}
 .dark-mode .chart-tooltip{background:#f2f7ee;color:#17261c;border-color:#c6dabd}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}

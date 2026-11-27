@@ -1054,7 +1054,7 @@ body.scorecard-modal-open { overflow:hidden; }
 .dashboard-filter-heading { display:flex;justify-content:space-between;align-items:start;gap:16px;margin-bottom:16px; }
 .dashboard-filter-heading h2 { margin:0;color:var(--ink);font-size:15px; }
 .dashboard-filter-heading p { margin:5px 0 0;color:var(--muted);font-size:12px; }
-.dashboard-filter-fields { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px; }
+.dashboard-filter-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:14px; }
 .dashboard-filter-fields .filter-label,.dashboard-filter-fields .filter-select { width:100%;min-width:0; }
 .dashboard-kpis { grid-template-columns:repeat(5,minmax(0,1fr)); }
 .dashboard-kpis .kpi-top { align-items:start; }
@@ -1153,14 +1153,16 @@ img.member-avatar{background:none;border-radius:12px;object-fit:cover}.member-av
 @media(max-width:440px){.bow-bar-row{grid-template-columns:minmax(0,1fr);gap:7px}.bow-bar-label .bow-type-icon{width:30px;height:30px;flex-basis:30px}}
 
 
-/* Keep the home dashboard selection visible while its charts and results scroll. */
-.dashboard-filters{
+.dashboard-filters.is-pinned{
  position:sticky;
  top:10px;
  z-index:30;
  background:var(--panel);
  box-shadow:0 8px 22px rgba(24,48,34,.12);
 }
+.dashboard-filter-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto;}
+.dashboard-pin-button[aria-pressed="true"]{border-color:var(--moss);color:var(--forest);background:#f0f6eb;}
+.dark-mode .dashboard-pin-button[aria-pressed="true"]{background:#273b2d;color:#dcebd4;border-color:#668458;}
 .profile-arrow-filters{display:grid;grid-template-columns:repeat(3,minmax(150px,1fr));}
 .comparison-metric-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0 10px;}
 .comparison-metric{display:flex;flex-direction:column;gap:7px;min-width:0;padding:15px;border:1px solid var(--line);border-radius:12px;background:var(--soft);}

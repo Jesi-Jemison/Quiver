@@ -80,9 +80,15 @@ No historical import, automatic match write, scoring coefficient or classificati
 ## Additional dashboard and persistence work
 
 - [x] Year plus From/To controls, explicit Custom state, all-control reset and consistent snapshot-bounded date selection.
-- [x] Hover/focus/tap totals and non-hover tables for all bar/column chart helpers.
+- [x] Hover/focus/tap totals for all bar/column chart helpers; keep totals available to screen readers without a visible collapsible table below the chart.
+- [x] Keep scorecard actions on member results cards only; event cards show no scorecard action, and upcoming events show no Results button. Use the Archer's Diary target mark for original source links.
 - [x] Fix milestone upload identifier, immutable image paths and persisted-row verification; audit presentation changes.
 - [x] Block production data writes from Vercel previews.
+
+## Ranking and rules research
+
+- [x] Review AA Shooting Rules Version 7.2 (July 2026), the supplied scoring guide, judge/officiating materials and checklists, athlete categorisation framework and selection document. Record the ranking distinction, rule-to-data implications and recommended club performance boards in [Archery ranking and rules review](ARCHERY_RANKING_AND_RULES_REVIEW.md).
+- [x] Keep Archery Australia rating outputs distinct from QUIVER's local statistics; do not reverse-engineer the AA formula or treat panel categorisation as a leaderboard.
 
 ## Rollout gates
 

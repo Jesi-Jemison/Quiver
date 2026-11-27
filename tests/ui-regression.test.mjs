@@ -86,6 +86,12 @@ test("event cards and table hide the source ID while preserving the event key",(
    const html=h.run(call);assert.doesNotMatch(html,/hidden-source-id/);assert.match(html,/data-event="test-event"/);
  }
 });
+test("event cards keep scorecards off the card and upcoming cards have no Results button",()=>{
+ const h=harness();h.run('state.data.events[0].results_url="https://archersdiary.com/ViewResults.aspx?id=test";state.data.results[0].scorecard_url="https://archersdiary.com/ViewScorecard.aspx?id=test";');
+ const recorded=h.run('eventListCard(state.data.events[0],false)');assert.match(recorded,/>Results<\/button>/);assert.doesNotMatch(recorded,/event-scorecards-button|Scorecards/);assert.match(recorded,/diary-icon-only/);
+ const upcoming=h.run('eventListCard(state.data.events[0],true)');assert.doesNotMatch(upcoming,/>Results<\/button>/);assert.doesNotMatch(upcoming,/event-scorecards-button|Scorecards/);assert.match(upcoming,/Open event on Archer&#39;s Diary/);
+ const resultLinks=h.run('resultScorecardLinks(state.data.results)');assert.match(resultLinks,/scorecard-icon-button/);assert.match(resultLinks,/archers-diary-mark/);assert.doesNotMatch(resultLinks,/<span>Scorecard<\/span>/);
+});
 test("result groups are collapsible and preserve collapsed state on rerender",async()=>{
  const h=harness();h.run('state.selectedEvent="test-event";state.view="event-detail";state.groupBy="division";state.collapsedResultGroups=new Set([JSON.stringify(["test-event","division","Recurve"])]);');
  await h.run('renderEventDetail("test-event")');
@@ -160,9 +166,10 @@ test("a zero-row artwork update is reported as a failed save",async()=>{
  await h.run('uploadMilestoneArtwork(input)');assert.equal(h.run('state.data.milestone_catalogue[0].badge_url'),null);assert.match(h.elements.get('#toast').textContent,/not saved/);
 });
 
-test("year and chart totals render accessible controls and a non-hover summary",()=>{
+test("year and chart totals render accessible hover controls and a non-hover summary",()=>{
  const h=harness();h.run('state.dashboardHistogram={key:dashboardHistogramKey(dashboardFilters()),bins:[{label:"10",count:2}],misses:0,xs:1};renderOverview();');
- const html=h.elements.get('#content').innerHTML;assert.match(html,/id="dashboard-year"/);assert.match(html,/Custom range/);assert.match(html,/data-chart-total="10: 2 verified arrows"/);assert.match(html,/tabindex="0" role="button"/);assert.match(html,/Arrow score totals/);
+ const html=h.elements.get('#content').innerHTML;assert.match(html,/id="dashboard-year"/);assert.match(html,/Custom range/);assert.match(html,/data-chart-total="10: 2 verified arrows"/);assert.match(html,/tabindex="0" role="button"/);assert.match(html,/class="sr-only chart-accessible-summary"/);assert.match(html,/Arrow score totals/);assert.doesNotMatch(html,/<details class="chart-summary"/);assert.doesNotMatch(html,/<summary>Bow Type totals<\/summary>/);
+ const bows=h.run('bowDivisionColumns([{name:"Recurve",count:3}])');assert.match(bows,/data-chart-total="Recurve: 3 members"/);assert.doesNotMatch(bows,/<details/);assert.match(bows,/chart-accessible-summary/);
 });
 
 test("historical recent profile window and inclusive membership display remain independent of today",()=>{

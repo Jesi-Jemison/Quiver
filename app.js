@@ -4,7 +4,7 @@ const content = $("#content");
 const state = {
   data: null, config: null, session: null, isAdmin: false, myArcher: null, view: "overview", selectedMember: null,
   selectedEvent: null, selectedCard: null, cardsLoaded: false, endsCache: new Map(),
-  memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "alphabetical", activeTrendPeriod: "yearly", eventLayout: "cards", resultLayout: "table", showUpcoming: true, upcomingCollapsed: false, memberEventFilter: "attended",
+  memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "alphabetical", activeTrendPeriod: "yearly", eventLayout: "cards", resultLayout: "table", showUpcoming: true, upcomingCollapsed: false, memberEventFilter: "attended", scorecardLayout: "card",
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
 };
 const DATABASE_TABLES = {
@@ -54,10 +54,20 @@ function safeHref(value) {
     return url.protocol === "https:" && url.hostname === "archersdiary.com" ? url.href : "";
   } catch { return ""; }
 }
+function archersDiaryMark() {
+  return `<svg class="archers-diary-mark" viewBox="0 0 48 48" aria-hidden="true"><circle cx="19" cy="25" r="17" fill="#fff" stroke="#101820" stroke-width="4"/><circle cx="19" cy="25" r="13" fill="#263f9e"/><circle cx="19" cy="25" r="9" fill="#ed1c24"/><circle cx="19" cy="25" r="5" fill="#ffd11a"/><circle cx="19" cy="25" r="2" fill="#fff200"/><path d="M21 25h17M34 22l7 3-7 3M32 24l-3-9" fill="none" stroke="#15232d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M27 12h9c7 0 7 14 0 14h-9z" fill="#f7f7f5" stroke="#15232d" stroke-width="1.5"/><text x="29" y="22" font-size="8" font-family="Georgia,serif" font-weight="700" fill="#183459">D</text></svg>`;
+}
+function archersDiaryLink(value, label = "Original scorecard") {
+  const href = safeHref(value);
+  return href ? `<a class="source-link diary-source-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)} on Archer’s Diary" title="Open original on Archer’s Diary">${archersDiaryMark()}<span>${esc(label)}</span><span aria-hidden="true">↗</span></a>` : "—";
+}
 function link(value, label = "Open source") {
   const href = safeHref(value);
-  return href ? `<a class="source-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : "—";
+  if (!href) return "—";
+  if (/original/i.test(label)) return archersDiaryLink(value, label.replace(/`\s*↗/g, ""));
+  return `<a class="source-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
 }
+
 function storedResultsButton(eventKey, label = "View stored results") {
   return eventKey ? `<button type="button" class="source-link stored-link" data-action="event" data-event="${esc(eventKey)}">${esc(label)}</button>` : "—";
 }
@@ -113,8 +123,11 @@ function isUpcomingEvent(event) {
 function eventParticipation(event,upcoming=false) {
   const registered=upcoming&&!Number(event.registered_count)?"Unknown":number(event.registered_count);
   const attended=upcoming?"Not held yet":number(event.attended_count);
-  return `<div class="participation-stats"><span title="Registered"><i aria-hidden="true">☷</i><span>Registered</span><b>${registered}</b></span><span title="Attended"><i aria-hidden="true">♙✓</i><span>Attended</span><b>${attended}</b></span></div>`;
+  const pen=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.8 7.7a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14.8 6.7 3 3M4 16.5l3 3"/></svg>`;
+  const arrow=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg>`;
+  return `<div class="participation-stats"><span title="Registered"><i class="participation-icon registered-icon">${pen}</i><span>Registered</span><b>${registered}</b></span><span title="Attended"><i class="participation-icon attended-icon">${arrow}</i><span>Attended</span><b>${attended}</b></span></div>`;
 }
+
 function eventListCard(event,upcoming=false) {
   return `<article class="shoot-card" data-action="event" data-event="${esc(event.event_key)}"><div class="shoot-card-top"><span class="event-date-label">${dateLabel(event.event_date)}</span>${badge(upcoming?"Upcoming":"Results recorded")}</div><h3>${esc(event.event_name)}</h3><p class="small-muted">${esc(event.event_id||"Shoot")}</p>${eventParticipation(event,upcoming)}<div class="shoot-card-actions">${storedResultsButton(event.event_key,upcoming?"View event":"View stored results")}${link(event.results_url,"Original source ↗")}</div></article>`;
 }
@@ -409,23 +422,51 @@ async function loadTable(table, filter = "") {
   }
   return rows;
 }
+function scorecardGroups(ends) {
+  const baseGroups=new Map();
+  const ordered=[...ends].sort((a,b)=>(Number(a.line_number)||0)-(Number(b.line_number)||0));
+  for(const end of ordered){
+    const key=[end.round_name,end.distance,end.target].filter(Boolean).join(" · ")||"Round";
+    let bucket=baseGroups.get(key);
+    if(!bucket){bucket={key,stages:[]};baseGroups.set(key,bucket);}
+    let stage=bucket.stages.at(-1), endNo=Number(end.end_number), previous=stage?.items.at(-1), previousNo=Number(previous?.end_number);
+    if(!stage||(Number.isFinite(endNo)&&Number.isFinite(previousNo)&&endNo<=previousNo)){stage={items:[]};bucket.stages.push(stage);}
+    stage.items.push(end);
+  }
+  const result=[];
+  for(const bucket of baseGroups.values()) bucket.stages.forEach((stage,index)=>result.push({title:bucket.stages.length>1?`Stage ${index+1} · ${bucket.key}`:bucket.key,items:stage.items}));
+  return result;
+}
+function arrowMark(value) {
+  const mark=value==null||value===""?"·":String(value), upper=mark.toUpperCase();
+  const cls=upper==="X"?"x":upper==="M"?"m":/^([0-9]|10)$/.test(upper)?`score-${Number(upper)}`:"";
+  const title=mark==="·"?"No arrow recorded":`Arrow score ${mark}`;
+  return `<span class="arrow-mark ${cls}" title="${esc(title)}">${esc(mark)}</span>`;
+}
+function scorecardEndCards(items) {
+  return `<div class="scorecard-end-grid">${items.map(end=>`<article class="scorecard-end-card"><div class="end-card-head"><strong>End ${number(end.end_number)}</strong><span>${number(end.end_score)} pts</span></div><div class="end-arrows" aria-label="Arrow scores">${[1,2,3,4,5,6].map(i=>arrowMark(end[`arrow_${i}`])).join("")}</div><div class="end-card-foot"><span>Running total <b>${number(end.cumulative_score)}</b></span><span>Avg <b>${number(end.average,2)}</b></span></div></article>`).join("")}</div>`;
+}
+function scorecardEndTable(items) {
+  return `<div class="table-scroll"><table class="arrow-grid"><thead><tr><th>End</th><th>Arrow 1</th><th>Arrow 2</th><th>Arrow 3</th><th>Arrow 4</th><th>Arrow 5</th><th>Arrow 6</th><th>End score</th><th>Running total</th><th>Average</th><th>Check</th></tr></thead><tbody>${items.map(end=>`<tr><td>${number(end.end_number)}</td>${[1,2,3,4,5,6].map(i=>`<td class="arrow-cell">${arrowMark(end[`arrow_${i}`])}</td>`).join("")}<td>${number(end.end_score)}</td><td>${number(end.cumulative_score)}</td><td>${number(end.average,2)}</td><td>${esc(end.verification||"—")}</td></tr>`).join("")}</tbody></table></div>`;
+}
 async function renderScorecards() {
-  if (!state.cardsLoaded && !state.data.localMode) {
-    content.innerHTML = `<section class="loading-state"><div class="spinner"></div><h1>Loading scorecards</h1><p>Retrieving linked member scorecards…</p></section>`;
+  if(!state.cardsLoaded&&!state.data.localMode){
+    content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Loading scorecards</h1><p>Retrieving linked member scorecards…</p></section>`;
     await ensureScorecards();
   }
-  const q = state.cardQuery.trim().toLowerCase();
-  const allCards = state.data.scorecards || [];
-  const cards = allCards.filter(c=>`${c.member_name} ${c.member_number} ${c.event_name} ${c.event_date}`.toLowerCase().includes(q)).sort((a,b)=>String(b.event_date).localeCompare(String(a.event_date))).slice(0,100);
-  const selected = allCards.find(c=>String(c.card_id)===String(state.selectedCard));
-  const ends = selected ? await getCardEnds(selected) : [];
-  const groups = new Map();
-  for (const end of ends) {const key=[end.round_name,end.distance,end.target].filter(Boolean).join(" · ")||"Round";groups.set(key,[...(groups.get(key)||[]),end]);}
-  content.innerHTML = `${head("Scorecards", "Open the stored scorecard to see rounds, ends and each arrow. The original source link is clearly marked.", "Scorecards")}<section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="card-search" value="${esc(state.cardQuery)}" placeholder="Search by member, number or event" /></div><span class="small-muted">${number(allCards.length)} scorecards · showing up to 100 matches</span></div><div class="card-list" style="padding:14px">${cards.map(c=>`<div class="card-item ${selected?.card_id===c.card_id?"selected":""}"><span class="card-symbol">▤</span><span class="card-summary"><button class="member-profile-link card-name-link" data-action="member" data-member="${esc(c.member_number)}"><strong>${esc(c.member_name)} <span class="small-muted">#${esc(c.member_number||"—")}</span></strong></button><small><button class="card-event-link" data-action="event" data-event="${esc(c.event_key)}">${dateLabel(c.event_date)} · ${esc(c.event_name)}</button> · ${number(c.expanded_end_count)} ends</small></span><button class="card-arrow" type="button" data-action="card" data-card="${esc(c.card_id)}" aria-label="Open stored scorecard">Open card <span aria-hidden="true">›</span></button></div>`).join("") || `<div class="empty-state">No scorecards match your search.</div>`}</div></section>
-    ${selected?`<section class="panel selected-scorecard" id="selected-scorecard" style="margin-top:16px">${panelTitle(`${selected.member_name} · ${selected.event_name}`, `${dateLabel(selected.event_date)} · ${number(selected.expanded_end_count)} expanded ends · ${number(selected.verified_end_count)} verified`, link(selected.scorecard_url,"Original scorecard ↗"))}<div class="event-detail-meta"><span class="score-chip">Member number ${esc(selected.member_number||"—")}</span><span class="score-chip">Recorded name ${esc(selected.original_recorded_name||selected.member_name)}</span><span class="score-chip">Link: ${esc(selected.link_method)}</span><button class="subtle-link" data-action="member" data-member="${esc(selected.member_number)}">View member profile</button><button class="subtle-link" data-action="event" data-event="${esc(selected.event_key)}">View event results</button></div>${[...groups].map(([name,items])=>`<div class="round-block"><div class="round-head"><strong>${esc(name)}</strong><span>${items.length} ends · arrow marks preserved</span></div><div class="table-scroll"><table class="arrow-grid"><thead><tr><th>End</th><th>Arrow 1</th><th>Arrow 2</th><th>Arrow 3</th><th>Arrow 4</th><th>Arrow 5</th><th>Arrow 6</th><th>End score</th><th>Running total</th><th>Average</th><th>Check</th></tr></thead><tbody>${items.sort((a,b)=>(Number(a.end_number)||0)-(Number(b.end_number)||0)).map(end=>`<tr><td>${number(end.end_number)}</td>${[1,2,3,4,5,6].map(i=>{const v=end[`arrow_${i}`];const cls=String(v).toUpperCase()==="X"?"x":String(v).toUpperCase()==="M"?"m":"";return `<td class="arrow-cell ${cls}">${esc(v??"·")}</td>`}).join("")}<td>${number(end.end_score)}</td><td>${number(end.cumulative_score)}</td><td>${number(end.average,2)}</td><td>${esc(end.verification||"—")}</td></tr>`).join("")}</tbody></table></div></div>`).join("") || `<div class="empty-state">This scorecard has no expanded end rows.</div>`}<div class="callout"><strong>Score notation:</strong> M counts as zero points. X counts as ten points and is retained as its own special mark. Blank or unverified arrows remain blank and are not counted as misses.</div></section>`:""}`;
+  const q=state.cardQuery.trim().toLowerCase(), allCards=state.data.scorecards||[];
+  const cards=allCards.filter(c=>`${c.member_name} ${c.member_number} ${c.event_name} ${c.event_date}`.toLowerCase().includes(q)).sort((a,b)=>String(b.event_date).localeCompare(String(a.event_date))).slice(0,100);
+  const selected=allCards.find(c=>String(c.card_id)===String(state.selectedCard));
+  const ends=selected?await getCardEnds(selected):[], groups=scorecardGroups(ends);
+  const list=`<section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="card-search" value="${esc(state.cardQuery)}" placeholder="Search by member, number or event" /></div><span class="small-muted">${number(allCards.length)} scorecards · showing up to 100 matches</span></div><div class="card-list" style="padding:14px">${cards.map(c=>`<div class="card-item"><span class="card-symbol">▤</span><span class="card-summary"><button class="member-profile-link card-name-link" data-action="member" data-member="${esc(c.member_number)}"><strong>${esc(c.member_name)} <span class="small-muted">#${esc(c.member_number||"—")}</span></strong></button><small><button class="card-event-link" data-action="event" data-event="${esc(c.event_key)}">${dateLabel(c.event_date)} · ${esc(c.event_name)}</button> · ${number(c.expanded_end_count)} ends</small></span><button class="card-arrow" type="button" data-action="card" data-card="${esc(c.card_id)}" aria-label="Open stored scorecard">Open card <span aria-hidden="true">›</span></button></div>`).join("")||`<div class="empty-state">No scorecards match your search.</div>`}</div></section>`;
+  const detail=selected?`<section class="panel selected-scorecard" id="selected-scorecard" style="margin-top:16px"><div class="scorecard-detail-toolbar"><button class="subtle-link" type="button" data-action="scorecard-list">← All scorecards</button><div class="scorecard-layout-toggle" role="group" aria-label="Scorecard display"><button type="button" data-scorecard-layout="card" class="${state.scorecardLayout==="card"?"active":""}">Arrow cards</button><button type="button" data-scorecard-layout="table" class="${state.scorecardLayout==="table"?"active":""}">Table</button></div></div>${panelTitle(`${selected.member_name} · ${selected.event_name}`,`${dateLabel(selected.event_date)} · ${number(selected.expanded_end_count)} expanded ends · ${number(selected.verified_end_count)} verified`,archersDiaryLink(selected.scorecard_url,"Original scorecard"))}<div class="event-detail-meta"><span class="score-chip">Member number ${esc(selected.member_number||"—")}</span><span class="score-chip">Recorded name ${esc(selected.original_recorded_name||selected.member_name)}</span><span class="score-chip">Linked to member profile</span><button class="subtle-link" data-action="member" data-member="${esc(selected.member_number)}">View member profile</button><button class="subtle-link" data-action="event" data-event="${esc(selected.event_key)}">View event results</button></div>${groups.map(group=>`<div class="round-block"><div class="round-head"><strong>${esc(group.title)}</strong><span>${group.items.length} ends · ordered as recorded</span></div>${state.scorecardLayout==="card"?scorecardEndCards(group.items):scorecardEndTable(group.items)}</div>`).join("")||`<div class="empty-state">This scorecard has no expanded end rows.</div>`}<div class="callout"><strong>Score notation:</strong> M counts as zero points. X counts as ten points and is retained as its own special mark. Arrow colors show recorded score values; stored data does not include exact target impact coordinates.</div></section>`:"";
+  content.innerHTML=`${head("Scorecards","Open a member’s stored scorecard to see each round and end, with the original scorecard one tap away.","Scorecards")}${selected?detail:list}`;
   $("#card-search")?.addEventListener("input",e=>{state.cardQuery=e.target.value;renderScorecards();const x=$("#card-search");x.focus();x.setSelectionRange(x.value.length,x.value.length)});
-  if(selected) setTimeout(()=>$("#selected-scorecard")?.scrollIntoView({block:"start",behavior:"smooth"}),0);
+  $$("[data-scorecard-layout]").forEach(button=>button.addEventListener("click",()=>{state.scorecardLayout=button.dataset.scorecardLayout;renderScorecards()}));
+  $("[data-action='scorecard-list']")?.addEventListener("click",()=>{state.selectedCard=null;renderScorecards()});
+  if(selected)setTimeout(()=>$("#selected-scorecard")?.scrollIntoView({block:"start",behavior:"smooth"}),0);
 }
+
 async function getCardEnds(card) {
   if (state.data.localMode) return state.data.ends.filter(x=>x.card_id===card.card_id);
   if (state.endsCache.has(card.card_id)) return state.endsCache.get(card.card_id);
@@ -696,3 +737,4 @@ async function start() {
   } catch (error) { showSetup(error.message); }
 }
 start();
+

@@ -458,7 +458,7 @@ async function ensureScorecards(eventKey=null) {
   catch{notify("Could not load scorecards. Check the database setup.");}
 }
 async function openStoredScorecard(eventKey, memberNumber, scorecardUrl) {
-  await ensureScorecards();
+  state.selectedEvent=eventKey;await ensureViewData("event-detail");await ensureScorecards(eventKey);
   const cards = state.data.scorecards || [];
   const card = (scorecardUrl && cards.find(item => item.event_key === eventKey && item.member_number === memberNumber && item.scorecard_url === scorecardUrl))
     || cards.find(item => item.event_key === eventKey && item.member_number === memberNumber);

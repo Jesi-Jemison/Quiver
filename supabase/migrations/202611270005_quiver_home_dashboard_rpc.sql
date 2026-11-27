@@ -49,7 +49,7 @@ year_counts as (
          count(distinct r.member_number)::integer as active_count
   from year_points p
   left join public.quiver_results r
-    on r.score>0 and r.event_date>p.point_date - interval '1 year' and r.event_date<=p.point_date
+    on r.score>0 and r.event_date>=p.point_date - interval '1 year' and r.event_date<=p.point_date
   group by p.point_date
 ),
 month_points as (
@@ -69,7 +69,7 @@ month_counts as (
          count(distinct r.member_number)::integer as active_count
   from month_points p
   left join public.quiver_results r
-    on r.score>0 and r.event_date>p.point_date - interval '1 year' and r.event_date<=p.point_date
+    on r.score>0 and r.event_date>=p.point_date - interval '1 year' and r.event_date<=p.point_date
   group by p.point_date
 ),
 divisions as (

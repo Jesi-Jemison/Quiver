@@ -1,6 +1,6 @@
-# Data intelligence review branch
+# Data intelligence implementation
 
-Based on `main` at `5bb05ed26cfb92476c75305b9f3b7a24d5c9ecef` (including merged PRs #15-#18). No production migration, merge, import, coefficient or automatic source match is activated by this branch.
+Implemented in PR #19 and deployed to production on 28 November 2026 (Sydney time). The four schema migrations below are recorded in the Quiver Supabase production history. No scorecard import, source assignment, coefficient or derived-value publication was run against production.
 
 ## Reviewable behaviour
 
@@ -25,9 +25,9 @@ Every scoring version has round, distance, competition Division, class, Bow Type
 
 ## Reconciliation and recalculation
 
-`202611280001_quiver_data_intelligence.sql` adds private source assignments/change history, classification/Bow Type/scoring versions, dependency inspection and queues. It narrows consequential direct writes while preserving public reads. Only presentation columns in the milestone catalogue retain direct Data Mage updates.
+`20261127155158_202611280001_quiver_data_intelligence.sql` adds private source assignments/change history, classification/Bow Type/scoring versions, dependency inspection and queues. It narrows consequential direct writes while preserving public reads. Only presentation columns in the milestone catalogue retain direct Data Mage updates.
 
-`202611280002_quiver_recalculation.sql` adds database-generated reconciliation, milestone evidence, reports and complete derived-version publication. Source triggers enqueue work by source version and calculation version. Old queued work can be superseded. Publication verifies the exact source version, locks its job, uses the existing reviewed command flow and publishes a complete payload atomically. Replays fail. Failed attempts can be logged and safely retried. Raw scores and source fields remain unchanged. Public projections omit private issue notes, matching evidence and actors. Only a current published version can augment displayed summaries.
+`20261127155225_202611280002_quiver_recalculation.sql` adds database-generated reconciliation, milestone evidence, reports and complete derived-version publication. Source triggers enqueue work by source version and calculation version. Old queued work can be superseded. Publication verifies the exact source version, locks its job, uses the existing reviewed command flow and publishes a complete payload atomically. Replays fail. Failed attempts can be logged and safely retried. Raw scores and source fields remain unchanged. Public projections omit private issue notes, matching evidence and actors. Only a current published version can augment displayed summaries.
 
 Expanded arrows must agree with both verified result denominators/points and official result totals before changed arrow means or weights are published. M=0, X=10, blanks/unknowns are not misses. Unverified ends, ambiguous duplicate rounds, mixed bow types, missing summaries and differences in expansion coverage remain review cases. Zero-score registrations do not contribute shooting averages. No mean is computed by averaging pre-aggregated means.
 
@@ -59,9 +59,9 @@ Pending calculations have explicit reasons rather than fabricated awards:
 
 Existing recorded evidence is retained. The private audit distinguishes missing implementations, conditional calculations, missing coverage and unmet thresholds. This release does not promote ambiguous evidence into validated club awards.
 
-## Validation and preview limitations
+## Validation and production status
 
-- 41 Node regression tests pass, covering filters, denominators, date boundaries, historical windows, reconciliation, duplicate sources, classification versions, scoring, tooltips, milestone uploads, zero-row save failures and preview isolation through the real configuration loader.
+- 42 Node regression tests passed before deployment, covering filters, denominators, date boundaries, historical windows, reconciliation, duplicate sources, classification versions, scoring, tooltips, milestone uploads, zero-row save failures and preview isolation through the real configuration loader.
 - Browser review verified calendar-year selection, Custom state after date edits, keyboard/tap tooltip access and the non-hover totals table at desktop and 390-pixel mobile widths. The review found and corrected dark KPI contrast and totals-table overflow. Public reads put the publishable key in `apikey`; only a signed-in user's JWT is sent as a bearer token.
 - All historical migrations and both new migrations are exercised on a disposable local PostgreSQL 18 database with synthetic Supabase auth/storage contracts. The new security/workflow regression and the original reviewed-admin regression use rolled-back synthetic fixtures. No production test writes are made.
 - Run `node --test tests/*.test.mjs` and `node --check app.js`. No package installation/build pipeline is required by this static app.
@@ -70,3 +70,10 @@ Existing recorded evidence is retained. The private audit distinguishes missing 
 - The production database does not yet have the new RPCs. Public filter/chart/profile changes remain compatible. The private workspace explains that the review database needs the new migrations; it does not fall back to unsafe writes.
 
 The feature branch and draft PR are for review only. Production remains unchanged until approval.
+
+
+### Production migration verification
+
+Production history records these migrations, in order: `20261127155158` (data intelligence), `20261127155225` (recalculation), `20261127155644` (explicit anonymous-role revocations), and `20261127155804` (trigger-only function grants). All nine new private tables have RLS enabled. The private Data Mage RPCs require authentication and perform a server-side Data Mage role check; anonymous execution is revoked. Trigger functions are not callable through the API by anon or authenticated roles. Public summary/classification/source-link projections remain intentionally callable.
+
+The migrations create one initial queued recalculation job. Production currently has no source assignments or derived calculation publication from this release. Reconciliation, import, and publication remain deliberate reviewed Data Mage actions; migration application alone does not rewrite scores or launch a backfill.

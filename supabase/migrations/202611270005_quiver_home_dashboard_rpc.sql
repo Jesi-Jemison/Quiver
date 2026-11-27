@@ -80,6 +80,7 @@ divisions as (
 arrow_bins as (
   select g.score,
     coalesce(sum(coalesce((m.score_distribution->>g.score::text)::numeric,0)),0)
+       + case when g.score=0 then coalesce(sum(coalesce((m.score_distribution->>'M')::numeric,0)),0) else 0 end
        + case when g.score=10 then coalesce(sum(coalesce((m.score_distribution->>'X')::numeric,0)),0) else 0 end as count
   from generate_series(0,10) g(score) cross join members m
   group by g.score

@@ -47,3 +47,33 @@ test("calendar provides grid and responsive month agenda",()=>{
  assert.match(html,/calendar-agenda/);assert.match(html,/Sunday, 22 Nov|Sunday 22 Nov/);assert.match(html,/Test shoot/);
 });
 test("no single-element forEach selectors remain",()=>assert.doesNotMatch(source,/(?<!\$)\$\([^()]*\)\.forEach/));
+
+test("global filters consistently change membership, active, events, arrows and accuracy",()=>{
+ const h=harness();
+ h.run(`state.data={localMode:true,meta:{snapshot_through:"2026-11-22"},members:[{member_number:"a"},{member_number:"b"},{member_number:"c"}],events:[{event_key:"e1",event_date:"2025-11-20"},{event_key:"e2",event_date:"2026-01-10"},{event_key:"e3",event_date:"2026-06-10"}],results:[
+ {member_number:"a",event_key:"e1",event_date:"2025-11-20",division:"Recurve",class_name:"Open",gender:"Female",score:80,verified_arrows:10,verified_arrow_points:80,round_name:"R"},
+ {member_number:"a",event_key:"e2",event_date:"2026-01-10",division:"Compound",class_name:"50+",gender:"Female",score:140,verified_arrows:20,verified_arrow_points:140,round_name:"R"},
+ {member_number:"b",event_key:"e2",event_date:"2026-01-10",division:"Compound",class_name:"Open",gender:"Male",score:0,verified_arrows:0,verified_arrow_points:0,round_name:"R"}]};`);
+ const all=h.run('dashboardModel(state.data,{from:"",to:"",division:"All",class_name:"All",gender:"All"})');
+ assert.equal(all.totalMembers,3);assert.equal(all.active,1);assert.equal(all.events.length,3);assert.equal(all.arrows,30);assert.equal(all.accuracy,220/300);
+ const compound=h.run('dashboardModel(state.data,{division:"Compound",class_name:"All",gender:"All"})');
+ assert.equal(compound.totalMembers,2);assert.equal(compound.active,1);assert.equal(compound.events.length,1);assert.equal(compound.arrows,20);assert.equal(compound.accuracy,.7);
+ const female=h.run('dashboardModel(state.data,{division:"All",class_name:"Open",gender:"Female",from:"2025-01-01",to:"2025-12-31"})');
+ assert.equal(female.totalMembers,1);assert.equal(female.active,1);assert.equal(female.events.length,1);assert.equal(female.arrows,10);assert.equal(female.accuracy,.8);assert.equal(female.divisionRows[0].name,"Recurve");
+ const empty=h.run('dashboardModel(state.data,{gender:"Other",class_name:"All",division:"All"})');
+ assert.equal(empty.totalMembers,0);assert.equal(empty.active,0);assert.equal(empty.events.length,0);assert.equal(empty.arrows,0);assert.equal(empty.accuracy,null);
+});
+test("histogram counts M as zero, X as ten and ignores blanks and other rounds",()=>{
+ const h=harness();h.run(`state.data.results[0].round_name="Test round";state.data.ends[0].round_name="Test round";state.data.ends[0].verification="Verified";state.data.ends.push({card_id:"test-card",round_name:"Other",verification:"Verified",arrow_1:"10"});`);
+ const stats=h.run('localDashboardHistogram(state.data,{division:"All",class_name:"All",gender:"All"})');
+ assert.equal(stats.misses,1);assert.equal(stats.bins[0].count,1);assert.equal(stats.xs,1);assert.equal(stats.bins[10].count,1);
+ assert.equal(stats.bins.reduce((n,b)=>n+b.count,0),2);
+});
+test("overview contains five filtered metrics and one activity visualisation",()=>{
+ const h=harness();h.run('state.view="overview";renderOverview()');
+ const html=h.elements.get("#content").innerHTML;
+ assert.match(html,/Filter the dashboard/);assert.match(html,/dashboard-gender/);assert.match(html,/dashboard-from/);assert.match(html,/dashboard-to/);
+ for(const label of ["Memberships (Total)","Memberships (Active)","Events","Accuracy","Arrows"])assert.ok(html.includes(label));
+ assert.equal((html.match(/Active members over time/g)||[]).length,1);
+ assert.doesNotMatch(html,/Active members per year/);assert.match(html,/bow-column-chart/);
+});

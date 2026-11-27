@@ -252,10 +252,10 @@ function badge(status) {
   return `<span class="pill ${klass}">${esc(status || "Unknown")}</span>`;
 }
 function setData(meta, snapshot) {
-  state.data = { ...snapshot, meta: meta || snapshot.meta };
+  state.data = { ...snapshot, meta: meta || snapshot.meta, dashboardResults:snapshot.dashboardResults||snapshot.results||[],dashboardEvents:snapshot.dashboardEvents||snapshot.events||[] };
   const through = state.data.meta?.snapshot_through || "Data snapshot";
-  const throughLabel = dateLabel(through, { year: "numeric", month: "short", day: "numeric" });
-  $("#snapshot-date").textContent = state.data.localMode ? `Local preview · through ${throughLabel}` : `Imported records · through ${throughLabel}`;
+  const throughLabel = new Date(String(through).slice(0,10)+"T12:00:00").toLocaleDateString("en-AU",{day:"numeric",month:"short",year:"numeric"});
+  $("#snapshot-date").textContent = state.data.localMode ? `Last Updated: ${throughLabel}` : `Last Updated: ${throughLabel}`;
   $("#snapshot-pill").textContent = state.data.localMode ? `Preview · through ${throughLabel}` : `In Supabase · through ${throughLabel}`;
   updateMemberCount();
   $("#account-avatar").textContent = state.session?.user?.email?.slice(0,1)?.toUpperCase() || "Q";
@@ -276,7 +276,7 @@ function head(title, subtitle, eyebrow = "Club overview", right = snapshotBanner
   return `<div class="page-head"><div><div class="eyebrow">${esc(eyebrow)}</div><div class="page-title-with-art">${pageArt()}<h1>${esc(title)}</h1></div><p>${esc(subtitle)}</p></div>${right}</div>`;
 }
 function kpi(label, value, note, icon = "◉") {
-  const artwork = {"Memberships (All Time)":"members","Memberships (Active)":"activeMembers","Lifetime attended shoots":"events","Overall arrow accuracy":"coverage"}[label];
+  const artwork = {"Memberships (Total)":"members","Memberships (Active)":"activeMembers","Events":"events","Accuracy":"coverage","Arrows":"scorecards"}[label];
   if (artwork) icon = uiArt(artwork);
   return `<article class="kpi-card"><div class="kpi-top"><span>${esc(label)}</span><span class="kpi-badge ${artwork?"kpi-badge--art":""}" aria-hidden="true">${icon}</span></div><div class="kpi-value">${esc(value)}</div><div class="kpi-note">${esc(note)}</div></article>`;
 }
@@ -356,46 +356,109 @@ function filteredArrowStats(rows,filters) {
   }
   return{bins,misses,xs};
 }
-function renderOverview() {
-  const d = state.data;
-  const members = d.members || [];
-  const summary=d.homeSummary;
-  const active = Number(summary?.kpis?.active_members ?? members.filter(activeMember).length);
-  const inactive = Number(summary?.kpis?.member_count ?? members.length) - active;
-  const activeTrend = summary ? (state.activeTrendPeriod==="monthly"?summary.monthly_active:summary.yearly_active) : activeMemberTrend(d.results || [], d.meta?.snapshot_through, state.activeTrendPeriod);
-  const lifetime = Number(summary?.kpis?.lifetime_attended ?? members.reduce((n,m) => n + (Number(m.lifetime_attended_events) || 0), 0));
-  const defaultAccuracy = summary?.kpis?.overall_accuracy ?? totalAccuracy(members);
-  const yearRows = summary?.yearly_active || activeMemberTrend(d.results || [], d.meta?.snapshot_through, "yearly");
-  const isRecordedDivision=value=>{const name=String(value||"").trim();return Boolean(name)&&!/^unspecified$/i.test(name)&&!/^no attended\b/i.test(name);}; const divisionRows = summary ? summary.division_counts.filter(x=>isRecordedDivision(x.name)).map(x=>[x.name,x.count]) : (()=>{const divisions=new Map();for(const m of members){const div=String(m.most_common_division||"").trim();if(!isRecordedDivision(div))continue;divisions.set(div,(divisions.get(div)||0)+1);}return [...divisions].sort((a,b)=>b[1]-a[1]);})();
-  const divMax = Math.max(1, ...divisionRows.map(x => Number(x[1]) || 0));
-  const arrowFilters=state.arrowFilters||{year:"All",division:"All",class_name:"All"};
-  const availableYears=summary?summary.years.map(String):[...new Set((d.events||[]).map(e=>yearOf(e.event_date)).filter(Boolean))].sort().reverse();
-  const filterOptions=key=>summary?(key==="division"?summary.divisions.map(String):summary.classes.map(String)):[...new Set((d.results||[]).map(r=>String(r[key]||"Unspecified")))].sort((a,b)=>a.localeCompare(b));
-  const defaultBins=summary?.arrow_bins;
-  const arrowStats=state.arrowFilterStats||(state.arrowFilterRows?filteredArrowStats(state.arrowFilterRows,arrowFilters):(defaultBins?{bins:defaultBins,misses:summary.misses,xs:summary.xs}:(function(){const bins=Array.from({length:11},(_,i)=>({label:String(i),count:0}));let misses=0,xs=0;for(const m of members){const dist=m.score_distribution||{};misses+=Number(dist.M||0);xs+=Number(dist.X||0);for(let i=0;i<=10;i++)bins[i].count+=Number(dist[String(i)]||0);}bins[0].count+=misses;bins[10].count+=xs;return{bins,misses,xs};})()));
-  const {bins,misses,xs}=arrowStats;
-  const arrowTotal=bins.reduce((n,b)=>n+Number(b.count||0),0);const accuracy=arrowTotal?bins.reduce((n,b,i)=>n+i*Number(b.count||0),0)/(arrowTotal*10):defaultAccuracy;
-  const maxBin = Math.max(1, ...bins.map(x => x.count));
-  const recent = [...(d.events || [])].sort((a,b) => String(b.event_date).localeCompare(String(a.event_date))).slice(0,5);
-  const totalAttendanceRows = Number(summary?.positive_result_rows ?? (d.results || []).filter(r => Number(r.score) > 0).length);
-  content.innerHTML = `${head("The club at a glance", "A clear view of who is shooting, how members are progressing, and how the club’s records have grown.", "Shirewood Forest Archers")}<div class="kpi-grid">${kpi("Memberships (All Time)", number(summary?.kpis?.member_count ?? members.length), "Archer records in the snapshot", "🏹")}${kpi("Memberships (Active)", number(active), `${number(inactive)} inactive at snapshot date`, "🏹")}${kpi("Lifetime attended shoots", number(lifetime), "One event counted once per member", "⌁")}${kpi("Overall arrow accuracy", pct(accuracy), `${number(arrowTotal)} filtered verified arrows`, "◉")}</div>
-    <div class="grid-two"><section class="panel">${panelTitle("Active members per year", "Distinct members with a positive score in the 12 months ending at each year point")}${chartBars(yearRows, "label", "value", 14)}<div class="small-muted">The newest year may be partial. This is the workbook snapshot, not a live feed.</div></section>
-    <section class="panel">${panelTitle("Most common bow divisions", "Members grouped by their most commonly recorded division")}
-      <div class="division-list">${divisionRows.slice(0,8).map(([name,count])=>`<div class="division-row"><span class="division-name">${bowTypeIcon(name)}<span class="division-name-text">${esc(name)}</span></span><div class="division-track"><div class="division-fill" style="width:${Math.round(count/divMax*100)}%"></div></div><span class="division-value">${number(count)}</span></div>`).join("") || `<div class="empty-state">No division summaries available.</div>`}</div>
-    </section></div>
-    <section class="panel" style="margin:16px 0">${panelTitle("Active members over time", "Distinct members with a score above zero in the 12 months ending at each data point. Latest point uses the snapshot date.", `<label class="filter-label"><span class="visually-hidden">Trend period</span><select class="filter-select" id="active-period"><option value="yearly" ${state.activeTrendPeriod==="yearly"?"selected":""}>Yearly</option><option value="monthly" ${state.activeTrendPeriod==="monthly"?"selected":""}>Monthly · last 24 months</option></select></label>`)}${activeTrend.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Active members over time">${trendSvg(activeTrend)}</svg>`:`<div class="empty-state">No attended results are available to calculate active member history.</div>`}<div class="small-muted">${number(active)} active members at the latest snapshot point. Zero-score registrations are excluded.</div></section>
-    <div class="grid-two"><section class="panel">${panelTitle("Arrow score distribution", "Verified arrows only. M is 0; X is shown in the 10 bucket and tracked separately.")}<div class="arrow-filter-toolbar arrow-slicers">${[["year",["All",...availableYears]],["division",["All",...filterOptions("division")]],["class_name",["All",...filterOptions("class_name")]]].map(([key,vals])=>`<div class="slicer"><strong>${key==="class_name"?"Class":key[0].toUpperCase()+key.slice(1)}</strong><div class="group-tabs">${vals.map(v=>`<button type="button" class="group-tab ${String(arrowFilters[key])===String(v)?"active":""}" data-arrow-filter="${key}" data-value="${esc(v)}">${esc(v)}</button>`).join("")}</div><select class="arrow-mobile-select" id="arrow-${key==="class_name"?"class":key}" aria-label="Filter by ${key==="class_name"?"class":key}">${vals.map(v=>`<option value="${esc(v)}" ${String(arrowFilters[key])===String(v)?"selected":""}>${esc(v)}</option>`).join("")}</select></div>`).join("")}</div>
-      <div class="group-tabs distribution-toggle"><button class="group-tab ${state.distributionView==="bars"?"active":""}" data-action="distribution-view" data-view="bars">Score bars</button><button class="group-tab ${state.distributionView==="target"?"active":""}" data-action="distribution-view" data-view="target">Target view</button></div>${state.distributionView==="bars"?`<div class="score-bars">${bins.map(b=>`<div class="score-col" title="${b.label}: ${number(b.count)}"><b style="height:${Math.max(3,Math.round(b.count/maxBin*128))}px"></b><span>${b.label}</span></div>`).join("")}</div>`:`<div class="distribution-target">${bins.map((b,i)=>`<span class="distribution-cluster score-${i}" style="--cluster-size:${Math.min(3.2,0.7+Math.sqrt(Number(b.count||0))/8)}" title="${i}: ${number(b.count)} arrows">${Number(b.count)?i:""}</span>`).join("")}</div>`}
-      <div class="score-legend"><span class="score-chip">M misses: ${number(misses)}</span><span class="score-chip">X tens: ${number(xs)}</span><span class="score-chip">Attended result rows: ${number(totalAttendanceRows)}</span></div>
-    </section><section class="panel">${panelTitle("Recent recorded shoots", "Results and registrations from the snapshot", `<button class="subtle-link" data-action="view" data-view="events">Browse events</button>`)}
-      <div class="event-list">${recent.map(eventCard).join("") || `<div class="empty-state">No events are available.</div>`}</div>
-    </section></div>
-    <div class="callout"><strong>How attendance is counted:</strong> a member with a non-zero result is marked attended. A zero result is treated as registered but did not attend. A missing event entry means no registration is recorded in this dataset. Active status is measured against the snapshot date.</div>`;
-  $("#active-period")?.addEventListener("change",e=>{state.activeTrendPeriod=e.target.value;renderOverview()});
-  const updateArrowFilter=async(key,value)=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[key]=value;try{await loadArrowFilterStats();renderOverview()}catch(error){notify(error.message)}};
-  $$("[data-arrow-filter]").forEach(button=>button.addEventListener("click",()=>updateArrowFilter(button.dataset.arrowFilter,button.dataset.value)));
-  for(const [id,key] of [["arrow-year","year"],["arrow-division","division"],["arrow-class","class_name"]])$(`#${id}`)?.addEventListener("change",e=>updateArrowFilter(key,e.target.value));
+
+function dashboardFilters() { return state.dashboardFilters||{from:"",to:"",class_name:"All",division:"All",gender:"All"}; }
+function dashboardMatches(row,filters) {
+  const date=String(row.event_date||"").slice(0,10);
+  return (!filters.from||date>=filters.from)&&(!filters.to||date<=filters.to)&&
+    ["class_name","division","gender"].every(key=>!filters[key]||filters[key]==="All"||String(row[key]||"Unspecified")===filters[key]);
 }
+function dashboardModel(data,filters=dashboardFilters()) {
+  const all=data.dashboardResults||data.results||[];
+  const through=String(data.meta?.snapshot_through||"2026-11-22").slice(0,10);
+  const end=filters.to&&filters.to<through?filters.to:through;
+  const rows=all.filter(row=>dashboardMatches(row,filters)&&String(row.event_date||"").slice(0,10)<=end);
+  const attended=rows.filter(row=>Number(row.score)>0);
+  const selectedMembers=new Set(rows.map(row=>String(row.member_number)).filter(Boolean));
+  const filtered=Boolean(filters.from||filters.to||["class_name","division","gender"].some(k=>filters[k]&&filters[k]!=="All"));
+  const totalMembers=filtered?selectedMembers.size:(data.homeSummary?.kpis?.member_count??data.members?.length??0);
+  const active=activeCountAt(rows,end);
+  const categorical=["class_name","division","gender"].some(k=>filters[k]&&filters[k]!=="All");
+  const eventKeys=new Set(rows.map(row=>String(row.event_key)));
+  const allEvents=data.dashboardEvents||data.events||[];
+  const events=allEvents.filter(event=>dashboardMatches(event,{from:filters.from,to:end})&&(!categorical||eventKeys.has(String(event.event_key))));
+  let arrows=0,points=0;
+  for(const row of rows){arrows+=Number(row.verified_arrows)||0;points+=Number(row.verified_arrow_points)||0;}
+  const memberDivisions=new Map();
+  for(const row of attended){
+    const division=String(row.division||"").trim();if(!division||/^unspecified$|^no attended\b/i.test(division))continue;
+    const member=String(row.member_number), counts=memberDivisions.get(member)||new Map();
+    const distinct=counts.get(division)||new Set();distinct.add(String(row.event_key));counts.set(division,distinct);memberDivisions.set(member,counts);
+  }
+  const counts=new Map();
+  for(const divisions of memberDivisions.values()){
+    const most=[...divisions].sort((a,b)=>b[1].size-a[1].size||a[0].localeCompare(b[0]))[0]?.[0];
+    if(most)counts.set(most,(counts.get(most)||0)+1);
+  }
+  const divisionRows=[...counts].map(([name,count])=>({name,count})).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name));
+  const recent=[...events].sort((a,b)=>String(b.event_date).localeCompare(String(a.event_date))).slice(0,5).map(event=>{
+    const eventRows=rows.filter(row=>String(row.event_key)===String(event.event_key)), byMember=new Map();
+    for(const row of eventRows){const key=String(row.member_number);byMember.set(key,(byMember.get(key)||false)||Number(row.score)>0);}
+    return {...event,registered_count:byMember.size,attended_count:[...byMember.values()].filter(Boolean).length,no_show_count:[...byMember.values()].filter(x=>!x).length};
+  });
+  return {rows,active,totalMembers,events,arrows,accuracy:arrows?points/(10*arrows):null,divisionRows,recent,end};
+}
+function dashboardHistogramKey(filters) { return JSON.stringify([filters.from,filters.to,filters.class_name,filters.division,filters.gender]); }
+function localDashboardHistogram(data,filters) {
+  const selected=new Set((data.dashboardResults||data.results||[]).filter(r=>dashboardMatches(r,filters)&&Number(r.score)>0).map(r=>[r.event_key,r.member_number,String(r.round_name||"").trim().toLowerCase()].join("|")));
+  const cards=new Map((data.scorecards||[]).map(c=>[String(c.card_id),c]));
+  const bins=Array.from({length:11},(_,i)=>({label:String(i),count:0}));let misses=0,xs=0;
+  for(const end of data.ends||[]){
+    if(String(end.verification||"").toLowerCase()!=="verified")continue;
+    const card=cards.get(String(end.card_id));if(!card)continue;
+    const key=[card.event_key,card.member_number,String(end.round_name||"").trim().toLowerCase()].join("|");
+    if(!selected.has(key))continue;
+    for(let i=1;i<=6;i++){const mark=String(end["arrow_"+i]??"").trim().toUpperCase();if(mark==="M"){bins[0].count++;misses++;}else if(mark==="X"){bins[10].count++;xs++;}else if(/^(?:[0-9]|10)$/.test(mark))bins[Number(mark)].count++;}
+  }
+  return {bins,misses,xs};
+}
+async function requestDashboardHistogram(){
+  const filters={...dashboardFilters()},key=dashboardHistogramKey(filters);
+  if(state.dashboardHistogram?.key===key)return;
+  state.dashboardHistogram={key,loading:true};
+  try{
+    let stats;
+    if(state.data.localMode)stats=localDashboardHistogram(state.data,filters);
+    else {
+      const qs=new URLSearchParams();for(const [k,v] of Object.entries(filters))if(v&&v!=="All")qs.set(k,v);
+      const response=await fetch("/api/dashboard-arrows?"+qs.toString(),{cache:"no-store"});if(!response.ok)throw new Error("Arrow distribution is temporarily unavailable.");
+      stats=await response.json();
+    }
+    if(key!==dashboardHistogramKey(dashboardFilters()))return;
+    state.dashboardHistogram={key,...stats};
+  }catch(error){if(key===dashboardHistogramKey(dashboardFilters()))state.dashboardHistogram={key,error:error.message};}
+  if(state.view==="overview")renderOverview();
+}
+function bowDivisionColumns(rows){
+  const max=Math.max(1,...rows.map(r=>r.count));
+  return rows.length?`<div class="bow-column-chart" role="img" aria-label="Members by most common matching bow division">${rows.map(({name,count})=>`<div class="bow-column" title="${esc(name)}: ${number(count)} members"><div class="bow-column-plot"><span>${number(count)}</span><b style="height:${Math.max(3,Math.round(count/max*155))}px"></b></div><div class="bow-column-caption">${bowTypeIcon(name)}<strong>${esc(name)}</strong></div></div>`).join("")}</div>`:'<div class="empty-state">No attended bow divisions match these filters.</div>';
+}
+function renderOverview() {
+  const d=state.data,filters=dashboardFilters(),model=dashboardModel(d,filters);
+  const all=d.dashboardResults||d.results||[];
+  const options=key=>[...new Set(all.map(r=>String(r[key]||"Unspecified")))].sort((a,b)=>a.localeCompare(b));
+  const dates=all.map(r=>String(r.event_date||"").slice(0,10)).filter(Boolean).sort();
+  const trend=activeMemberTrend(model.rows,model.end,state.activeTrendPeriod);
+  const histogram=state.dashboardHistogram?.key===dashboardHistogramKey(filters)?state.dashboardHistogram:null;
+  const bins=histogram?.bins||[],maxBin=Math.max(1,...bins.map(b=>b.count));
+  const filterMarkup=`<section class="panel dashboard-filters" aria-label="Dashboard filters"><div class="dashboard-filter-heading"><div><h2>Filter the dashboard</h2><p>Applies to every metric, chart and recent shoot below.</p></div><button type="button" class="secondary-button" id="dashboard-reset">Reset filters</button></div><div class="dashboard-filter-fields"><label class="filter-label"><span class="filter-field-label">From date</span><input class="filter-select" id="dashboard-from" type="date" min="${dates[0]||""}" max="${model.end}" value="${esc(filters.from)}"></label><label class="filter-label"><span class="filter-field-label">To date</span><input class="filter-select" id="dashboard-to" type="date" min="${filters.from||dates[0]||""}" max="${d.meta?.snapshot_through||""}" value="${esc(filters.to)}"></label>${selectFilter("Class","dashboard-class",options("class_name"),filters.class_name)}${selectFilter("Bow division","dashboard-division",options("division"),filters.division)}${selectFilter("Gender","dashboard-gender",options("gender"),filters.gender)}</div></section>`;
+  const arrowChart=histogram?.error?`<div class="callout">${esc(histogram.error)} <button class="subtle-link" id="dashboard-retry-arrows">Retry</button></div>`:!histogram?.bins?'<div class="empty-state">Loading the matching verified arrow scores…</div>':model.arrows===0?'<div class="empty-state">No verified arrows match these filters.</div>':`<div class="group-tabs distribution-toggle" aria-label="Arrow chart display"><button class="group-tab ${state.distributionView==="bars"?"active":""}" data-action="distribution-view" data-view="bars">Score bars</button><button class="group-tab ${state.distributionView==="target"?"active":""}" data-action="distribution-view" data-view="target">Target view</button></div>${state.distributionView==="bars"?`<div class="score-bars">${bins.map(b=>`<div class="score-col" title="${b.label}: ${number(b.count)} verified arrows"><b style="height:${Number(b.count)?Math.max(3,Math.round(b.count/maxBin*128)):0}px"></b><span>${b.label}</span></div>`).join("")}</div>`:`<div class="distribution-target">${bins.map((b,i)=>`<span class="distribution-cluster score-${i}" style="--cluster-size:${Math.min(3.2,.7+Math.sqrt(Number(b.count||0))/8)}" title="${i}: ${number(b.count)} arrows">${Number(b.count)?i:""}</span>`).join("")}</div>`}<div class="score-legend"><span class="score-chip">M misses: ${number(histogram.misses)}</span><span class="score-chip">X tens: ${number(histogram.xs)}</span></div>`;
+  content.innerHTML=`${head("The club at a glance","Explore the club records with one set of filters.","Shirewood Forest Archers","")}${filterMarkup}<div class="kpi-grid dashboard-kpis">${kpi("Memberships (Total)",number(model.totalMembers),"Distinct members in the selection")}${kpi("Memberships (Active)",number(model.active),"Positive score in the latest 12 months of the selection")}${kpi("Events",number(model.events.length),"Distinct shoots matching the filters")}${kpi("Accuracy",pct(model.accuracy),"Verified arrow points / possible points")}${kpi("Arrows",number(model.arrows),"Verified arrows matching the filters")}</div>
+  <section class="panel dashboard-chart-panel">${panelTitle("Active members over time","Distinct members with a positive result in the preceding 12 months, within the selected filters.",`<label class="filter-label"><span class="filter-field-label">Trend interval</span><select class="filter-select" id="active-period"><option value="yearly" ${state.activeTrendPeriod==="yearly"?"selected":""}>Yearly</option><option value="monthly" ${state.activeTrendPeriod==="monthly"?"selected":""}>Monthly · last 24 months</option></select></label>`)}${trend.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Filtered active members over time">${trendSvg(trend)}</svg>`:'<div class="empty-state">No attended results match these filters.</div>'}</section>
+  <section class="panel dashboard-chart-panel">${panelTitle("Most common bow divisions","Members grouped by their most frequent attended division within the selection. Each member is counted once.")}${bowDivisionColumns(model.divisionRows)}</section>
+  <div class="grid-even"><section class="panel">${panelTitle("Arrow score distribution","Verified arrows only. M counts as zero; X is included in the 10 bucket.")}${arrowChart}</section><section class="panel">${panelTitle("Recent recorded shoots","Registrations and attendance within the selected filters.",'<button class="subtle-link" data-action="view" data-view="events">Browse events</button>')}<div class="event-list">${model.recent.map(eventCard).join("")||'<div class="empty-state">No shoots match these filters.</div>'}</div></section></div><div class="callout"><strong>Selection rules:</strong> Total includes registered members; Active requires a positive score. Activity is measured over the 12 months ending ${dateLabel(model.end)} and is limited to the selected dates, class, division and gender. Accuracy and arrows use verified records. Blank arrows are not misses.</div>`;
+  const update=(key,value)=>{
+    const next={...dashboardFilters(),[key]:value};
+    if(next.from&&next.to&&next.from>next.to){notify("The start date must be on or before the end date.");renderOverview();return;}
+    state.dashboardFilters=next;renderOverview();void requestDashboardHistogram();
+  };
+  for(const [id,key] of [["dashboard-from","from"],["dashboard-to","to"],["dashboard-class","class_name"],["dashboard-division","division"],["dashboard-gender","gender"]])$("#"+id)?.addEventListener("change",e=>update(key,e.target.value));
+  $("#dashboard-reset")?.addEventListener("click",()=>{state.dashboardFilters={from:"",to:"",class_name:"All",division:"All",gender:"All"};renderOverview();void requestDashboardHistogram();});
+  $("#active-period")?.addEventListener("change",e=>{state.activeTrendPeriod=e.target.value;renderOverview();});
+  $("#dashboard-retry-arrows")?.addEventListener("click",()=>{state.dashboardHistogram=null;void requestDashboardHistogram();});
+  if(!histogram)void requestDashboardHistogram();
+}
+
 function eventCard(event) {
   const [day, month] = slugDate(event.event_date);
   return `<div class="event-card" data-action="event" data-event="${esc(event.event_key)}"><div class="event-date"><b>${esc(day)}</b><small>${esc(month)}</small></div><div><div class="event-title">${esc(event.event_name)}</div><div class="event-meta">${number(event.attended_count)} attended · ${number(event.no_show_count)} registered no-shows · ${esc(event.event_id || "")}</div></div><div class="event-count"><b>${number(event.registered_count)}</b>registered</div></div>`;
@@ -1204,7 +1267,9 @@ async function loadRemoteData() {
       const home=await response.json();
       if(home?.members?.length){
         const meta=home.meta||{};
-        setData(meta,{meta,members:home.members,events:home.events||[],results:[],scorecards:[],ends:[],milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],homeSummary:home,localMode:false});
+        const [dashboardResults,dashboardEvents]=await Promise.all([loadTable("quiver_results","","member_number,event_key,event_date,event_name,score,division,class_name,gender,round_name,verified_arrows,verified_arrow_points"),loadTable("quiver_events")]);
+        state.dashboardHistogram=null;
+        setData(meta,{meta,members:home.members,events:dashboardEvents,results:dashboardResults,dashboardResults,dashboardEvents,scorecards:[],ends:[],milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],homeSummary:home,localMode:false});
         return;
       }
     }

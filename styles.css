@@ -1048,3 +1048,42 @@ body.scorecard-modal-open { overflow:hidden; }
  .calendar-month-nav strong { font-size:16px; }
  .calendar-month-nav .secondary-button { padding:8px;font-size:11px; }
 }
+
+/* One dashboard selection, five responsive metrics, no duplicated activity chart. */
+.dashboard-filters { margin:22px 0; }
+.dashboard-filter-heading { display:flex;justify-content:space-between;align-items:start;gap:16px;margin-bottom:16px; }
+.dashboard-filter-heading h2 { margin:0;color:var(--ink);font-size:15px; }
+.dashboard-filter-heading p { margin:5px 0 0;color:var(--muted);font-size:12px; }
+.dashboard-filter-fields { display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px; }
+.dashboard-filter-fields .filter-label,.dashboard-filter-fields .filter-select { width:100%;min-width:0; }
+.dashboard-kpis { grid-template-columns:repeat(5,minmax(0,1fr)); }
+.dashboard-kpis .kpi-top { align-items:start; }
+.dashboard-kpis .kpi-top>span:first-child { line-height:1.4; }
+.dashboard-kpis .kpi-note { line-height:1.5; }
+.dashboard-chart-panel { margin-bottom:18px; }
+.bow-column-chart { display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:18px;padding:8px 4px 0; }
+.bow-column { min-width:0; }
+.bow-column-plot { display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:9px;height:195px;border-bottom:1px solid var(--line); }
+.bow-column-plot>span { font-size:13px;font-weight:700;color:var(--ink); }
+.bow-column-plot>b { display:block;width:min(65px,65%);background:linear-gradient(#95b96e,#628a4b);border-radius:9px 9px 0 0;min-height:2px; }
+.bow-column-caption { display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px;min-height:100px;padding-top:14px; }
+.bow-column-caption .bow-type-icon { width:44px;height:44px;flex:0 0 44px;margin:0; }
+.bow-column-caption strong { color:var(--ink);font-size:12px;line-height:1.45;white-space:normal;overflow-wrap:normal; }
+.sidebar-bottom .sidebar-note { margin:10px 5px;padding:9px 10px;gap:8px;border-radius:9px; }
+.sidebar-bottom .sidebar-note strong { font-size:10px; }
+.sidebar-bottom .sidebar-note small { font-size:10px;line-height:1.4; }
+.sidebar-bottom .sidebar-note .note-dot { width:6px;height:6px;flex-basis:6px; }
+.sidebar-bottom #my-archer-nav { margin:4px 0 8px; }
+@media(max-width:1100px) {
+ .dashboard-kpis { grid-template-columns:repeat(3,minmax(0,1fr)); }
+ .dashboard-filter-fields { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:640px) {
+ .dashboard-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .dashboard-filter-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .dashboard-filter-fields .filter-label:last-child { grid-column:1/-1; }
+ .dashboard-filter-heading { flex-wrap:wrap; }
+ .bow-column-chart { grid-template-columns:repeat(3,minmax(0,1fr));gap:14px; }
+ .bow-column-plot { height:180px; }
+ .bow-column-caption strong { font-size:11px; }
+}

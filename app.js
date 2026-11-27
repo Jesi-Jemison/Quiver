@@ -2,7 +2,7 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const content = $("#content");
 const state = {
-  data: null, config: null, session: null, view: "overview", selectedMember: null,
+  data: null, config: null, session: null, isAdmin: false, myArcher: null, view: "overview", selectedMember: null,
   selectedEvent: null, selectedCard: null, cardsLoaded: false, endsCache: new Map(),
   memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "division",
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
@@ -21,6 +21,7 @@ const DATABASE_TABLES = {
   quiver_growth_yearly: { label:"Yearly growth", key:"year" },
   quiver_source_urls: { label:"Source URLs", key:"source_id" },
   quiver_data_quality: { label:"Data quality", key:"issue_id" },
+  quiver_user_archers: { label:"Archer profile requests", key:"user_id" },
 };
 
 function esc(value) {
@@ -75,6 +76,10 @@ function setData(meta, snapshot) {
   $("#nav-member-count").textContent = number(state.data.members?.length || 0);
   $("#account-avatar").textContent = state.session?.user?.email?.slice(0,1)?.toUpperCase() || "Q";
   $("#signout").classList.toggle("hidden", !state.session || state.data.localMode);
+  $("#auth-open").classList.toggle("hidden", Boolean(state.session) || state.data.localMode);
+  $("#account-avatar").classList.toggle("hidden", !state.session);
+  $("#my-archer-nav").classList.toggle("hidden", !state.session || state.data.localMode);
+  $("#database-nav").classList.toggle("hidden", !state.isAdmin || state.data.localMode);
   render();
 }
 function snapshotBanner() {
@@ -247,7 +252,7 @@ async function ensureScorecards() {
 }
 async function loadTable(table, filter = "") {
   const rows = [];
-  const headers = { apikey: state.config.supabaseAnonKey, authorization: `Bearer ${state.session.access_token}`, accept: "application/json" };
+  const headers = { apikey: state.config.supabaseAnonKey, authorization: `Bearer ${state.session?.access_token || state.config.supabaseAnonKey}`, accept: "application/json" };
   for (let start=0; ; start+=1000) {
     const response = await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${table}?select=*${filter}`, { headers: { ...headers, range: `${start}-${start+999}` } });
     if (!response.ok) throw new Error("data unavailable");
@@ -277,7 +282,7 @@ async function getCardEnds(card) {
   if (state.data.localMode) return state.data.ends.filter(x=>x.card_id===card.card_id);
   if (state.endsCache.has(card.card_id)) return state.endsCache.get(card.card_id);
   const url = `${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_ends?select=*&card_id=eq.${encodeURIComponent(card.card_id)}&order=line_number.asc`;
-  const response = await fetch(url, { headers: { apikey: state.config.supabaseAnonKey, authorization: `Bearer ${state.session.access_token}` } });
+  const response = await fetch(url, { headers: { apikey: state.config.supabaseAnonKey, authorization: `Bearer ${state.session?.access_token || state.config.supabaseAnonKey}` } });
   if (!response.ok) return [];
   const rows = await response.json(); state.endsCache.set(card.card_id,rows); return rows;
 }
@@ -302,7 +307,25 @@ function renderCoverage() {
   const captured = rows.reduce((n,r)=>n+(Number(r.captured_event_records)||0),0);
   const resultRows = rows.reduce((n,r)=>n+(Number(r.result_rows)||0),0);
   const ends = rows.reduce((n,r)=>n+(Number(r.verified_ends)||0),0);
-  content.innerHTML = `${head("Data coverage", "See which years have event records, results and verified scorecards, plus the source provenance and rows needing review.", "Workbook snapshot")}<div class="coverage-grid"><div class="coverage-stat"><b>${number(captured)}</b><span>Captured event records</span></div><div class="coverage-stat"><b>${number(resultRows)}</b><span>Result rows in coverage table</span></div><div class="coverage-stat"><b>${number(ends)}</b><span>Verified ends</span></div><div class="coverage-stat"><b>${number(sources.length || state.data.meta.source_url_count)}</b><span>Source URL records</span></div><div class="coverage-stat"><b>${number(issues.length || state.data.meta.data_quality_count)}</b><span>Data quality review rows</span></div><div class="coverage-stat"><b>${esc(state.data.meta.snapshot_through||"—")}</b><span>Latest results snapshot date</span></div></div><section class="panel table-panel"><div class="table-toolbar">${panelTitle("Year-by-year coverage", "Capture counts come from the workbook, not a live refresh.")}</div><div class="table-scroll"><table><thead><tr><th>Year</th><th>Captured events</th><th>Events with results</th><th>Result rows</th><th>Positive results</th><th>Scorecard URLs</th><th>Scorecards verified</th><th>Verified ends</th></tr></thead><tbody>${years.map(r=>`<tr><td>${esc(r.year)}</td><td>${number(r.captured_event_records)}</td><td>${number(r.events_with_results)}</td><td>${number(r.result_rows)}</td><td>${number(r.positive_result_rows)}</td><td>${number(r.linked_scorecard_urls)}</td><td>${number(r.verified_scorecards)}</td><td>${number(r.verified_ends)}</td></tr>`).join("")}</tbody></table></div></section><section class="panel table-panel" style="margin-top:16px"><div class="table-toolbar">${panelTitle("Data quality queue", "Unmatched source cards and other review issues are kept visible.")}</div><div class="table-scroll"><table><thead><tr><th>Issue</th><th>Date</th><th>Member</th><th>Event ID</th><th>Review</th><th>Source</th></tr></thead><tbody>${issues.slice(0,300).map(r=>`<tr><td class="quality-issue">${esc(r.issue)}</td><td>${dateLabel(r.event_date)}</td><td>${esc(r.member_name||"—")}<div class="small-muted">${esc(r.member_number||"")}</div></td><td>${esc(r.event_id||"—")}</td><td>${esc(r.review||"—")}</td><td>${link(r.scorecard_url,"Open card")}</td></tr>`).join("") || `<tr><td colspan="6" class="empty-row">No data quality details were loaded.</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">Showing the first 300 of ${number(issues.length)} rows.</span></div></section>`;
+  content.innerHTML = `${head("Data coverage", "See which years have event records, results and verified scorecards, plus the source provenance and rows needing review.", "Workbook snapshot")}<div class="coverage-grid"><div class="coverage-stat"><b>${number(captured)}</b><span>Captured event records</span></div><div class="coverage-stat"><b>${number(resultRows)}</b><span>Result rows in coverage table</span></div><div class="coverage-stat"><b>${number(ends)}</b><span>Verified ends</span></div><div class="coverage-stat"><b>${number(sources.length || state.data.meta.source_url_count)}</b><span>Source URL records</span></div><div class="coverage-stat"><b>${number(issues.length || state.data.meta.data_quality_count)}</b><span>Data quality review rows</span></div><div class="coverage-stat"><b>${esc(state.data.meta.snapshot_through||"—")}</b><span>Latest results snapshot date</span></div></div><section class="panel table-panel"><div class="table-toolbar">${panelTitle("Year-by-year coverage", "Capture counts come from the workbook, not a live refresh.")}</div><div class="table-scroll"><table><thead><tr><th>Year</th><th>Captured events</th><th>Events with results</th><th>Result rows</th><th>Positive results</th><th>Scorecard URLs</th><th>Scorecards verified</th><th>Verified ends</th></tr></thead><tbody>${years.map(r=>`<tr><td>${esc(r.year)}</td><td>${number(r.captured_event_records)}</td><td>${number(r.events_with_results)}</td><td>${number(r.result_rows)}</td><td>${number(r.positive_result_rows)}</td><td>${number(r.linked_scorecard_urls)}</td><td>${number(r.verified_scorecards)}</td><td>${number(r.verified_ends)}</td></tr>`).join("")}</tbody></table></div></section><section class="panel table-panel" style="margin-top:16px"><div class="table-toolbar">${panelTitle("Data quality queue", "Unmatched source cards and other review issues are kept visible.")}</div><div class="table-scroll"><table><thead><tr><th>Issue</th><th>Date</th><th>Member</th><th>Event ID</th><th>Review</th><th>Source</th></tr></thead><tbody>${issues.slice(0,300).map(r=>`<tr><td class="quality-issue">${esc(r.issue)}</td><td>${dateLabel(r.event_date)}</td><td>${esc(r.member_name||"—")}<div class="small-muted">${esc(r.member_number||"")}</div></td><td>${esc(r.event_id||"—")}</td><td>${esc(r.review||"—")}</td><td>${link(r.scorecard_url,"Open card")}</td></tr>`).join("") || `<tr><td colspan="6" class="empty-row">${state.isAdmin ? "No data quality details were loaded." : "Detailed review notes are available to organisers."}</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">${state.isAdmin ? `Showing the first 300 of ${number(issues.length)} rows.` : "Source inventory and review notes are organiser-only."}</span></div></section>`;
+}
+function renderMyArcher() {
+  const claim=state.myArcher;
+  if(!state.session){content.innerHTML=`${head("My Archer","Sign in to save a link to your own member record.","Personal profile")}<button class="primary-button" id="auth-open-inline">Sign in or sign up</button>`;$("#auth-open-inline").addEventListener("click",showAuthModal);return;}
+  if(claim?.claim_status==="approved"){
+    const member=state.data.members.find(m=>m.member_number===claim.member_number);
+    content.innerHTML=`${head("My Archer","Your account is linked to this member record.","Personal profile")}<section class="panel"><div class="profile-top"><div class="profile-initial">♙</div><div class="profile-heading"><div class="eyebrow">Approved Archer profile · ${esc(claim.member_number)}</div><h1>${esc(member?.name||"Member record")}</h1><p>Lifetime attended ${number(member?.lifetime_attended_events)} shoots · Last attended ${dateLabel(member?.last_attended)}</p></div>${member?`<button class="primary-button" data-action="member" data-member="${esc(member.member_number)}">Open Archer profile</button>`:""}</div><div class="callout">Your linked Archer profile uses the club’s event and scorecard records. Organisers manage the underlying records.</div></section>`;return;
+  }
+  if(claim){const status=claim.claim_status||"pending";content.innerHTML=`${head("My Archer","Your profile link is awaiting an organiser’s review.","Personal profile")}<section class="panel"><div class="eyebrow">${status==="rejected"?"Request needs review":"Request submitted"}</div><h1>${esc(state.data.members.find(m=>m.member_number===claim.member_number)?.name||claim.member_number||"Archer profile")}</h1><p class="small-muted">Status: ${esc(status)} · Requested ${dateLabel(claim.requested_at)}</p><div class="callout">An organiser checks that each account is linked to the correct member record. Contact an organiser if this request was rejected or needs changing.</div></section>`;return;}
+  const members=[...state.data.members].sort((a,b)=>a.name.localeCompare(b.name));
+  content.innerHTML=`${head("My Archer","Request a link between your sign-in and your own club member record.","Personal profile")}<section class="panel auth-panel-inline"><h2>Choose your member record</h2><p class="small-muted">Your request stays pending until an organiser confirms the match. Each member record can be linked to one account.</p><form id="archer-request-form" class="login-form"><label><span class="small-muted">Member</span><select class="filter-select" name="member_number" required><option value="">Choose your name</option>${members.map(m=>`<option value="${esc(m.member_number)}">${esc(m.name)} · #${esc(m.member_number)}</option>`).join("")}</select></label><button class="primary-button" type="submit">Request Archer profile link</button><div class="login-message" id="archer-message" role="status"></div></form></section>`;
+  $("#archer-request-form").addEventListener("submit",requestArcherProfile);
+}
+async function requestArcherProfile(event){
+  event.preventDefault();const memberNumber=new FormData(event.currentTarget).get("member_number");const message=$("#archer-message");
+  const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({user_id:state.session.user.id,member_number:memberNumber,claim_status:"pending"})});
+  if(!response.ok){message.textContent=response.status===409?"This account or member record already has a request. Contact an organiser if it needs changing.":`Could not submit the request: ${await response.text()}`;return;}
+  state.myArcher=(await response.json())[0];renderMyArcher();notify("Archer profile request sent for review.");
 }
 function databaseHeaders(extra={}) { return {apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,accept:"application/json",...extra}; }
 async function loadDatabaseRows() {
@@ -348,7 +371,7 @@ async function deleteDatabaseRow() {
 }
 function render() {
   if (!state.data) return;
-  $("#page-label").textContent = state.view === "member-detail" ? "Member profile" : state.view === "event-detail" ? "Event detail" : state.view === "overview" ? "Overview" : state.view === "coverage" ? "Data coverage" : state.view[0].toUpperCase()+state.view.slice(1);
+  $("#page-label").textContent = state.view === "member-detail" ? "Member profile" : state.view === "event-detail" ? "Event detail" : state.view === "overview" ? "Overview" : state.view === "coverage" ? "Data coverage" : state.view === "my-archer" ? "My Archer" : state.view[0].toUpperCase()+state.view.slice(1);
   $$(".nav-item").forEach(n=>n.classList.toggle("active",n.dataset.view===state.view || (state.view.endsWith("-detail")&&n.dataset.view===(state.view==="member-detail"?"members":"events"))));
   if (state.view==="overview") renderOverview();
   else if (state.view==="members") renderMembers();
@@ -358,6 +381,7 @@ function render() {
   else if (state.view==="scorecards") void renderScorecards();
   else if (state.view==="milestones") renderMilestones();
   else if (state.view==="coverage") renderCoverage();
+  else if (state.view==="my-archer") renderMyArcher();
   else if (state.view==="database") void (state.dbRows.length||state.dbSelected!==null?renderDatabase():loadDatabaseRows().then(renderDatabase).catch(e=>notify(`Could not load database table: ${e.message}`)));
 }
 function navigate(view) { state.view=view; state.selectedMember=null; state.selectedEvent=null; if (view==="scorecards") void ensureScorecards().then(render); render(); }
@@ -379,37 +403,64 @@ async function getConfig() {
   state.config={supabaseUrl:cfg.supabaseUrl,supabaseAnonKey:cfg.supabaseAnonKey};
 }
 function showSetup(message) {
-  content.innerHTML = `<section class="setup-box"><div class="eyebrow">Private dashboard setup</div><h1>Quiver data is not connected yet</h1><p>${esc(message||"Configure the Vercel Supabase URL and anon key, apply the additive database migration, and import the private workbook snapshot. The website does not include member records in its public files.")}</p><p>For a local preview, run <code>python scripts/prepare_snapshot.py /path/to/QUIVER_Formula_Dashboard.xlsx</code>, then start <code>node dev-server.mjs</code>.</p><p class="small-muted">Deploy with Vercel access protection enabled. The dashboard contains member names and personal score histories.</p></section>`;
+  content.innerHTML = `<section class="setup-box"><div class="eyebrow">Dashboard setup</div><h1>Quiver data connection is not ready</h1><p>${esc(message||"Set the Supabase URL and publishable key, apply the Quiver migrations, and import the workbook snapshot.")}</p><p>For a local preview, run <code>python scripts/prepare_snapshot.py /path/to/QUIVER_Formula_Dashboard.xlsx</code>, then start <code>node dev-server.mjs</code>.</p><p class="small-muted">The public dashboard shows member names, results and scorecard histories.</p></section>`;
 }
-function showLogin(message="") {
-  content.innerHTML = `<section class="login-box"><div class="eyebrow">Shirewood Forest Archers</div><h1>Welcome to Quiver</h1><p>Sign in with an organiser account to open member records, scorecards and club statistics.</p><form class="login-form" id="login-form"><label><span class="small-muted">Email</span><input class="text-input" type="email" name="email" autocomplete="username" required /></label><label><span class="small-muted">Password</span><input class="text-input" type="password" name="password" autocomplete="current-password" required /></label><button class="primary-button" type="submit">Sign in</button><div class="login-message" id="login-message">${esc(message)}</div></form><div class="callout">Only accounts listed in the Quiver admin access table can read member data.</div></section>`;
-  $("#login-form").addEventListener("submit", signIn);
+function closeAuthModal() { $("#auth-overlay")?.remove(); }
+function showAuthModal() {
+  closeAuthModal();
+  document.body.insertAdjacentHTML("beforeend",`<div class="auth-overlay" id="auth-overlay"><section class="auth-panel" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button class="auth-close" id="auth-close" aria-label="Close sign in">×</button><div class="eyebrow">Shirewood Forest Archers</div><h1 id="auth-title">Join Quiver</h1><p>Anyone can browse the club’s events and scorecards. Sign up only if you want to link your own Archer profile.</p><div class="auth-forms"><form class="login-form" id="login-form"><h2>Sign in</h2><label><span class="small-muted">Email</span><input class="text-input" type="email" name="email" autocomplete="username" required /></label><label><span class="small-muted">Password</span><input class="text-input" type="password" name="password" autocomplete="current-password" required /></label><button class="primary-button" type="submit">Sign in</button></form><form class="login-form" id="signup-form"><h2>Create an account</h2><label><span class="small-muted">Email</span><input class="text-input" type="email" name="email" autocomplete="email" required /></label><label><span class="small-muted">Password</span><input class="text-input" type="password" name="password" autocomplete="new-password" minlength="8" required /></label><button class="secondary-button" type="submit">Sign up</button></form></div><div class="login-message" id="auth-message" role="status"></div><div class="small-muted">Signing up does not give permission to change club records. Archer profile links are reviewed by an organiser.</div></section></div>`);
+  $("#auth-close").addEventListener("click",closeAuthModal);
+  $("#auth-overlay").addEventListener("click",e=>{if(e.target.id==="auth-overlay")closeAuthModal()});
+  $("#login-form").addEventListener("submit",signIn);
+  $("#signup-form").addEventListener("submit",signUp);
 }
 async function signIn(event) {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
-  const msg=$("#login-message"); msg.textContent="Checking account…";
+  const msg=$("#auth-message"); msg.textContent="Signing in…";
   try {
     const response = await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/token?grant_type=password`, { method:"POST", headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"}, body:JSON.stringify({email:form.get("email"),password:form.get("password")}) });
-    if (!response.ok) throw new Error("Sign-in failed. Check the account details or ask an organiser to invite you.");
+    if (!response.ok) throw new Error("Sign-in failed. Check the email and password.");
     state.session=await response.json();
-    const roleResponse=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_is_admin`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});
-    if (!roleResponse.ok || !(await roleResponse.json())) { state.session=null; throw new Error("This account is not on the Quiver organiser access list."); }
     sessionStorage.setItem("quiverSession",JSON.stringify(state.session));
     await loadRemoteData();
+    closeAuthModal();notify(state.isAdmin?"Signed in as an organiser.":"Signed in.");
   } catch (error) { msg.textContent=error.message || "Could not sign in."; }
+}
+async function signUp(event) {
+  event.preventDefault();const form=new FormData(event.currentTarget);const msg=$("#auth-message");msg.textContent="Creating your account…";
+  try{
+    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/signup`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"},body:JSON.stringify({email:form.get("email"),password:form.get("password")})});
+    const result=await response.json();if(!response.ok)throw new Error(result.msg||result.message||result.error_description||"Could not create the account.");
+    if(result.access_token){state.session=result;sessionStorage.setItem("quiverSession",JSON.stringify(result));await loadRemoteData();closeAuthModal();notify("Account created. You can request your Archer profile.")}
+    else msg.textContent="Account created. Check your email to confirm it, then sign in to request your Archer profile.";
+  }catch(error){msg.textContent=error.message||"Could not create the account."}
+}
+async function checkIsAdmin(){
+  if(!state.session?.access_token)return false;
+  try{const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_is_admin`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});return response.ok&&await response.json()===true}catch{return false}
+}
+async function loadMyArcher(){
+  if(!state.session?.user?.id)return null;
+  const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers?select=*&user_id=eq.${encodeURIComponent(state.session.user.id)}&limit=1`;
+  const response=await fetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
+  const rows=await response.json();return rows[0]||null;
 }
 async function loadRemoteData() {
   content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading member, event and milestone records…</p></section>`;
+  state.isAdmin=await checkIsAdmin();state.myArcher=await loadMyArcher();
   const [metaRows,members,events,results,milestones,catalogue,coverage,monthly,yearly,sourceUrls,dataQuality] = await Promise.all([
-    loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results"),loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue"),loadTable("quiver_coverage"),loadTable("quiver_growth_monthly"),loadTable("quiver_growth_yearly"),loadTable("quiver_source_urls"),loadTable("quiver_data_quality")
+    loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results"),loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue"),loadTable("quiver_coverage"),loadTable("quiver_growth_monthly"),loadTable("quiver_growth_yearly"),
+    state.isAdmin?loadTable("quiver_source_urls"):Promise.resolve([]),state.isAdmin?loadTable("quiver_data_quality"):Promise.resolve([])
   ]);
-  if (!members.length) throw new Error("The organiser account is valid, but no Quiver workbook snapshot has been imported yet.");
+  if (!members.length) throw new Error("No Quiver snapshot has been imported into this database yet.");
   const meta=metaRows.find(x=>x.meta_key==="workbook_snapshot")?.meta_value || {};
   setData(meta,{meta,members,events,results,milestones,milestone_catalogue:catalogue,coverage,growth_monthly:monthly,growth_yearly:yearly,source_urls:sourceUrls,data_quality:dataQuality,localMode:false});
 }
 async function start() {
-  $("#signout").addEventListener("click",()=>{sessionStorage.removeItem("quiverSession");state.session=null;state.data=null;showLogin();});
+  $("#signout").addEventListener("click",async()=>{sessionStorage.removeItem("quiverSession");state.session=null;state.isAdmin=false;state.myArcher=null;state.view="overview";await loadRemoteData()});
+  $("#auth-open").addEventListener("click",showAuthModal);
+  $("#account-avatar").addEventListener("click",()=>navigate("my-archer"));
   $("#mobile-menu").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));
   $$(".nav-item").forEach(n=>n.addEventListener("click",()=>{ $("#sidebar").classList.remove("open"); navigate(n.dataset.view); }));
   content.addEventListener("click", e=>{
@@ -428,8 +479,11 @@ async function start() {
   try {
     await getConfig();
     state.session=JSON.parse(sessionStorage.getItem("quiverSession")||"null");
-    if (!state.session?.access_token) { showLogin(); return; }
-    try { await loadRemoteData(); } catch (error) { state.session=null;sessionStorage.removeItem("quiverSession");showLogin(error.message||"Data could not be loaded."); }
+    if (!state.session?.access_token)state.session=null;
+    try { await loadRemoteData(); } catch (error) {
+      if(state.session){state.session=null;state.isAdmin=false;state.myArcher=null;sessionStorage.removeItem("quiverSession");try{await loadRemoteData();return}catch{}}
+      showSetup(error.message||"Database tables are not available yet. Apply the Quiver migrations and import the snapshot.");
+    }
   } catch (error) { showSetup(error.message); }
 }
 start();

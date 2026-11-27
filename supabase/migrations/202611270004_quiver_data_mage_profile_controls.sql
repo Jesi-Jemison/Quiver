@@ -138,3 +138,48 @@ drop policy if exists quiver_milestone_art_data_mage_delete on storage.objects;
 create policy quiver_milestone_art_data_mage_delete on storage.objects
   for delete to authenticated
   using (bucket_id = 'quiver-milestone-art' and public.quiver_has_role('data_mage'));
+
+-- Claim review is audited and Data Mage-only.
+create or replace function public.quiver_review_archer_claim(
+  target_user_id uuid,
+  approve boolean,
+  note text default null
+)
+returns void language plpgsql security definer
+set search_path = public, auth
+as $$
+declare
+  claim public.quiver_user_archers%rowtype;
+begin
+  if auth.uid() is null or not public.quiver_has_role('data_mage') then
+    raise exception 'Data Mage permission required' using errcode = '42501';
+  end if;
+  select * into claim
+  from public.quiver_user_archers
+  where user_id = target_user_id
+  for update;
+  if not found then
+    raise exception 'Archer profile request not found' using errcode = 'P0002';
+  end if;
+  if claim.claim_status <> 'pending' then
+    raise exception 'Only pending requests can be reviewed' using errcode = '23514';
+  end if;
+  if approve and claim.member_number is null then
+    raise exception 'A member record must be selected before approval' using errcode = '23514';
+  end if;
+  update public.quiver_user_archers
+  set claim_status = case when approve then 'approved' else 'rejected' end,
+      reviewed_at = now(),
+      reviewed_by = auth.uid(),
+      review_note = nullif(left(coalesce(note,''),1000),'')
+  where user_id = target_user_id;
+  insert into public.quiver_admin_audit(actor_user_id, subject_user_id, action, before_value, after_value)
+  values(
+    auth.uid(), target_user_id, 'archer_claim_reviewed',
+    jsonb_build_object('claim_status',claim.claim_status,'member_number',claim.member_number),
+    jsonb_build_object('claim_status',case when approve then 'approved' else 'rejected' end,'member_number',claim.member_number,'review_note',nullif(left(coalesce(note,''),1000),''))
+  );
+end;
+$$;
+revoke all on function public.quiver_review_archer_claim(uuid,boolean,text) from public, anon;
+grant execute on function public.quiver_review_archer_claim(uuid,boolean,text) to authenticated;

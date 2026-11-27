@@ -135,14 +135,21 @@ function isUpcomingEvent(event) {
   const now=new Date(); const today=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0")+"-"+String(now.getDate()).padStart(2,"0");
   return String(event.event_date).slice(0,10)>today;
 }
+function participationIcon(type) {
+  const registered = type === "registered";
+  const icon = registered
+    ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v3.1a2.9 2.9 0 0 0 0 5.8V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18v-3.1a2.9 2.9 0 0 0 0-5.8V6A1.5 1.5 0 0 1 5 4.5Z"/><path d="M15.5 6.5v11" stroke-dasharray="1.4 1.8"/><path d="M7 9h5m-5 3h4"/></svg>`
+    : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4.5 19.5 13-13"/><path d="m16.1 4.1 4.2 4.2-5.7 1.5 1.5-5.7Z"/><path d="m4.5 19.5-2 2m.2-7.3 5 1.8m-2.1-5.4 5 1.8"/></svg>`;
+  return `<i class="participation-icon ${registered ? "registered-icon" : "attended-icon"}" aria-hidden="true">${icon}</i>`;
+}
 function eventParticipation(event,upcoming=false,compact=false) {
   const registered=upcoming&&!Number(event.registered_count)?"Unknown":number(event.registered_count);
   const attended=upcoming?"Not held yet":number(event.attended_count);
-  const pen=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.8 4.3 4.3-.8L19.8 7.7a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14.8 6.7 3 3M4 16.5l3 3"/></svg>`;
-  const arrow=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21 19 5m-5 0h5v5M3 21l1-6m-1 6 6-1M5.2 15.8l3 3m-4.5-6.8 3.1 3.1"/></svg>`;
-  return `<div class="participation-stats"><span title="Registered"><i class="participation-icon registered-icon">${pen}</i>${compact?"":`<span>Registered</span>`}<b>${registered}</b></span><span title="Attended"><i class="participation-icon attended-icon">${arrow}</i>${compact?"":`<span>Attended</span>`}<b>${attended}</b></span></div>`;
+  return `<div class="participation-stats"><span title="Registered">${participationIcon("registered")}${compact?"":`<span>Registered</span>`}<b>${registered}</b></span><span title="Attended">${participationIcon("attended")}${compact?"":`<span>Attended</span>`}<b>${attended}</b></span></div>`;
 }
-
+function eventCardIconKey() {
+  return `<div class="event-icon-key"><span>${participationIcon("registered")} Registered</span><span>${participationIcon("attended")} Attended</span><span>${archersDiaryMark()} Archer’s Diary source</span></div>`;
+}
 function archersDiaryIcon(value,label="Open Archer’s Diary source") {
   const href=safeHref(value);
   return href?`<a class="diary-icon-only" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(label)}" title="${esc(label)}">${archersDiaryMark()}</a>`:"—";

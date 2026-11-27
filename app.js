@@ -411,7 +411,7 @@ function summarizeResultRows(rows) {
     if(row.division)item.divisions.add(row.division);if(row.class_name)item.classes.add(row.class_name);
     members.set(key,item);
   }
-  return [...members.values()].map(item=>({...item,status:item.attended?"Attended":item.zero?"Registered, did not attend":"Unknown",rounds:[...item.rounds].map(([name,score])=>({name,score})).sort((a,b)=>a.name.localeCompare(b.name)),divisions:[...item.divisions].sort(),classes:[...item.classes].sort()})).sort((a,b)=>String(a.member_name).localeCompare(String(b.member_name)));
+  return [...members.values()].map(item=>({...item,status:item.attended?"Attended":item.zero?"Registered, did not attend":"Unknown",rounds:[...item.rounds].map(([name,score])=>({name,score})).sort((a,b)=>a.name.localeCompare(b.name)),divisions:[...item.divisions].sort(),classes:[...item.classes].sort()})).sort((a,b)=>compareArcherNames(a.member_name,b.member_name,state.resultSort));
 }
 function formatResultStat(value,digits=0,suffix=""){const n=Number(value);return value==null||value===""||!Number.isFinite(n)?"—":`${n.toFixed(digits)}${suffix}`;}
 function resultScorecardLinks(rows) {
@@ -419,10 +419,10 @@ function resultScorecardLinks(rows) {
   return cards.length?cards.join(""):"—";
 }
 function renderResultMembers(entries,roundNames) {
-  if(state.resultLayout==="cards")return `<div class="result-card-grid">${entries.map(item=>`<article class="member-result-card"><div class="result-card-top">${item.member_number?`<button class="member-profile-link" data-action="member" data-member="${esc(item.member_number)}"><strong class="member-name">${esc(item.member_name)}</strong><span class="member-id">#${esc(item.member_number)}</span></button>`:`<strong class="member-name">${esc(item.member_name)}</strong>`}${badge(item.status)}</div><div class="result-overall"><span>Overall score</span><strong>${number(item.overall)}</strong></div><div class="result-round-list">${roundNames.map(name=>`<span><small>${esc(name)}</small><b>${number(item.rounds.find(r=>r.name===name)?.score)}</b></span>`).join("")}</div><div class="small-muted">${[item.divisions.join(", "),item.classes.join(", ")].filter(Boolean).map(esc).join(" · ")||"Division/class not recorded"}</div><div class="result-card-links">${resultScorecardLinks(item.rows)}</div></article>`).join("")}</div>`;
+  if(state.resultLayout==="cards")return `<div class="result-card-grid">${entries.map(item=>`<article class="member-result-card"><div class="result-card-top">${item.member_number?`<button class="member-profile-link" data-action="member" data-member="${esc(item.member_number)}"><strong class="member-name">${esc(item.member_name)}</strong><span class="member-id">#${esc(item.member_number)}</span></button>`:`<strong class="member-name">${esc(item.member_name)}</strong>`}${badge(item.status)}</div><div class="result-overall"><span>Overall · Avg · %GMB</span><strong>${number(item.overall)} · ${formatResultStat(item.average,2)} · ${formatResultStat(item.gmb_percent,1,"%")}</strong></div><div class="small-muted">Rating: ${esc(item.rating||"—")} · Classification: ${esc(item.classification||"—")}</div><div class="result-round-list">${roundNames.map(name=>`<span><small>${esc(name)}</small><b>${number(item.rounds.find(r=>r.name===name)?.score)}</b></span>`).join("")}</div><div class="small-muted">${[item.divisions.join(", "),item.classes.join(", ")].filter(Boolean).map(esc).join(" · ")||"Division/class not recorded"}</div><div class="result-card-links">${resultScorecardLinks(item.rows)}</div></article>`).join("")}</div>`;
   return `<div class="table-scroll"><table><thead><tr><th>Member</th><th>Division</th><th>Class</th>${roundNames.map(name=>`<th>${esc(name)}</th>`).join("")}<th>Overall</th><th>Average</th><th>Rating</th><th>%GMB</th><th>Classification</th><th>Status</th><th>Scorecards</th></tr></thead><tbody>${entries.map(item=>`<tr><td>${item.member_number?`<button class="member-profile-link" data-action="member" data-member="${esc(item.member_number)}"><span class="member-name">${esc(item.member_name)}</span><span class="member-id">#${esc(item.member_number)}</span></button>`:`<span class="member-name">${esc(item.member_name)}</span>`}</td><td>${esc(item.divisions.join(", ")||"—")}</td><td>${esc(item.classes.join(", ")||"—")}</td>${roundNames.map(name=>`<td>${item.rounds.some(r=>r.name===name)?number(item.rounds.find(r=>r.name===name).score):"—"}</td>`).join("")}<td class="score-value">${number(item.overall)}</td><td>${formatResultStat(item.average,2)}</td><td>${esc(item.rating||"—")}</td><td>${formatResultStat(item.gmb_percent,1,"%")}</td><td>${esc(item.classification||"—")}</td><td>${badge(item.status)}</td><td>${resultScorecardLinks(item.rows)}</td></tr>`).join("")||`<tr><td colspan="${roundNames.length+6}" class="empty-row">No member results in this group.</td></tr>`}</tbody></table></div>`;
 }
-async async function renderEventDetail(eventKey) {
+async function renderEventDetail(eventKey) {
   const event=state.data.events.find(x=>x.event_key===eventKey);
   if(!event){state.view="events";state.selectedEvent=null;render();return;}
   await ensureScorecards(eventKey);
@@ -505,7 +505,7 @@ function arrowMark(value) {
   return `<span class="arrow-mark ${cls}" title="${esc(title)}">${esc(mark)}</span>`;
 }
 function scorecardEndCards(items) {
-  return `<div class="scorecard-end-grid">${items.map(end=>`<article class="scorecard-end-card"><div class="end-card-head"><strong>End ${number(end.end_number)}</strong><span>${number(end.end_score)} pts</span></div><div class="end-arrows" aria-label="Arrow scores">${[1,2,3,4,5,6].map(i=>arrowMark(end[`arrow_${i}`])).join("")}</div><div class="end-card-foot"><span>Running total <b>${number(end.cumulative_score)}</b></span><span>Avg <b>${number(end.average,2)}</b></span></div></article>`).join("")}</div>`;
+  return `<div class="scorecard-end-grid">${items.map(end=>`<article class="scorecard-end-card"><div class="end-card-head"><strong>End ${number(end.end_number)}</strong><span>${number(end.end_score)} pts</span></div><div class="end-arrows" aria-label="Arrow scores">${[1,2,3,4,5,6].map(i=>end[`arrow_${i}`]).filter(v=>v!=null&&String(v).trim()&&String(v).trim()!==".").map(arrowMark).join("")}</div><div class="end-card-foot"><span>Running total <b>${number(end.cumulative_score)}</b></span><span>Avg <b>${number(end.average,2)}</b></span></div></article>`).join("")}</div>`;
 }
 function scorecardTarget(items) {
   return `<div class="target-end-list">${items.map((end,index)=>{
@@ -520,7 +520,7 @@ function scorecardTarget(items) {
   }).join("")}</div>`;
 }
 function scorecardEndTable(items) {
-  return `<div class="table-scroll"><table class="arrow-grid"><thead><tr><th>End</th><th>Arrow 1</th><th>Arrow 2</th><th>Arrow 3</th><th>Arrow 4</th><th>Arrow 5</th><th>Arrow 6</th><th>End score</th><th>Running total</th><th>Average</th><th>Check</th></tr></thead><tbody>${items.map(end=>`<tr><td>${number(end.end_number)}</td>${[1,2,3,4,5,6].map(i=>`<td class="arrow-cell">${arrowMark(end[`arrow_${i}`])}</td>`).join("")}<td>${number(end.end_score)}</td><td>${number(end.cumulative_score)}</td><td>${number(end.average,2)}</td><td>${esc(end.verification||"—")}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-scroll"><table class="arrow-grid"><thead><tr><th>End</th><th>Arrow 1</th><th>Arrow 2</th><th>Arrow 3</th><th>Arrow 4</th><th>Arrow 5</th><th>Arrow 6</th><th>End score</th><th>Running total</th><th>Average</th><th>Check</th></tr></thead><tbody>${items.map(end=>`<tr><td>${number(end.end_number)}</td>${[1,2,3,4,5,6].map(i=>end[`arrow_${i}`]).filter(v=>v!=null&&String(v).trim()&&String(v).trim()!==".").map(v=>`<td class="arrow-cell">${arrowMark(v)}</td>`).join("")}<td>${number(end.end_score)}</td><td>${number(end.cumulative_score)}</td><td>${number(end.average,2)}</td><td>${esc(end.verification||"—")}</td></tr>`).join("")}</tbody></table></div>`;
 }
 async function renderScorecards() {
   if(!state.cardsLoaded&&!state.data.localMode){
@@ -762,7 +762,7 @@ function render() {
   else if (state.view==="data-mage") void renderDataMagePanel();
   else if (state.view==="database") void (state.dbRows.length||state.dbSelected!==null?renderDatabase():loadDatabaseRows().then(renderDatabase).catch(e=>notify(`Could not load database table: ${e.message}`)));
 }
-async async function ensureViewData(view) {
+async function ensureViewData(view) {
   if(state.data?.localMode)return;
   const data=state.data;
   if(view==="events"&&!state.loadedViews.has("events")){
@@ -984,9 +984,9 @@ async function start() {
     const target=e.target.closest("[data-action]"); if (!target) return;
     const action=target.dataset.action;
     if(action==="view") navigate(target.dataset.view);
-    if(action==="member"){state.selectedMember=target.dataset.member;void navigate("member-detail",true);}
-    if(action==="event"){state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=false;void navigate("event-detail",true);}
-    if(action==="event-scorecards"){state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=true;void navigate("event-detail",true);}
+    if(action==="member"){state.navigationHistory.push({view:state.view,selectedMember:state.selectedMember,selectedEvent:state.selectedEvent,selectedCard:state.selectedCard});state.selectedMember=target.dataset.member;void navigate("member-detail",true);}
+    if(action==="event"){state.navigationHistory.push({view:state.view,selectedMember:state.selectedMember,selectedEvent:state.selectedEvent,selectedCard:state.selectedCard});state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=false;void navigate("event-detail",true);}
+    if(action==="event-scorecards"){state.navigationHistory.push({view:state.view,selectedMember:state.selectedMember,selectedEvent:state.selectedEvent,selectedCard:state.selectedCard});state.selectedEvent=target.dataset.event;state.selectedCard=null;state.eventShowScorecards=true;void navigate("event-detail",true);}
     if(action==="stored-card"){void openStoredScorecard(target.dataset.event,target.dataset.member,target.dataset.scorecardUrl);}
     if(action==="group"){state.groupBy=target.dataset.group;render();}
     if(action==="event-layout"){state.eventLayout=target.dataset.layout;renderEvents();}

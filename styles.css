@@ -327,3 +327,7 @@ tr.clickable:hover td { background: #f8faf7; }
   .table-toolbar { padding: 13px; }
   .filter-select { flex: 1 1 130px; }
 }
+
+@media (max-width: 1100px) { .shoot-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 800px) { .result-card-grid { grid-template-columns: 1fr; } .member-frequency-grid { grid-template-columns: 1fr; } }
+@media (max-width: 540px) { .shoot-grid { grid-template-columns: 1fr; } .event-section-heading { align-items: flex-start; flex-direction: column; } .participation-stats { gap: 12px; } }

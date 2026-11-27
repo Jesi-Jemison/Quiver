@@ -64,7 +64,7 @@ function archersDiaryLink(value, label = "Original scorecard") {
 function link(value, label = "Open source") {
   const href = safeHref(value);
   if (!href) return "—";
-  if (/original/i.test(label)) return archersDiaryLink(value, label.replace(/`\s*↗/g, ""));
+  if (/original/i.test(label)) return archersDiaryLink(value, label.replace(" ↗", ""));
   return `<a class="source-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
 }
 

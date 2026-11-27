@@ -262,7 +262,8 @@ function chartBars(rows, keyLabel, keyValue, maxCount = 10) {
   return `<div class="chart-wrap">${shown.map(r => {
     const value = Number(r[keyValue]) || 0;
     const height = Math.max(2, Math.round((value / max) * 148));
-    return `<div class="bar-item"><span class="bar-value">${number(value)}</span><div class="bar" style="height:${height}px" title="${esc(r[keyLabel])}: ${number(value)}"></div><span class="bar-label">${esc(r[keyLabel])}</span></div>`;
+    const label=String(r[keyLabel]??""); const labelHtml=/^\d{4}$/.test(label)?`<span class="bar-label year-label"><span class="year-label-full">${esc(label)}</span><span class="year-label-compact">${esc(label.slice(0,2))}<br>${esc(label.slice(2))}</span></span>`:`<span class="bar-label">${esc(label)}</span>`;
+    return `<div class="bar-item"><span class="bar-value">${number(value)}</span><div class="bar" style="height:${height}px" title="${esc(label)}: ${number(value)}"></div>${labelHtml}</div>`;
   }).join("")}</div>`;
 }
 async function loadArrowFilterStats(){
@@ -315,7 +316,7 @@ function renderOverview() {
   const lifetime = Number(summary?.kpis?.lifetime_attended ?? members.reduce((n,m) => n + (Number(m.lifetime_attended_events) || 0), 0));
   const defaultAccuracy = summary?.kpis?.overall_accuracy ?? totalAccuracy(members);
   const yearRows = summary?.yearly_active || activeMemberTrend(d.results || [], d.meta?.snapshot_through, "yearly");
-  const divisionRows = summary ? summary.division_counts.map(x=>[x.name,x.count]) : (()=>{const divisions=new Map();for(const m of members){const div=m.most_common_division||m.last_division||"Unspecified";divisions.set(div,(divisions.get(div)||0)+1);}return [...divisions].sort((a,b)=>b[1]-a[1]);})();
+  const divisionRows = summary ? summary.division_counts.map(x=>[x.name==="Unspecified"?"No attended division":x.name,x.count]) : (()=>{const divisions=new Map();for(const m of members){const div=m.most_common_division||m.last_division||"Unspecified";divisions.set(div,(divisions.get(div)||0)+1);}return [...divisions].sort((a,b)=>b[1]-a[1]);})();
   const divMax = Math.max(1, ...divisionRows.map(x => Number(x[1]) || 0));
   const arrowFilters=state.arrowFilters||{year:"All",division:"All",class_name:"All"};
   const availableYears=summary?summary.years.map(String):[...new Set((d.events||[]).map(e=>yearOf(e.event_date)).filter(Boolean))].sort().reverse();
@@ -333,7 +334,7 @@ function renderOverview() {
       <div class="division-list">${divisionRows.slice(0,8).map(([name,count])=>`<div class="division-row"><span class="division-name">${bowTypeIcon(name)}<span class="division-name-text">${esc(name)}</span></span><div class="division-track"><div class="division-fill" style="width:${Math.round(count/divMax*100)}%"></div></div><span class="division-value">${number(count)}</span></div>`).join("") || `<div class="empty-state">No division summaries available.</div>`}</div>
     </section></div>
     <section class="panel" style="margin:16px 0">${panelTitle("Active members over time", "Distinct members with a score above zero in the 12 months ending at each data point. Latest point uses the snapshot date.", `<label class="filter-label"><span class="visually-hidden">Trend period</span><select class="filter-select" id="active-period"><option value="yearly" ${state.activeTrendPeriod==="yearly"?"selected":""}>Yearly</option><option value="monthly" ${state.activeTrendPeriod==="monthly"?"selected":""}>Monthly · last 24 months</option></select></label>`)}${activeTrend.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Active members over time">${trendSvg(activeTrend)}</svg>`:`<div class="empty-state">No attended results are available to calculate active member history.</div>`}<div class="small-muted">${number(active)} active members at the latest snapshot point. Zero-score registrations are excluded.</div></section>
-    <div class="grid-two"><section class="panel">${panelTitle("Arrow score distribution", "Verified arrows only. M is 0; X is shown in the 10 bucket and tracked separately.")}<div class="arrow-filter-toolbar arrow-slicers">${[["year",["All",...availableYears]],["division",["All",...filterOptions("division")]],["class_name",["All",...filterOptions("class_name")]]].map(([key,vals])=>`<div class="slicer"><strong>${key==="class_name"?"Class":key[0].toUpperCase()+key.slice(1)}</strong><div class="group-tabs">${vals.map(v=>`<button type="button" class="group-tab ${String(arrowFilters[key])===String(v)?"active":""}" data-arrow-filter="${key}" data-value="${esc(v)}">${esc(v)}</button>`).join("")}</div></div>`).join("")}</div>
+    <div class="grid-two"><section class="panel">${panelTitle("Arrow score distribution", "Verified arrows only. M is 0; X is shown in the 10 bucket and tracked separately.")}<div class="arrow-filter-toolbar arrow-slicers">${[["year",["All",...availableYears]],["division",["All",...filterOptions("division")]],["class_name",["All",...filterOptions("class_name")]]].map(([key,vals])=>`<div class="slicer"><strong>${key==="class_name"?"Class":key[0].toUpperCase()+key.slice(1)}</strong><div class="group-tabs">${vals.map(v=>`<button type="button" class="group-tab ${String(arrowFilters[key])===String(v)?"active":""}" data-arrow-filter="${key}" data-value="${esc(v)}">${esc(v)}</button>`).join("")}</div><select class="arrow-mobile-select" id="arrow-${key==="class_name"?"class":key}" aria-label="Filter by ${key==="class_name"?"class":key}">${vals.map(v=>`<option value="${esc(v)}" ${String(arrowFilters[key])===String(v)?"selected":""}>${esc(v)}</option>`).join("")}</select></div>`).join("")}</div>
       <div class="group-tabs distribution-toggle"><button class="group-tab ${state.distributionView==="bars"?"active":""}" data-action="distribution-view" data-view="bars">Score bars</button><button class="group-tab ${state.distributionView==="target"?"active":""}" data-action="distribution-view" data-view="target">Target view</button></div>${state.distributionView==="bars"?`<div class="score-bars">${bins.map(b=>`<div class="score-col" title="${b.label}: ${number(b.count)}"><b style="height:${Math.max(3,Math.round(b.count/maxBin*128))}px"></b><span>${b.label}</span></div>`).join("")}</div>`:`<div class="distribution-target">${bins.map((b,i)=>`<span class="distribution-cluster score-${i}" style="--cluster-size:${Math.min(3.2,0.7+Math.sqrt(Number(b.count||0))/8)}" title="${i}: ${number(b.count)} arrows">${Number(b.count)?i:""}</span>`).join("")}</div>`}
       <div class="score-legend"><span class="score-chip">M misses: ${number(misses)}</span><span class="score-chip">X tens: ${number(xs)}</span><span class="score-chip">Attended result rows: ${number(totalAttendanceRows)}</span></div>
     </section><section class="panel">${panelTitle("Recent recorded shoots", "Results and registrations from the snapshot", `<button class="subtle-link" data-action="view" data-view="events">Browse events</button>`)}
@@ -341,12 +342,17 @@ function renderOverview() {
     </section></div>
     <div class="callout"><strong>How attendance is counted:</strong> a member with a non-zero result is marked attended. A zero result is treated as registered but did not attend. A missing event entry means no registration is recorded in this dataset. Active status is measured against the snapshot date.</div>`;
   $("#active-period")?.addEventListener("change",e=>{state.activeTrendPeriod=e.target.value;renderOverview()});
-  $$("[data-arrow-filter]").forEach(button=>button.addEventListener("click",async()=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[button.dataset.arrowFilter]=button.dataset.value;try{await loadArrowFilterStats();renderOverview()}catch(error){notify(error.message)}}));
-  for(const [id,key] of [["arrow-year","year"],["arrow-division","division"],["arrow-class","class_name"]])$(`#${id}`)?.addEventListener("change",async e=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[key]=e.target.value;try{await loadArrowFilterStats();renderOverview()}catch(error){notify(error.message)}});
+  const updateArrowFilter=async(key,value)=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[key]=value;try{await loadArrowFilterStats();renderOverview()}catch(error){notify(error.message)}};
+  $$("[data-arrow-filter]").forEach(button=>button.addEventListener("click",()=>updateArrowFilter(button.dataset.arrowFilter,button.dataset.value)));
+  for(const [id,key] of [["arrow-year","year"],["arrow-division","division"],["arrow-class","class_name"]])$(`#${id}`)?.addEventListener("change",e=>updateArrowFilter(key,e.target.value));
 }
 function eventCard(event) {
   const [day, month] = slugDate(event.event_date);
   return `<div class="event-card" data-action="event" data-event="${esc(event.event_key)}"><div class="event-date"><b>${esc(day)}</b><small>${esc(month)}</small></div><div><div class="event-title">${esc(event.event_name)}</div><div class="event-meta">${number(event.attended_count)} attended · ${number(event.no_show_count)} registered no-shows · ${esc(event.event_id || "")}</div></div><div class="event-count"><b>${number(event.registered_count)}</b>registered</div></div>`;
+}
+function bindFilter(id,key,rerender,stateKey){
+  const control=$("#"+id); if(!control)return;
+  control.addEventListener("change",()=>{state[stateKey]||={};state[stateKey][key]=control.value;rerender();});
 }
 function renderMembers() {
   const d=state.data; const search=state.memberQuery.trim().toLowerCase();

@@ -812,3 +812,18 @@ tr.clickable:hover td { background: #f8faf7; }
 .empty-arrow { color:transparent!important;border:0!important;background:transparent!important; }
 .distribution-cluster.score-9 { left:50%;top:43%;background:#ffd318;color:#183b2c; }
 .distribution-cluster.score-10 { left:50%;top:50%;background:#ffe765;color:#183b2c; }
+
+
+/* Compact dashboard controls and readable year labels */
+.year-label-compact{display:none}
+.arrow-mobile-select{display:none}
+@media(max-width:720px){
+ .chart-wrap{gap:3px;padding-inline:0}
+ .bar-item{min-width:18px}
+ .year-label-full{display:none}
+ .year-label-compact{display:inline-block;line-height:1.05;text-align:center;white-space:normal}
+ .bar-label.year-label{font-size:9px;white-space:normal}
+ .arrow-slicers .slicer{grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:center}
+ .arrow-slicers .group-tabs{display:none}
+ .arrow-mobile-select{display:block;min-width:0;width:100%;padding:9px 32px 9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;font-size:.9rem}
+}

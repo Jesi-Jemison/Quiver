@@ -316,7 +316,7 @@ function renderOverview() {
   const lifetime = Number(summary?.kpis?.lifetime_attended ?? members.reduce((n,m) => n + (Number(m.lifetime_attended_events) || 0), 0));
   const defaultAccuracy = summary?.kpis?.overall_accuracy ?? totalAccuracy(members);
   const yearRows = summary?.yearly_active || activeMemberTrend(d.results || [], d.meta?.snapshot_through, "yearly");
-  const divisionRows = summary ? summary.division_counts.filter(x=>String(x.name||"").trim()&&x.name!=="Unspecified"&&x.name!=="No attended division").map(x=>[x.name,x.count]) : (()=>{const divisions=new Map();for(const m of members){const div=String(m.most_common_division||"").trim();if(!div||div==="Unspecified"||div==="No attended division")continue;divisions.set(div,(divisions.get(div)||0)+1);}return [...divisions].sort((a,b)=>b[1]-a[1]);})();
+  const isRecordedDivision=value=>{const name=String(value||"").trim();return Boolean(name)&&!/^unspecified$/i.test(name)&&!/^no attended\b/i.test(name);}; const divisionRows = summary ? summary.division_counts.filter(x=>isRecordedDivision(x.name)).map(x=>[x.name,x.count]) : (()=>{const divisions=new Map();for(const m of members){const div=String(m.most_common_division||"").trim();if(!isRecordedDivision(div))continue;divisions.set(div,(divisions.get(div)||0)+1);}return [...divisions].sort((a,b)=>b[1]-a[1]);})();
   const divMax = Math.max(1, ...divisionRows.map(x => Number(x[1]) || 0));
   const arrowFilters=state.arrowFilters||{year:"All",division:"All",class_name:"All"};
   const availableYears=summary?summary.years.map(String):[...new Set((d.events||[]).map(e=>yearOf(e.event_date)).filter(Boolean))].sort().reverse();
@@ -795,7 +795,18 @@ function renderMyArcher() {
   if(claim){const status=claim.claim_status||"pending";content.innerHTML=`${head("Archer Profile","Your profile link is awaiting Data Mage review.","Personal profile")}${archerAvatarPanel()}${archerDiaryLinks()}<section class="panel"><div class="eyebrow">${status==="rejected"?"Request needs review":"Request submitted"}</div><h1>${esc(state.data.members.find(m=>m.member_number===claim.member_number)?.name||claim.member_number||"Archer profile")}</h1><p class="small-muted">Status: ${esc(status)} · Requested ${dateLabel(claim.requested_at)}</p><div class="callout">A Data Mage checks that each account is linked to the correct member record. Contact a Data Mage if this request was rejected or needs changing.</div></section>`;$ ("#avatar-upload-form")?.addEventListener("submit",uploadArcherAvatar);return;}
   const members=[...state.data.members].sort((a,b)=>a.name.localeCompare(b.name));
   content.innerHTML=`${head("Archer Profile","Request a link between your sign-in and your own club member record.","Personal profile")}${archerAvatarPanel()}<section class="panel auth-panel-inline"><h2>Choose your member record</h2><p class="small-muted">Your request stays pending until Data Mage confirms the match. Each member record can be linked to one account.</p><form id="archer-request-form" class="login-form"><label><span class="small-muted">Search member name</span><input class="filter-input" id="archer-search" type="search" placeholder="Start typing your name" autocomplete="off"><select class="filter-select" name="member_number" id="archer-member" required><option value="">Choose your matching member record</option>${members.map(m=>`<option value="${esc(m.member_number)}">${esc(m.name)} · #${esc(m.member_number)}</option>`).join("")}</select></label><button class="primary-button" type="submit">Request Archer profile link</button><div class="login-message" id="archer-message" role="status"></div></form></section>`;
-  $("#archer-search").addEventListener("input",event=>{const q=event.target.value.trim().toLowerCase();const select=$("#archer-member");const options=[...select.options];options.forEach((option,index)=>{if(index===0)return;option.hidden=q.length>0&&!option.textContent.toLowerCase().includes(q)})});
+  $("#archer-search").addEventListener("input",event=>{
+    const q=event.target.value.trim().toLowerCase();
+    const select=$("#archer-member");
+    const matches=members.filter(member=>`${member.name} ${member.member_number}`.toLowerCase().includes(q));
+    const placeholder=matches.length
+      ? `Choose your matching member record (${matches.length} found)`
+      : q ? "No matching member records" : "Choose your matching member record";
+    select.replaceChildren(new Option(placeholder,""));
+    for(const member of matches){
+      select.add(new Option(`${member.name} · #${member.member_number}`,member.member_number));
+    }
+  });
   $("#archer-request-form").addEventListener("submit",requestArcherProfile);
 }
 async function requestArcherProfile(event){

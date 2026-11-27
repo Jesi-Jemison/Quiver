@@ -22,7 +22,8 @@
           <button class="nav-item" data-view="scorecards"><span class="nav-icon">▤</span>Scorecards</button>
           <button class="nav-item" data-view="milestones"><span class="nav-icon">✳</span>Milestones</button>
           <button class="nav-item" data-view="coverage"><span class="nav-icon">◷</span>Data coverage</button>
-          <button class="nav-item" data-view="database"><span class="nav-icon">▣</span>Database</button>
+          <button class="nav-item hidden" data-view="my-archer" id="my-archer-nav"><span class="nav-icon">♙</span>My Archer</button>
+          <button class="nav-item hidden" data-view="database" id="database-nav"><span class="nav-icon">▣</span>Database</button>
         </nav>
         <div class="sidebar-bottom">
           <div class="sidebar-note"><span class="note-dot"></span><div><strong>Snapshot data</strong><small id="snapshot-date">Awaiting data</small></div></div>
@@ -35,7 +36,7 @@
         <header class="topbar">
           <button class="mobile-menu" id="mobile-menu" aria-label="Open navigation">☰</button>
           <div class="breadcrumb"><span>Quiver</span><b>/</b><strong id="page-label">Overview</strong></div>
-          <div class="topbar-right"><span class="snapshot-pill"><i></i><span id="snapshot-pill">Snapshot</span></span><button class="avatar" id="account-avatar" aria-label="Account">Q</button></div>
+          <div class="topbar-right"><span class="snapshot-pill"><i></i><span id="snapshot-pill">Snapshot</span></span><button class="secondary-button" id="auth-open">Sign in / Sign up</button><button class="avatar hidden" id="account-avatar" aria-label="Account">Q</button></div>
         </header>
         <div class="content" id="content" aria-live="polite">
           <section class="loading-state"><div class="spinner"></div><h1>Opening Quiver</h1><p>Loading the club dashboard…</p></section>

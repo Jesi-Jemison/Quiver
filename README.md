@@ -1,6 +1,6 @@
 # Quiver
 
-Private SWFA member dashboard and scorecard viewer. This is a separate codebase for a workbook-based snapshot through **22 November 2026**. It does not replace the existing Quiver site or connect to its live tables by default.
+Public SWFA results and scorecard dashboard with optional Archer accounts and organiser-only editing. This is a separate codebase for a workbook-based snapshot through **22 November 2026**. It does not replace the existing Quiver site or connect to its live tables by default.
 
 The first build includes:
 

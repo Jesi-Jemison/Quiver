@@ -139,7 +139,7 @@ function participationIcon(type) {
   const registered = type === "registered";
   const icon = registered
     ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14A1.5 1.5 0 0 1 20.5 6v3.1a2.9 2.9 0 0 0 0 5.8V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18v-3.1a2.9 2.9 0 0 0 0-5.8V6A1.5 1.5 0 0 1 5 4.5Z"/><path d="M15.5 6.5v11" stroke-dasharray="1.4 1.8"/><path d="M7 9h5m-5 3h4"/></svg>`
-    : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4.5 19.5 13-13"/><path d="m16.1 4.1 4.2 4.2-5.7 1.5 1.5-5.7Z"/><path d="m4.5 19.5-2 2m.2-7.3 5 1.8m-2.1-5.4 5 1.8"/></svg>`;
+    : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4.5 19.5 16-16"/><path d="m14 4 7-1-1 7m-6-6 7 7"/><path d="m4.5 19.5-2 2m2-2-3-6m3 6 7 3m-7-3-1-8m1 8 8 3"/></svg>`;
   return `<i class="participation-icon ${registered ? "registered-icon" : "attended-icon"}" aria-hidden="true">${icon}</i>`;
 }
 function eventParticipation(event,upcoming=false,compact=false) {

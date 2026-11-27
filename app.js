@@ -544,6 +544,7 @@ function renderMilestones() {
   $("#milestone-category")?.addEventListener("change",event=>{state.milestoneCategory=event.target.value;renderMilestones()});
   $("[data-milestone-flag]").forEach(input=>input.addEventListener("change",()=>void saveMilestoneDisplay(input)));
   $("[data-milestone-badge]").forEach(select=>select.addEventListener("change",()=>void saveMilestoneBadge(select)));
+  $("[data-milestone-upload]").forEach(input=>input.addEventListener("change",()=>void uploadMilestoneArtwork(input)));
 }
 function milestoneIcon(rule) {
   const raw=String(rule?.badge_url||"").trim();
@@ -555,7 +556,26 @@ function milestoneArtworkPicker(rule,disabled=false) {
   const selected=String(rule.badge_url||"").split("/").pop();
   const labelFor=file=>file.replace(/^\d+_/,"").replace(/\.webp$/i,"").replace(/_/g," ").replace(/\b\w/g,c=>c.toUpperCase());
   const options=MILESTONE_BADGE_FILES.map(file=>'<option value="'+esc(file)+'" '+(selected===file?"selected":"")+'>'+esc(labelFor(file))+'</option>').join("");
-  return '<div class="milestone-art-picker">'+milestoneIcon(rule)+'<select data-milestone-badge="true" data-milestone="'+esc(rule.milestone_id)+'" aria-label="Badge artwork for '+esc(rule.milestone_name||rule.milestone_id)+'" '+(disabled?"disabled":"")+'><option value="">No badge selected</option>'+options+'</select></div>';
+  return '<div class="milestone-art-picker">'+milestoneIcon(rule)+'<select data-milestone-badge="true" data-milestone="'+esc(rule.milestone_id)+'" aria-label="Badge artwork for '+esc(rule.milestone_name||rule.milestone_id)+'" '+(disabled?"disabled":"")+'><option value="">No badge selected</option>'+options+'</select>'+(disabled?"":'<label class="milestone-art-upload"><span>Upload icon</span><input type="file" accept="image/png,image/jpeg,image/webp" data-milestone-upload="'+esc(rule.milestone_id)+'"></label>')+'</div>';
+}
+async function uploadMilestoneArtwork(input){
+  if(!state.isDataMage||!state.session)return;
+  const file=input.files?.[0];const id=input.dataset.milestone;
+  if(!file)return;
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024){notify("Choose PNG, JPEG or WebP artwork under 5 MB.");input.value="";return;}
+  const rule=(state.data.milestone_catalogue||[]).find(item=>item.milestone_id===id);if(!rule)return;
+  input.disabled=true;
+  try{
+    const base=state.config.supabaseUrl.replace(/\/$/,"");
+    const name=file.name.toLowerCase().replace(/[^a-z0-9._-]+/g,"-").slice(-100)||"milestone-icon";
+    const objectPath="milestones/"+encodeURIComponent(id)+"/"+encodeURIComponent(name);
+    let response=await fetch(base+"/storage/v1/object/quiver-milestone-art/"+objectPath,{method:"POST",headers:databaseHeaders({"content-type":file.type,"x-upsert":"true"}),body:file});
+    if(!response.ok)throw new Error(await response.text());
+    const badgeUrl=base+"/storage/v1/object/public/quiver-milestone-art/"+objectPath;
+    response=await fetch(base+"/rest/v1/quiver_milestone_catalogue?milestone_id=eq."+encodeURIComponent(id),{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=minimal"}),body:JSON.stringify({badge_url:badgeUrl})});
+    if(!response.ok)throw new Error(await response.text());
+    rule.badge_url=badgeUrl;renderMilestones();notify("Milestone icon uploaded and assigned.");
+  }catch(error){input.disabled=false;notify(error.message||"Could not upload this milestone icon.");}
 }
 function milestoneDisplayToggle(rule,field,label,disabled=false) {
   return `<label class="milestone-toggle"><input type="checkbox" data-milestone-flag="true" data-milestone="${esc(rule.milestone_id)}" data-field="${field}" aria-label="${esc(label)} for ${esc(rule.milestone_name||rule.milestone_id)}" ${rule[field]!==false?"checked":""} ${disabled?"disabled":""}><span></span></label>`;

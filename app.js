@@ -574,6 +574,9 @@ async function start() {
     if(action==="event"){state.selectedEvent=target.dataset.event;state.view="event-detail";render();}
     if(action==="stored-card"){void openStoredScorecard(target.dataset.event,target.dataset.member,target.dataset.scorecardUrl);}
     if(action==="group"){state.groupBy=target.dataset.group;render();}
+    if(action==="event-layout"){state.eventLayout=target.dataset.layout;renderEvents();}
+    if(action==="result-layout"){state.resultLayout=target.dataset.layout;renderEventDetail(state.selectedEvent);}
+    if(action==="upcoming-collapse"){state.upcomingCollapsed=!state.upcomingCollapsed;renderEvents();}
     if(action==="card"){state.selectedCard=target.dataset.card;void renderScorecards();}
     if(action==="db-row"){state.dbSelected=Number(target.dataset.row);renderDatabase();}
   });

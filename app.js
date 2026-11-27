@@ -4,7 +4,7 @@ const content = $("#content");
 const state = {
   data: null, config: null, session: null, isAdmin: false, myArcher: null, view: "overview", selectedMember: null,
   selectedEvent: null, selectedCard: null, cardsLoaded: false, endsCache: new Map(),
-  memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "division", activeTrendPeriod: "yearly",
+  memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", groupBy: "alphabetical", activeTrendPeriod: "yearly", eventLayout: "cards", resultLayout: "table", showUpcoming: true, upcomingCollapsed: false,
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
 };
 const DATABASE_TABLES = {

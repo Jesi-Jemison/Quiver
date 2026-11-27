@@ -16,7 +16,7 @@
         </a>
         <div class="sidebar-label">Workspace</div>
         <nav class="main-nav" aria-label="Main navigation">
-          <button class="nav-item active" data-view="overview"><span class="nav-icon" aria-hidden="true">◫</span>Overview</button>
+          <button class="nav-item nav-item--art active" data-view="overview" aria-label="Overview" aria-current="page"><img class="nav-button-art" src="/ui-icons/Glossy%20Forest%20Green%20Home%20Button-5.png" alt="" decoding="async"><span class="sr-only">Overview</span></button>
           <button class="nav-item nav-item--art" id="members-nav" data-view="members" aria-label="Members"><img class="nav-button-art nav-button-art--members" src="/ui-icons/Members%20Button.png" alt="" loading="lazy" decoding="async"><span class="nav-count" id="nav-member-count">—</span></button>
           <button class="nav-item nav-item--art" data-view="events" aria-label="Events"><img class="nav-button-art nav-button-art--events" src="/ui-icons/Events%20Button.png" alt="" loading="lazy" decoding="async"></button>
           <button class="nav-item nav-item--art" data-view="calendar" aria-label="Calendar"><img class="nav-button-art nav-button-art--calendar" src="/ui-icons/Calendar%20Button.png" alt="" loading="lazy" decoding="async"></button>
@@ -25,11 +25,11 @@
           <button class="nav-item nav-item--art" id="coverage-nav" data-view="coverage" aria-label="Data coverage"><img class="nav-button-art nav-button-art--coverage" src="/ui-icons/Data%20Coverage%20Button.png" alt="" loading="lazy" decoding="async"></button>
           <button class="nav-item hidden" data-view="my-archer" id="my-archer-nav" aria-label="Archer Profile"><img class="nav-symbol-image" src="/ui-icons/Glossy%20Forest%20Archer%20Profile-5.png" alt="" loading="lazy" decoding="async"><span>Archer Profile</span></button>
           <button class="nav-item hidden" data-view="data-mage" id="data-mage-nav" aria-label="Data Mage"><img class="nav-symbol-image" src="/ui-icons/data_mage.png" alt="" loading="lazy" decoding="async"><span>Data Mage</span></button>
-          <button class="nav-item hidden" data-view="database" id="database-nav"><span class="nav-icon" aria-hidden="true">▣</span>Database</button>
+          <button class="nav-item hidden" data-view="database" id="database-nav"><img class="nav-symbol-image" src="/ui-icons/Connected%20green%20database%20stack-10.png" alt="" decoding="async"><span>Database</span></button>
         </nav>
         <div class="sidebar-bottom">
           <div class="sidebar-note"><span class="note-dot"></span><div><strong>Supabase database</strong><small id="snapshot-date">Connecting…</small></div></div>
-          <button class="signout-button hidden" id="signout">Sign out</button>
+          <button class="signout-button art-control hidden" id="signout" aria-label="Sign out of Quiver"><img class="control-button-art" src="/ui-icons/Forest-green%20sign%20out%20button-7.png" alt="" decoding="async"><span class="sr-only">Sign out</span></button>
           
         </div>
       </aside>
@@ -38,7 +38,7 @@
         <header class="topbar">
           <button class="mobile-menu" id="mobile-menu" aria-label="Open navigation">☰</button>
           <div class="breadcrumb"><span>Quiver</span><b>/</b><strong id="page-label">Overview</strong></div>
-          <div class="topbar-right"><button class="secondary-button hidden" id="back-button" type="button" aria-label="Go back">← Back</button><button class="secondary-button" id="theme-toggle" type="button" aria-label="Toggle dark mode">◐</button><span class="snapshot-pill"><i></i><span id="snapshot-pill">Connecting…</span></span><button class="secondary-button" id="auth-open">Sign in / Sign up</button><button class="avatar hidden" id="account-avatar" aria-label="Account">Q</button></div>
+          <div class="topbar-right"><button class="art-control hidden" id="back-button" type="button" aria-label="Go back"><img class="control-button-art" src="/ui-icons/Forest%20green%20embossed%20back%20button-2.png" alt="" decoding="async"><span class="sr-only">Back</span></button><button class="secondary-button" id="theme-toggle" type="button" aria-label="Toggle dark mode">◐</button><span class="snapshot-pill"><i></i><span id="snapshot-pill">Connecting…</span></span><button class="art-control account-auth-control" id="auth-open" aria-label="Sign in or sign up for Quiver"><img class="control-button-art" src="/ui-icons/Forest-green%20sign-in%20button%20with%20doorway%20icon-3.png" alt="" decoding="async"><span class="account-auth-caption">or sign up</span></button><button class="avatar hidden" id="account-avatar" aria-label="Account">Q</button></div>
         </header>
         <div class="content" id="content" aria-live="polite">
           <section class="loading-state"><div class="spinner"></div><h1>Opening Quiver</h1><p>Loading the club dashboard…</p></section>

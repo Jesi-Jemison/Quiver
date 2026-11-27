@@ -251,6 +251,19 @@ function chartBars(rows, keyLabel, keyValue, maxCount = 10) {
     return `<div class="bar-item"><span class="bar-value">${number(value)}</span><div class="bar" style="height:${height}px" title="${esc(r[keyLabel])}: ${number(value)}"></div><span class="bar-label">${esc(r[keyLabel])}</span></div>`;
   }).join("")}</div>`;
 }
+async function loadArrowFilterStats(){
+  const filters=state.arrowFilters||{year:"All",division:"All",class_name:"All"};
+  if(state.data.localMode){
+    const rows=await loadArrowFilterRows();state.arrowFilterStats=filteredArrowStats(rows,filters);return state.arrowFilterStats;
+  }
+  const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_arrow_distribution`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({
+    p_year:filters.year==="All"?null:filters.year,
+    p_division:filters.division==="All"?null:filters.division,
+    p_class_name:filters.class_name==="All"?null:filters.class_name
+  })});
+  if(!response.ok)throw new Error("Could not load the filtered arrow distribution.");
+  state.arrowFilterStats=await response.json();return state.arrowFilterStats;
+}
 async function loadArrowFilterRows() {
   if(state.arrowFilterRows)return state.arrowFilterRows;
   await ensureScorecards();
@@ -313,7 +326,7 @@ function renderOverview() {
     </section></div>
     <div class="callout"><strong>How attendance is counted:</strong> a member with a non-zero result is marked attended. A zero result is treated as registered but did not attend. A missing event entry means no registration is recorded in this dataset. Active status is measured against the snapshot date.</div>`;
   $("#active-period")?.addEventListener("change",e=>{state.activeTrendPeriod=e.target.value;renderOverview()});
-  for(const [id,key] of [["arrow-year","year"],["arrow-division","division"],["arrow-class","class_name"]])$(`#${id}`)?.addEventListener("change",async e=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[key]=e.target.value;await loadArrowFilterRows();renderOverview()});
+  for(const [id,key] of [["arrow-year","year"],["arrow-division","division"],["arrow-class","class_name"]])$(`#${id}`)?.addEventListener("change",async e=>{state.arrowFilters||={year:"All",division:"All",class_name:"All"};state.arrowFilters[key]=e.target.value;try{await loadArrowFilterStats();renderOverview()}catch(error){notify(error.message)}});
 }
 function eventCard(event) {
   const [day, month] = slugDate(event.event_date);
@@ -912,7 +925,7 @@ async function uploadArcherAvatar(event){
 async function loadRemoteData() {
   content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading the club overview…</p></section>`;
   state.isAdmin=await checkIsAdmin();state.currentRole=await loadCurrentRole();state.isDataMage=state.currentRole==="data_mage";state.myArcher=await loadMyArcher();state.profile=await loadArcherProfile();
-  state.loadedViews=new Set();state.loadedEventKeys=new Set();state.loadedScorecardEvents=new Set();state.cardsLoaded=false;
+  state.loadedViews=new Set();state.loadedEventKeys=new Set();state.loadedScorecardEvents=new Set();state.cardsLoaded=false;state.arrowFilterRows=null;state.arrowFilterStats=null;
   try{
     const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_home_dashboard`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
     if(response.ok){

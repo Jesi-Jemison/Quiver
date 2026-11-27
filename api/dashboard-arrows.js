@@ -38,7 +38,12 @@ module.exports=async function handler(request,response){
     const query=new URLSearchParams({select:"result_id,event_key,member_number,round_name",score:"gt.0",order:"result_id.asc"});
     if(filters.from)query.append("event_date","gte."+filters.from);
     if(filters.to)query.append("event_date","lte."+filters.to);
-    for(const field of ["class_name","division","gender"])if(filters[field]&&filters[field]!=="All")query.set(field,"eq."+filters[field]);
+    const unspecified=[];
+    for(const field of ["class_name","division","gender"])if(filters[field]&&filters[field]!=="All"){
+      if(filters[field]==="Unspecified")unspecified.push("or("+field+".is.null,"+field+".eq.,"+field+".eq.Unspecified)");
+      else query.set(field,"eq."+filters[field]);
+    }
+    if(unspecified.length)query.set("and","("+unspecified.join(",")+")");
     const results=await readRows(root+"quiver_results",query,headers);
     const selected=new Set(results.map(r=>resultKey(r.event_key,r.member_number,r.round_name)));
     const members=[...new Set(results.map(r=>String(r.member_number).trim()))];

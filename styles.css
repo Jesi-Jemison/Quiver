@@ -1203,3 +1203,5 @@ img.member-avatar{background:none;border-radius:12px;object-fit:cover}.member-av
 
 .profile-arrow-legend .baseline-series{background:#547a9f;border-top:1px dashed #547a9f;height:0;}
 .dark-mode .profile-arrow-legend .baseline-series{background:#8bb4dc;border-color:#8bb4dc;}
+
+.member-pagination{display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 0 2px;color:var(--muted);font-size:13px;text-align:center;}.member-pagination button{min-height:40px;}.member-pagination button:disabled{opacity:.5;cursor:not-allowed;}@media(max-width:520px){.member-pagination{gap:8px;flex-wrap:wrap;font-size:12px;}.member-pagination span{flex-basis:100%;order:-1;}}

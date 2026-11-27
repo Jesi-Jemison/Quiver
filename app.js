@@ -407,7 +407,8 @@ function summarizeResultRows(rows) {
   const members=new Map();
   for(const row of rows){
     const key=row.member_number||row.member_name;
-    const item=members.get(key)||{member_number:row.member_number,member_name:row.member_name,event_key:row.event_key,rows:[],rounds:new Map(),overall:0,attended:false,zero:false,divisions:new Set(),classes:new Set()};
+    const item=members.get(key)||{member_number:row.member_number,member_name:row.member_name,event_key:row.event_key,rows:[],rounds:new Map(),overall:0,attended:false,zero:false,divisions:new Set(),classes:new Set(),average:row.average,rating:row.rating,gmb_percent:row.gmb_percent,classification:row.classification};
+    for(const field of ["average","rating","gmb_percent","classification"])if(item[field]==null&&row[field]!=null)item[field]=row[field];
     item.rows.push(row); const score=Number(row.score);
     if(Number.isFinite(score)){item.overall+=score;const round=row.round_name||"Unlabelled round";item.rounds.set(round,(item.rounds.get(round)||0)+score);if(score>0)item.attended=true;if(score===0)item.zero=true;}
     if(row.division)item.divisions.add(row.division);if(row.class_name)item.classes.add(row.class_name);
@@ -522,7 +523,8 @@ function scorecardTarget(items) {
   }).join("")}</div>`;
 }
 function scorecardEndTable(items) {
-  return `<div class="table-scroll"><table class="arrow-grid"><thead><tr><th>End</th><th>Arrow 1</th><th>Arrow 2</th><th>Arrow 3</th><th>Arrow 4</th><th>Arrow 5</th><th>Arrow 6</th><th>End score</th><th>Running total</th><th>Average</th><th>Check</th></tr></thead><tbody>${items.map(end=>`<tr><td>${number(end.end_number)}</td>${[1,2,3,4,5,6].map(i=>end[`arrow_${i}`]).filter(v=>v!=null&&String(v).trim()&&String(v).trim()!==".").map(v=>`<td class="arrow-cell">${arrowMark(v)}</td>`).join("")}<td>${number(end.end_score)}</td><td>${number(end.cumulative_score)}</td><td>${number(end.average,2)}</td><td>${esc(end.verification||"—")}</td></tr>`).join("")}</tbody></table></div>`;
+  const slotCount=Math.max(0,...items.map(end=>{let n=0;for(let i=1;i<=6;i++)if(end[`arrow_${i}`]!=null&&String(end[`arrow_${i}`]).trim()&&String(end[`arrow_${i}`]).trim()!==".")n=i;return n;}));
+  return `<div class="table-scroll"><table class="arrow-grid"><thead><tr><th>End</th>${Array.from({length:slotCount},(_,i)=>`<th>Arrow ${i+1}</th>`).join("")}<th>End score</th><th>Running total</th><th>Average</th><th>Check</th></tr></thead><tbody>${items.map(end=>`<tr><td>${number(end.end_number)}</td>${Array.from({length:slotCount},(_,i)=>{const v=end[`arrow_${i+1}`];return v!=null&&String(v).trim()&&String(v).trim()!=="."?`<td class="arrow-cell">${arrowMark(v)}</td>`:`<td class="empty-arrow">—</td>`}).join("")}<td>${number(end.end_score)}</td><td>${number(end.cumulative_score)}</td><td>${number(end.average,2)}</td><td>${esc(end.verification||"—")}</td></tr>`).join("")}</tbody></table></div>`;
 }
 async function renderScorecards() {
   if(!state.cardsLoaded&&!state.data.localMode){

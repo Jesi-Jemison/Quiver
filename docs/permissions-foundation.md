@@ -11,9 +11,9 @@ This branch starts the role foundation for the SWFA Quiver app.
 
 ## Branch changes
 
-The new migration creates an authoritative role table, defaults new Auth users to Member, maps existing allowlisted admins to Organizer without changing their current access, adds Data Mage-only role assignment with final-Data-Mage protection, and records role changes in an audit table.
+The role migrations create an authoritative role table, default new Auth users to Member, map existing allowlisted admins to Organizer without changing their current access, add Data Mage-only role assignment with final-Data-Mage protection, and record role changes in an audit table. A later branch migration restricts claim review and milestone catalogue edits to Data Mage, creates private Archer profile metadata and per-user avatar storage, and creates public-read/Data-Mage-write storage for milestone artwork. The migration also sets the requested defaults: master milestone visibility on and profile badges off.
 
-This is a foundation, not the full permission rollout. It does not yet make member records private, implement account suspension or purge, or provide the complete Data Mage user-management screen. Those require the remaining authorization policies, server-side route checks, UI work, and a reviewed production migration plan. Existing public-read behaviour is not silently changed in this branch.
+This is a foundation, not the full permission rollout. It does not yet make public snapshot records private, implement account suspension or purge, or provide the complete Data Mage user-management screen. Those require the remaining authorization policies, server-side route checks, UI work, and a reviewed production migration plan. Existing public-read behaviour is not silently changed in this branch.
 
 ## Design work underway
 
@@ -24,7 +24,7 @@ This is a foundation, not the full permission rollout. It does not yet make memb
 - Arrow distribution filters are being added for year, division and class; choosing a filter loads expanded arrow rows once and counts verified marks only.
 - Event cards use compact registration and attendance icons, with a key and Results/Scorecards entry points.
 - Archer profile claim lookup now has a searchable member selector, and claim status copy routes requests to Data Mage review.
-- The next permission tranche is the signed-in Archer Profile (including private avatar storage), Data Mage request/role manager, and milestone icon/display/badge controls. Milestone defaults are intended to be master-list ON and profile badges OFF.
+- The next implementation tranche is the signed-in Archer Profile UI and uploads, Data Mage request/role manager, and milestone icon/display/badge controls. The storage and policy foundation is in migration 004; the user-facing controls are still to be built.
 
 ## Approval and rollout boundary
 

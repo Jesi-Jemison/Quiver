@@ -1200,3 +1200,6 @@ img.member-avatar{background:none;border-radius:12px;object-fit:cover}.member-av
  .member-directory-card{padding:14px;}
  .member-directory-card-stats{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
+
+.profile-arrow-legend .baseline-series{background:#547a9f;border-top:1px dashed #547a9f;height:0;}
+.dark-mode .profile-arrow-legend .baseline-series{background:#8bb4dc;border-color:#8bb4dc;}

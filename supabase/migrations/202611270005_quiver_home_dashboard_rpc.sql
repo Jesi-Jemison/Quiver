@@ -37,7 +37,7 @@ kpis as (
   from members m cross join snapshot_date s
 ),
 year_points as (
-  select make_date(y,12,31) as point_date
+  select least(make_date(y,12,31),s.through_date) as point_date
   from snapshot_date s
   cross join lateral generate_series(
     coalesce((select min(extract(year from event_date)::integer) from public.quiver_results where score>0 and event_date is not null),extract(year from s.through_date)::integer),
@@ -59,7 +59,7 @@ month_points as (
   ) as point_date
   from snapshot_date s
   cross join lateral generate_series(
-    date_trunc('month',greatest(s.through_date - interval '23 months',s.through_date - interval '1 year'))::date,
+    date_trunc('month',s.through_date - interval '23 months')::date,
     date_trunc('month',s.through_date)::date,
     interval '1 month'
   ) month_start

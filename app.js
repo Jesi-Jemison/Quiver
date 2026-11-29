@@ -550,8 +550,8 @@ function renderMembers() {
   $("#member-search")?.addEventListener("input",e=>{state.memberQuery=e.target.value;state.memberPage=1;renderMembers();const input=$("#member-search");input.focus();input.setSelectionRange(input.value.length,input.value.length)});
   for(const [id,key] of [["member-division","division"],["member-class","class_name"],["member-gender","gender"]]){$("#"+id)?.addEventListener("change",event=>{state.memberFilters={...filters,[key]:event.target.value};state.memberPage=1;renderMembers();});}
   $("#member-active-only")?.addEventListener("change",event=>{state.memberFilters={...filters,activeOnly:event.target.checked};state.memberPage=1;renderMembers()});
-  $(".member-layout-toggle [data-member-layout]").forEach(button=>button.addEventListener("click",()=>{state.memberLayout=button.dataset.memberLayout;renderMembers()}));
-  $(".member-pagination [data-member-page]").forEach(button=>button.addEventListener("click",()=>{state.memberPage+=button.dataset.memberPage==="next"?1:-1;renderMembers();}));
+  $(".member-layout-toggle")?.addEventListener("click",event=>{const button=event.target.closest("[data-member-layout]");if(!button)return;state.memberLayout=button.dataset.memberLayout;renderMembers();});
+  $(".member-pagination")?.addEventListener("click",event=>{const button=event.target.closest("[data-member-page]");if(!button||button.disabled)return;state.memberPage+=button.dataset.memberPage==="next"?1:-1;renderMembers();});
 }
 function renderMemberProfile(memberNumber,returnMarkup=false) {
   const personalProfile=state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===memberNumber;

@@ -1,0 +1,89 @@
+// Synthetic pages shaped like Archer's Diary output. All names are fictional.
+
+export const LEAGUE_ID = 'a1111111-2222-4333-8444-555555555555'; // register (EventEnrol) id
+export const LEAGUE_RESULTS_ID = '0' + LEAGUE_ID; // results id: same GUID with a leading 0
+export const RESULTS_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+
+const selects = club => `
+<select name="ctl00$mainContent$ddlCountry" id="ctl00_mainContent_ddlCountry" onchange="javascript:setTimeout('__doPostBack(\\'ctl00$mainContent$ddlCountry\\',\\'\\')', 0)">
+  <option selected="selected" value="1">Australia</option></select>
+<select name="ctl00$mainContent$ddlState" id="ctl00_mainContent_ddlState">
+  <option value="2">Archery ACT</option><option ${club !== 'Canberra Archery Club' ? 'selected="selected"' : ''} value="3">Archery NSW</option></select>
+<select name="ctl00$mainContent$ddlClub" id="ctl00_mainContent_ddlClub">
+  ${club !== 'Canberra Archery Club'
+    ? `<option ${club === 'Shirewood Forest Archers' ? '' : 'selected="selected"'} value="40">Hilltop Archers</option><option ${club === 'Shirewood Forest Archers' ? 'selected="selected"' : ''} value="41">Shirewood Forest Archers</option>`
+    : '<option selected="selected" value="10">Canberra Archery Club</option><option value="11">Tuggeranong Archery Club</option>'}
+</select>`;
+
+function eventRow({ id, title, date, closes = '', count, entrants }) {
+  const register = entrants.length
+    ? `<table class="reg">${entrants.map(([oz, name]) => `<tr><td><img src="oz.png" alt="OzBow ${oz}"></td><td>${name}</td></tr>`).join('')}</table>`
+    : '<table class="reg"><tr><td colspan="2">No registered archers...</td></tr></table>';
+  return `<tr><td><a href="EventEnrol.aspx?id=${id}">${title}</a></td><td>${date}</td><td>${closes}</td><td>Club event</td>
+    <td>${count}${register}</td></tr>`;
+}
+
+export function upcomingPage(events, club = 'Shirewood Forest Archers') {
+  return `<!DOCTYPE html><html><head><title>Upcoming Events</title></head><body>
+<form method="post" action="./UpcomingEvents.aspx" id="aspnetForm">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="vs-${club.length}" />
+<input type="hidden" name="__EVENTVALIDATION" value="ev" />
+${selects(club)}
+<table id="ctl00_mainContent_gvEvents"><tr><th>Event</th><th>Date</th><th>Closes</th><th>Notes</th><th>Registered Archers</th></tr>
+${events.map(eventRow).join('\n')}
+</table>
+<div style="display:none"><table id="details"><tr><th>Flight</th><th>Practice</th><th>Start</th></tr></table></div>
+</form></body></html>`;
+}
+
+export const SUNDAY_ENTRANTS = [
+  ['30', 'Fletcher, Robin'], ['20', 'Arrowsmith, Kit'], ['15', 'Bowyer, Sam'], ['40', 'Quill, Jordan']
+];
+
+export const sundayUpcoming = (entrants = SUNDAY_ENTRANTS) => upcomingPage([
+  { id: LEAGUE_ID, title: 'SWFA League 42', date: '29/11/2026', closes: '29/11/2026',
+    count: `${entrants.length} (${30 - entrants.length} places left)`, entrants },
+  { id: '99999999-2222-4333-8444-555555555555', title: 'Working Bee and AGM', date: '06/12/2026', count: '0', entrants: [] },
+  { id: '88888888-2222-4333-8444-555555555555', title: 'SWFA League 43', date: '13/12/2026', count: '0', entrants: [] }
+]);
+
+const HEAD_2026 = ['Archer', 'Gender', 'Club', 'Class', 'Division', 'Round', 'Dist 1', 'Score', 'Average', 'Dist 2', 'Score', 'Average',
+  'Total', 'Average', 'Rating', '% GMB', 'Classification'];
+
+function resultsTable(headers, rows, scorecards = false) {
+  return `<table class="results"><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>
+${rows.map((r, i) => `<tr>${r.map((c, j) => `<td>${j === 0 && scorecards ? `<a href="ViewScoresheet.aspx?eid=${RESULTS_ID}&amp;fid=1&amp;aid=${i + 1}">${c}</a>` : c}</td>`).join('')}</tr>`).join('\n')}
+</table>`;
+}
+
+export function resultsPage(tables, title = 'SWFA League 42') {
+  return `<html><head><title>${title}</title></head><body><h2>${title}</h2>${tables.join('\n')}</body></html>`;
+}
+
+/** Day-of snapshot: rows exist, no scores. */
+export const preEventResults = () => resultsPage([resultsTable(HEAD_2026, [
+  ['Robin Fletcher', 'F', 'Shirewood Forest Archers', 'Open', 'Recurve', 'WA 60/900', '50m', '', '', '40m', '', '', '0', '', '', '', ''],
+  ['Kit Arrowsmith', 'M', 'Shirewood Forest Archers', 'Open', 'Compound', 'WA 60/900', '50m', '', '', '40m', '', '', '', '', '', '', '']
+])]);
+
+export const finalResults = ({ robinTotal = 512 } = {}) => resultsPage([
+  resultsTable(HEAD_2026, [
+    ['Robin Fletcher', 'F', 'Shirewood Forest Archers', 'Open', 'Recurve', 'WA 60/900', '50m', String(robinTotal - 270), '7.83', '40m', '270', '9.00', String(robinTotal), '8.53', '61', '72.1', 'A3'],
+    ['Kit Arrowsmith', 'M', 'Shirewood Forest Archers', 'Open', 'Compound', 'WA 60/900', '50m', '300', '10.00', '40m', '290', '9.67', '590', '9.83', '88', '95.0', 'MB']
+  ], true),
+  resultsTable(HEAD_2026, [
+    ['Sam Bowyer', 'M', 'Shirewood Forest Archers', 'U16', 'Barebow', 'Junior 30m', '30m', '250', '8.33', '20m', '260', '8.67', '510', '8.50', '55', '70.0', 'B2'],
+    ['Alex Newbie', 'F', 'Shirewood Forest Archers', 'Open', 'Longbow', 'Junior 30m', '30m', '150', '5.00', '20m', '170', '5.67', '320', '5.33', '20', '40.0', 'n/a']
+  ])
+]);
+
+/** 2022–2024 style: one distance plus a handicap block. */
+export const handicapResults = () => resultsPage([resultsTable(
+  ['Archer', 'Gender', 'Club', 'Class', 'Division', 'Round', 'Dist 1', 'Score', 'Average', 'Actual', 'Handicap', 'Allowed', 'Total', 'Average', 'Rating', '% GMB', 'Classification'],
+  [['Robin Fletcher', 'F', 'Shirewood Forest Archers', 'Open', 'Recurve', 'Short Canberra', '30m', '600', '8.33', '600', '40', '120', '720', '8.33', '50', '60', 'B1']]
+)], 'League 12 2023');
+
+export const unknownLayoutResults = () => resultsPage([resultsTable(
+  ['Archer', 'Division', 'Round', 'Dist 1', 'Score', 'Bonus', 'Total'],
+  [['Robin Fletcher', 'Recurve', 'Novelty', '20m', '200', '5', '205']]
+)], 'Novelty shoot');

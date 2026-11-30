@@ -1,0 +1,125 @@
+// Parser for archersdiary.com/UpcomingEvents.aspx (after the club filter is applied).
+// Each event has a register link (EventEnrol.aspx?id=<guid>), a date, an optional
+// closing date, notes, and a "Registered Archers" list of [OzBow value, "Surname, Given"].
+// Register lists carry names only — no gender, class or division.
+
+import { clean, dataRows, headerRow, parseHtml, rowTexts } from './html.mjs';
+import { parseDate } from './dates.mjs';
+import { eventGuid } from './hash.mjs';
+
+export const UPCOMING_PARSER_VERSION = 'quiver-upcoming-1';
+
+const ENROL = /EventEnrol\.aspx\?(?:[^"'#]*&)?id=(0?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+const OZBOW = /^(?:oz\s*bow\s*)?(\d{1,3})(?:\s*m)?$/i;
+const NO_ENTRANTS = /^no registered archers/i;
+
+export class UpcomingReview extends Error {}
+
+function enrolId(href) {
+  return eventGuid(href.match(ENROL)?.[1]);
+}
+
+function registerRows(table) {
+  const rows = dataRows(table);
+  if (!rows.length) return null;
+  if (rows.length === 1 && rows[0].cells.length <= 2 && NO_ENTRANTS.test(rowTexts(rows[0]).join(' ').trim())) return [];
+  const entrants = [];
+  for (const row of rows) {
+    const texts = rowTexts(row);
+    if (texts.length !== 2) return null;
+    const oz = texts[0].match(OZBOW);
+    if (!oz || !texts[1]) return null;
+    entrants.push({ ozbow: Number(oz[1]), name: texts[1] });
+  }
+  return entrants;
+}
+
+function countFromText(text) {
+  const t = clean(text);
+  const places = t.match(/(\d+)\s*\(\s*(\d+)\s*places?\s*left\s*\)/i);
+  if (places) return { registered: Number(places[1]), placesLeft: Number(places[2]) };
+  const lone = t.match(/^(\d+)\b/);
+  return lone ? { registered: Number(lone[1]), placesLeft: null } : { registered: null, placesLeft: null };
+}
+
+function columnIndex(headers, pattern) {
+  return headers.findIndex(h => pattern.test(h));
+}
+
+/**
+ * Returns { events: [...], issues: [...] }. Every event carries its own
+ * register; issues explain anything that could not be read with certainty.
+ */
+export function parseUpcomingEvents(html, { sourceUrl = 'https://archersdiary.com/UpcomingEvents.aspx' } = {}) {
+  const page = parseHtml(html);
+  const issues = [];
+  const events = new Map();
+
+  // 1. Event rows: any table row holding a register link.
+  for (const table of page.tables) {
+    const header = headerRow(table);
+    const headers = header ? rowTexts(header).map(h => h.toLowerCase()) : [];
+    const col = {
+      date: columnIndex(headers, /^date$/), closes: columnIndex(headers, /^closes?/),
+      notes: columnIndex(headers, /^notes?$/), registered: columnIndex(headers, /registered/)
+    };
+    for (const row of dataRows(table)) {
+      const enrol = row.cells.flatMap(c => c.links).find(l => enrolId(l.href));
+      if (!enrol) continue;
+      const id = enrolId(enrol.href);
+      if (events.has(id)) continue;
+      const texts = rowTexts(row);
+      const dates = texts.map(parseDate);
+      const date = col.date >= 0 ? parseDate(texts[col.date]) : dates.find(Boolean) ?? null;
+      const closes = col.closes >= 0 ? parseDate(texts[col.closes]) : dates.filter(Boolean)[1] ?? null;
+      const registeredCell = col.registered >= 0 ? row.cells[col.registered] : row.cells.at(-1);
+      events.set(id, {
+        source: 'archersdiary', sourceEventId: id, enrolUrl: new URL(enrol.href, sourceUrl).href,
+        title: enrol.text || texts[0], date, closes,
+        notes: col.notes >= 0 ? texts[col.notes] || null : null,
+        ...countFromText(registeredCell?.text ?? ''),
+        entrants: null, linkPosition: enrol.position, nestedTables: registeredCell?.tables ?? []
+      });
+      if (!date) issues.push({ code: 'upcoming_date_unreadable', sourceEventId: id, detail: texts.join(' | ') });
+    }
+  }
+
+  // 2. Register tables: nested in the event's cell, or the next ones after its link.
+  const ordered = [...events.values()].sort((a, b) => a.linkPosition - b.linkPosition);
+  for (const table of page.tables) {
+    const entrants = registerRows(table);
+    if (entrants === null) continue;
+    const owner = ordered.find(e => e.nestedTables.includes(table.index)) ??
+      ordered.filter(e => e.linkPosition < table.position).at(-1);
+    if (!owner) { issues.push({ code: 'register_without_event', detail: `table ${table.index}` }); continue; }
+    if (owner.entrants && owner.entrants.length) {
+      issues.push({ code: 'register_ambiguous', sourceEventId: owner.sourceEventId, detail: `extra table ${table.index}` });
+      continue;
+    }
+    owner.entrants = entrants;
+  }
+
+  for (const event of ordered) {
+    delete event.linkPosition;
+    delete event.nestedTables;
+    if (event.entrants === null) {
+      event.entrants = [];
+      if (event.registered) issues.push({ code: 'register_missing', sourceEventId: event.sourceEventId,
+        detail: `page says ${event.registered} registered, no list found` });
+    }
+    if (event.registered !== null && event.registered !== event.entrants.length) {
+      issues.push({ code: 'register_count_mismatch', sourceEventId: event.sourceEventId,
+        detail: `page says ${event.registered}, list has ${event.entrants.length}` });
+    }
+    const seen = new Set();
+    for (const entrant of event.entrants) {
+      const k = entrant.name.toLowerCase();
+      if (seen.has(k)) issues.push({ code: 'register_duplicate_name', sourceEventId: event.sourceEventId, detail: entrant.name });
+      seen.add(k);
+    }
+  }
+
+  const club = page.selects.find(s => /club/i.test(s.id + s.name));
+  const selectedClub = club?.options.find(o => o.value === club.value)?.text ?? null;
+  return { parserVersion: UPCOMING_PARSER_VERSION, selectedClub, events: ordered, issues };
+}

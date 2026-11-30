@@ -309,6 +309,7 @@ function setData(meta, snapshot) {
   $("#my-archer-nav").classList.toggle("hidden", !state.session || state.data.localMode);
   $("#database-nav").classList.toggle("hidden", !state.isDataMage || state.data.localMode);
   for(const id of ["members-nav","milestones-nav","coverage-nav"]) $("#"+id).classList.toggle("hidden",!canManageClubRecords() || state.data.localMode);
+  $("#lab-nav")?.classList.toggle("hidden", !state.session || !["organizer","data_mage"].includes(state.currentRole) || state.data.localMode);
   $("#data-mage-nav").classList.toggle("hidden", !state.isDataMage || state.data.localMode);
   render();
 }
@@ -1004,6 +1005,15 @@ async function saveMilestoneBadge(input) {
     Object.assign(rule,saved[0]);renderMilestones();notify("Milestone badge saved.");
   } catch(error) {input.value=previous;input.disabled=false;notify(error.message);}
 }
+async function labRpc(name,payload,write=false){
+  if(!state.session||!["organizer","data_mage"].includes(state.currentRole))throw Error("Organiser or Data Mage sign-in required.");
+  if(!["quiver_lab_read","quiver_lab_review_event","quiver_lab_save_draft","quiver_ingest_request"].includes(name))throw Error("Unsupported club lab operation.");
+  if(write)requireWritableBackend();
+  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)});
+  if(!response.ok){let data;try{data=await response.json();}catch{}throw Error(data?.message||"Private lab request failed.");}
+  return response.json();
+}
+async function renderLabWorkspace(){await globalThis.QuiverLabWorkspace.render({state,content,esc,rpc:labRpc,notify});}
 async function renderIntelligenceWorkspace(){
  await globalThis.QuiverWorkspace.render({state,content,esc,number,dateLabel,rpc:adminRpc,loadTable,notify,
  milestoneEvidence:derivedMilestoneEvidence,
@@ -1186,7 +1196,7 @@ async function createCalendarEvent(e){e.preventDefault();try{requireWritableBack
 async function toggleCalendarResponse(button){try{requireWritableBackend();}catch(error){notify(error.message);return;}if(!state.session)return;const field=button.dataset.field;const eventId=button.dataset.id;const prior=(state.calendarResponses||[]).find(x=>x.event_id===eventId);const payload={user_id:state.session.user.id,event_id:eventId,pinned:field==="pinned"?!prior?.pinned:!!prior?.pinned,attending:field==="attending"?!prior?.attending:!!prior?.attending};const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_responses?on_conflict=user_id,event_id`;const res=await fetch(url,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not update your calendar RSVP.");return;}state.calendarResponses=[...(state.calendarResponses||[]).filter(x=>x.event_id!==eventId),...(await res.json())];renderCalendar();}
 function render() {
   if (!state.data) return;
-  const restricted=["members","milestones","coverage"].includes(state.view);
+  const restricted=["members","milestones","coverage"].includes(state.view)||state.view.startsWith("lab-");
   const ownProfile=state.view==="member-detail"&&state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===state.selectedMember;
   if((restricted&&!canManageClubRecords())||(state.view==="member-detail"&&!canManageClubRecords()&&!ownProfile)){state.view="overview";notify("This page is available to Organizers and Data Mages.");}
   $("#back-button")?.classList.toggle("hidden",!state.navigationHistory.length);
@@ -1199,6 +1209,7 @@ function render() {
   });
   if (state.view==="overview") renderOverview();
   else if(state.view==="calendar")renderCalendar();
+  else if(state.view.startsWith("lab-"))void renderLabWorkspace();
   else if(state.view==="data-intelligence")void renderIntelligenceWorkspace();
   else if (state.view==="members") renderMembers();
   else if (state.view==="member-detail") renderMemberProfile(state.selectedMember);
@@ -1316,7 +1327,7 @@ async function navigate(view,preserveSelection=false) {
   if(!state.poppingHistory&&state.view!==view){state.navigationHistory.push({view:state.view,selectedMember:state.selectedMember,selectedEvent:state.selectedEvent,selectedCard:state.selectedCard});if(state.navigationHistory.length>30)state.navigationHistory.shift();}
   if(!preserveSelection){state.selectedMember=null;state.selectedEvent=null;}
   state.view=view;
-  const restricted=["members","milestones","coverage"].includes(view);
+  const restricted=["members","milestones","coverage"].includes(view)||view.startsWith("lab-");
   const databaseDenied=view==="database"&&!state.isDataMage;
   const ownProfile=view==="member-detail"&&state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===state.selectedMember;
   if((restricted&&!canManageClubRecords())||databaseDenied||(view==="member-detail"&&!canManageClubRecords()&&!ownProfile)){state.view="overview";render();notify(databaseDenied?"Database access is restricted to Data Mages.":"This page is available to Organizers and Data Mages.");return;}

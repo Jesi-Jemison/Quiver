@@ -23,3 +23,5 @@ The separate Club points form has fields for attendance, first/second/third, mos
 ## Verification
 
 The Node suite contains 72 passing tests, including new weighting arithmetic, rule overlap, unchanged source scores, date/group matching, invalid inputs, rating evidence and isolated demo state. Source syntax checks are run before publishing. Browser interaction checks are recorded in the handoff where available. Existing hosted-save and official-rule activation gates from `IMPORT_LAB_PILOT.md` remain.
+
+Browser verification: the integrated preview loaded with the original sidebar; adding a 60+ rule with multiplier 1.10 changed six sample results for one archer (544 to 598.4 in the latest shoot). Saving a draft showed confirmation and the saved draft card. The existing Members page then loaded all six fictional archers.

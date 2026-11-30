@@ -26,7 +26,7 @@
    const factor=matched.length?(plan.combine==='largest'?Math.max(...matched.map(r=>Number(r.factor))):matched.reduce((n,r)=>n*Number(r.factor),1)):1;
    const weighted=base*factor;
    if(!Number.isFinite(weighted)||!Number.isFinite(factor))throw Error('The combined multiplier is too large. Reduce the weightings.');
-   output.push({...row,base,factor,weighted,difference:weighted-base,matched:matched.map(r=>({...r,factor:Number(r.factor)})),explanation:matched.length?matched.map(r=>GROUPS[r.field]+': '+r.value+' x '+Number(r.factor)).join(plan.combine==='multiply'?' � ':'; '):'No matching rule; unchanged'});
+   output.push({...row,base,factor,weighted,difference:weighted-base,matched:matched.map(r=>({...r,factor:Number(r.factor)})),explanation:matched.length?matched.map(r=>GROUPS[r.field]+': '+r.value+' x '+Number(r.factor)).join(plan.combine==='multiply'?' - ':'; '):'No matching rule; unchanged'});
   }
   return {rows:output,excluded,affected:output.filter(r=>r.factor!==1).length,members:new Set(output.filter(r=>r.factor!==1).map(r=>r.member_number)).size,version:'quiver-weightings-preview-1'};
  }

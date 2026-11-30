@@ -2,7 +2,7 @@
 
 This iteration replaces the standalone lab demonstration with a scoring preview inside the existing Quiver shell. Open `/?labDemo=1&labView=lab-rules` on the feature deployment. The former `/lab-preview` route redirects there.
 
-The original dashboard, navigation and sign-in remain in place. Demo mode passes fictional shooting history and an in-memory draft store only to the new scoring workspace. It does not change the real user's account, role, session or database access. Existing sections continue to use their normal permissions. The preview banner distinguishes sample scoring data from the original dashboard.
+The original dashboard shell and browsing routes remain in place. Explicit demo mode loads a complete fictional snapshot before any database configuration or authentication request. It exposes sample organiser browsing, while admin/database writes remain unavailable. Six fictional members, six events, 36 cards and 540 reconciled ends allow Home, Members, Events, Calendar, scorecards and the scoring tools to be explored together. Demo permissions are local UI fixtures with no credentials or backend. Normal mode and real accounts keep their existing permission checks. The banner labels every screen as sample data; it does not connect to production.
 
 ## Weightings
 

@@ -309,7 +309,7 @@ function setData(meta, snapshot) {
   $("#account-avatar").classList.toggle("hidden", !state.session);
   $("#my-archer-nav").classList.toggle("hidden", !state.session || state.data.localMode);
   $("#database-nav").classList.toggle("hidden", !state.isDataMage || state.data.localMode);
-  for(const id of ["members-nav","milestones-nav","coverage-nav"]) $("#"+id).classList.toggle("hidden",!canManageClubRecords() || state.data.localMode);
+  for(const id of ["members-nav","milestones-nav","coverage-nav"]) $("#"+id).classList.toggle("hidden",!canManageClubRecords() || (state.data.localMode&&!labDemoEnabled()));
   $("#lab-nav")?.classList.toggle("hidden", !labDemoEnabled()&&(!state.session || !["organizer","data_mage"].includes(state.currentRole) || state.data.localMode));
   $("#lab-demo-banner")?.classList.toggle("hidden",!labDemoEnabled());
   $("#data-mage-nav").classList.toggle("hidden", !state.isDataMage || state.data.localMode);
@@ -1522,6 +1522,12 @@ async function start() {
     if(action==="card"){const card=state.data.scorecards?.find(c=>String(c.card_id)===String(target.dataset.card));void openScorecardModal(card);}
     if(action==="db-row"){state.dbSelected=Number(target.dataset.row);renderDatabase();}
   });
+  if(labDemoEnabled()){
+    state.config={supabaseUrl:"",supabaseAnonKey:"",writeEnabled:false};
+    state.session=null;state.isAdmin=true;state.isDataMage=false;state.currentRole="organizer";
+    state.cardsLoaded=true;state.view=globalThis.QuiverLabDemo.initialView;
+    const snapshot=globalThis.QuiverLabDemo.snapshot();setData(snapshot.meta,snapshot);return;
+  }
   if (["localhost","127.0.0.1"].includes(location.hostname)) {
     try { await localStart(); return; } catch { /* fall through to hosted configuration */ }
   }

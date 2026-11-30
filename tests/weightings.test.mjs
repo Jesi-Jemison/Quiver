@@ -33,5 +33,6 @@ test('preview integration keeps synthetic staff separate from real user roles',a
  const source=fs.readFileSync(new URL('../lab-preview.js',import.meta.url),'utf8');let call;
  const ctx=vm.createContext({URLSearchParams,location:{search:'?labDemo=1&labView=lab-rules'},crypto:{randomUUID:()=> 'synthetic-id'},structuredClone,Date,QuiverLabWorkspace:{render:async c=>{call=c;}}});
  vm.runInContext(source,ctx);assert.equal(ctx.QuiverLabDemo.enabled,true);await ctx.QuiverLabDemo.render({view:'lab-rules',content:{},esc:String,notify(){}});assert.equal(call.state.currentRole,'organizer');const p=await call.rpc('quiver_lab_read',{p_kind:'results',p_from:null,p_to:null,p_offset:0});assert.equal(p.rows.length,36);assert.match(p.rows[0].member_name,/Example/);
+ const fixture=ctx.QuiverLabDemo.snapshot();assert.equal(fixture.members.length,6);assert.equal(fixture.events.length,6);assert.equal(fixture.scorecards.length,36);assert.equal(fixture.ends.length,540);for(const r of fixture.results){const id='card-'+r.result_id;assert.equal(fixture.ends.filter(e=>e.card_id===id).reduce((n,e)=>n+e.end_score,0),r.score);}
  const off=vm.createContext({URLSearchParams,location:{search:''},Date});vm.runInContext(source,off);assert.equal(off.QuiverLabDemo.enabled,false);
 });

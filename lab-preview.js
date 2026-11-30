@@ -19,6 +19,15 @@ const cards=results.map(r=>({card_id:'card-'+r.result_id,member_number:r.member_
 const quality=[{issue_id:'demo-heading',issue:'Section heading needs club division review',event_date:'2026-11-22',evidence:'Example: DIV 3 Newcastle is retained as source evidence.'},{issue_id:'demo-face',issue:'Target face not recorded',event_date:'2026-10-18',evidence:'Missing is kept separate from inferred reference values.'},{issue_id:'demo-card',issue:'Partial scorecard needs review',event_date:'2026-09-20',evidence:'Earlier complete observations remain available.'}];
 const runs=[{run_id:'demo-run-complete',status:'successful',attempts:1,created_at:'2026-11-22T08:30:00+11:00',finished_at:'2026-11-22T08:31:00+11:00',error_code:null,report:{pages:8,publication:'Private source review only'}},{run_id:'demo-run-partial',status:'partial',attempts:1,created_at:'2026-11-15T08:30:00+11:00',finished_at:'2026-11-15T08:31:00+11:00',error_code:null,report:{pages:5,review_cases:1}}];
 const policies=[];
+function snapshot(){
+ const ends=[],scorecards=[];
+ for(const r of results){let cumulative=0;const marks=Array.from({length:90},(_,i)=>Math.floor(r.score/90)+(i<r.score%90?1:0));
+  const id='card-'+r.result_id;scorecards.push({card_id:id,member_number:r.member_number,member_name:r.member_name,event_key:r.event_key,event_date:r.event_date,event_name:r.event_name,reported_end_count:15,expanded_end_count:15,verified_end_count:15,ends_needing_review:0,scorecard_urls:[],link_method:'Fictional preview data'});
+  for(let e=0;e<15;e++){const values=marks.slice(e*6,e*6+6),sum=values.reduce((a,b)=>a+b,0);cumulative+=sum;const end={end_id:id+'-end-'+e,card_id:id,member_number:r.member_number,round_name:r.round_name,distance:String(r.distance_m),target:'WA 122 cm',end_number:e+1,end_score:sum,cumulative_score:cumulative,average:sum/6,verification:'Verified',line_number:e+1};values.forEach((v,i)=>end['arrow_'+(i+1)]=String(v));ends.push(end);}
+ }
+ const members=archers.map(a=>{const own=results.filter(r=>r.member_number===a.member),points=own.reduce((n,r)=>n+r.score,0),distribution={};for(const e of ends.filter(e=>e.member_number===a.member))for(let i=1;i<=6;i++)distribution[e['arrow_'+i]]=(distribution[e['arrow_'+i]]||0)+1;return{member_number:a.member,name:a.name,original_name:a.name,activity_status:'Active',lifetime_attended_events:6,registered_no_shows:0,first_attended:dates[0],last_attended:dates[5],last_division:a.bow,most_common_division:a.bow,last_class:a.class_name,last_gender:a.gender,last_round:a.round,verified_arrows:540,average_arrow_score:points/540,overall_accuracy:points/5400,accuracy_percent:points/54,verified_x:0,score_distribution:distribution,source_kind:'Fictional preview data'};});
+ return {meta:{snapshot_through:'2026-11-22',member_count:6},localMode:true,members,events:events.map(e=>({...e,registered_count:6,attended_count:6,no_show_count:0,divisions:{Recurve:4,'Barebow Recurve':1,Compound:1},rounds:{Newcastle:4,Darwin:1,Grange:1}})),results:structuredClone(results),scorecards,ends,milestone_catalogue:[],milestones:[],coverage:[{year:'2026',captured_event_records:6,events_with_results:6,result_rows:36,positive_result_rows:36,scorecards:36,expanded_ends:540}],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:structuredClone(quality)};
+}
 const state={session:{user:{id:'synthetic-demo'}},currentRole:'organizer',view:'lab-performance',data:{localMode:false,meta:{snapshot_through:'2026-11-22'}}};
 let content,esc,notify;
 async function rpc(name,p){
@@ -45,6 +54,7 @@ async function rpc(name,p){
 }
 const params=new URLSearchParams(location.search),requested=params.get('labView');
 globalThis.QuiverLabDemo={
+ snapshot,
  enabled:params.get('labDemo')==='1',
  initialView:/^lab-(imports|performance|league|awards|handicaps|rules)$/.test(requested||'')?requested:'lab-rules',
  async render(ctx){content=ctx.content;esc=ctx.esc;notify=ctx.notify;state.view=ctx.view;await globalThis.QuiverLabWorkspace.render({state,content,esc,rpc,notify});}

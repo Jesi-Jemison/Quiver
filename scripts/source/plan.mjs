@@ -8,8 +8,9 @@
 //    registrations, and only become results once scores are published.
 //  - Never generate a member number for a new name; new archers go to review.
 
+import { cardId, mapScorecard } from './cards.mjs';
 import { classifyListing } from './classify.mjs';
-import { eventGuid } from './hash.mjs';
+import { eventGuid, sha256 } from './hash.mjs';
 import { displayName, nameKey } from './names.mjs';
 
 export const PLANNER_VERSION = 'quiver-source-plan-1';
@@ -113,8 +114,30 @@ const STATUS_ATTENDED = 'Attended';
 const STATUS_NO_SHOW = 'Registered, did not attend';
 const COMPARED = ['status', 'score', 'division', 'class_name', 'gender', 'round_name', 'scorecard_url'];
 
-/** A results page → proposed quiver_results rows (inserts/updates), held rows and review items. */
-export function planResults(parsed, quiver, listing, { today } = {}) {
+export const resultId = (eventKey, memberNumber, round, division) =>
+  sha256(['quiver-source', 'result', eventKey, memberNumber, round ?? '', division ?? ''].join('|')).slice(0, 24);
+
+/**
+ * A results page → proposed quiver_results rows (inserts/updates), scorecards and
+ * ends, held rows and review items.
+ * @param cards optional Map(scorecard URL → parseScorecardHtml output, or { error })
+ */
+export function planResults(parsed, quiver, listing, { today, cards = new Map() } = {}) {
+  const knownCards = new Set((quiver.scorecards ?? []).flatMap(c => [c.scorecard_url, ...(c.scorecard_urls ?? [])]).filter(Boolean));
+  const addCard = (resultRow, sourceName) => {
+    const url = resultRow.scorecard_url;
+    if (!url || knownCards.has(url)) return null;
+    const parsedCard = cards.get(url);
+    if (!parsedCard) return { action: 'scorecard_not_fetched', scorecard_url: url, member_number: resultRow.member_number };
+    if (parsedCard.error) {
+      review.push({ code: 'scorecard_parse_failed', detail: `${resultRow.member_name}: ${parsedCard.error}` });
+      return { action: 'scorecard_parse_failed', scorecard_url: url, member_number: resultRow.member_number, error: parsedCard.error };
+    }
+    const mapped = mapScorecard(parsedCard, resultRow, { scorecardUrl: url, sourceName });
+    review.push(...mapped.review);
+    knownCards.add(url);
+    return { action: 'insert_scorecard', card_id: cardId(url), card: mapped.card, ends: mapped.ends, result_stats: mapped.resultStats };
+  };
   const index = memberIndex(quiver);
   const { event, method, review: eventReview } = matchEvent(quiver, listing);
   const review = parsed.reviews.map(r => ({ code: r.code, detail: `${r.detail} (table ${r.tableIndex})` }));
@@ -151,8 +174,18 @@ export function planResults(parsed, quiver, listing, { today } = {}) {
     }
     const candidates = existing.filter(r => r.member_number === archer.member_number && !matched.has(r.result_id));
     const current = candidates.find(r => r.round_name === row.round && r.division === row.division) ?? (candidates.length === 1 ? candidates[0] : null);
-    if (!current) { changes.push({ action: 'insert_result', row: proposed }); continue; }
+    if (!current) {
+      proposed.result_id = resultId(proposed.event_key, proposed.member_number, proposed.round_name, proposed.division);
+      proposed.year = String(eventDate ?? '').slice(0, 4) || null;
+      const card = addCard(proposed, row.archer);
+      if (card?.result_stats) Object.assign(proposed, card.result_stats);
+      changes.push({ action: 'insert_result', row: proposed });
+      if (card) changes.push(card);
+      continue;
+    }
     matched.add(current.result_id);
+    const card = addCard({ ...current, ...proposed, result_id: current.result_id }, row.archer);
+    if (card) changes.push(card);
     const diff = {};
     for (const f of COMPARED) {
       const a = current[f] ?? null;
@@ -167,6 +200,14 @@ export function planResults(parsed, quiver, listing, { today } = {}) {
     if (!matched.has(r.result_id) && !changes.some(c => c.row?.member_number === r.member_number)) {
       review.push({ code: 'result_missing_from_source', detail: `${r.member_name} (${r.result_id}) is in Quiver but not on the source page` });
     }
+  }
+  // Event totals follow the page once results are published (held new archers count too).
+  const shown = changes.filter(c => c.row || c.action === 'unchanged' || c.action === 'update_result');
+  const attendedNow = rows.filter(r => r.state === 'scored').length;
+  if (event && !held && shown.length) {
+    const next = { registered_count: shown.length, attended_count: attendedNow, no_show_count: shown.length - attendedNow };
+    const from = { registered_count: event.registered_count ?? 0, attended_count: event.attended_count ?? 0, no_show_count: event.no_show_count ?? 0 };
+    if (Object.keys(next).some(k => Number(from[k]) !== next[k])) changes.push({ action: 'update_event_counts', event_key: event.event_key, from, to: next });
   }
   const counts = {};
   for (const c of changes) counts[c.action] = (counts[c.action] ?? 0) + 1;

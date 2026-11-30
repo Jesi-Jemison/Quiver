@@ -21,13 +21,15 @@ import { planResults, planUpcoming } from './source/plan.mjs';
 import { loadQuiver } from './source/quiver-data.mjs';
 import { parseResultsPage } from './source/results.mjs';
 import { parseUpcomingEvents } from './source/upcoming.mjs';
+import { parseScorecardHtml } from './source/scorecard.mjs';
 
 const PRIVATE = resolve(process.env.QUIVER_PRIVATE_DIR ?? '.private-data/source-updates');
 const { positionals: [command], values } = parseArgs({
   allowPositionals: true,
   options: {
     html: { type: 'string' }, url: { type: 'string' }, quiver: { type: 'string' }, 'event-id': { type: 'string' },
-    date: { type: 'string' }, title: { type: 'string' }, today: { type: 'string' }, 'show-names': { type: 'boolean', default: false }
+    date: { type: 'string' }, title: { type: 'string' }, today: { type: 'string' }, 'show-names': { type: 'boolean', default: false },
+    'no-scorecards': { type: 'boolean', default: false }
   }
 });
 const today = values.today ?? sydneyToday();
@@ -83,15 +85,29 @@ async function upcoming() {
 
 async function results() {
   let html;
-  let url = values.url;
+  const url = values.url;
+  const session = new Session({ captureDir: join(PRIVATE, 'captures') });
   if (values.html) html = await readFile(values.html, 'utf8');
-  else if (url) html = await fetchResultsPage(new Session({ captureDir: join(PRIVATE, 'captures') }), url);
+  else if (url) html = await fetchResultsPage(session, url);
   else throw new Error('results needs --url or --html');
   const id = values['event-id'] ?? (url ? new URL(url).searchParams.get('id') : null);
   const parsed = parseResultsPage(html, { sourceUrl: url ?? HOST });
-  const plan = planResults(parsed, await quiverRecords(),
-    { sourceEventId: id, date: values.date ?? null, title: values.title ?? parsed.title, url }, { today });
-  plan.source = { page: values.html ?? url, sha256: sha256(html) };
+  const records = await quiverRecords();
+  const listing = { sourceEventId: id, date: values.date ?? null, title: values.title ?? parsed.title, url };
+  let plan = planResults(parsed, records, listing, { today });
+  // Fetch only the scoresheets Quiver doesn't already have, then plan again with them.
+  const wanted = plan.changes.filter(c => c.action === 'scorecard_not_fetched').map(c => c.scorecard_url);
+  if (wanted.length && url && !values['no-scorecards']) {
+    const cards = new Map();
+    for (const cardUrl of wanted) {
+      const u = new URL(cardUrl);
+      if (u.origin !== HOST || !/^\/ViewScoresheet\.aspx$/i.test(u.pathname)) { cards.set(cardUrl, { error: 'not an Archer\'s Diary scoresheet URL' }); continue; }
+      try { cards.set(cardUrl, parseScorecardHtml(await session.request(u.href, { referer: url }))); }
+      catch (error) { cards.set(cardUrl, { error: error.message }); }
+    }
+    plan = planResults(parsed, records, listing, { today, cards });
+  }
+  plan.source = { page: values.html ?? url, sha256: sha256(html), requests: session.captures.length, captures: session.captures };
   const path = await save(`results-${(id ?? 'unknown').slice(0, 9)}-${Date.now()}.json`, plan);
   console.log(`${plan.title} (${plan.date ?? 'date unknown'}) → Quiver event ${plan.quiver_event_key ?? 'not found'} (${plan.event_match})`);
   console.log(`Status: ${plan.kind_status.kind}/${plan.kind_status.status} — ${plan.kind_status.reason}`);

@@ -7,15 +7,18 @@ import { applyFilters, Session, UPCOMING_FILTERS } from '../scripts/source/fetch
 import { classifyHeaders, LayoutReview, parseResultsPage } from '../scripts/source/results.mjs';
 import { parseUpcomingEvents } from '../scripts/source/upcoming.mjs';
 import { planResults, planUpcoming } from '../scripts/source/plan.mjs';
+import { parseScorecardHtml } from '../scripts/source/scorecard.mjs';
+import { applyOperations, buildOperations, registrationId } from '../scripts/source/apply.mjs';
 import {
-  finalResults, handicapResults, LEAGUE_ID, LEAGUE_RESULTS_ID, preEventResults, sundayUpcoming, unknownLayoutResults, upcomingPage
+  SUNDAY_ENTRANTS, finalResults, handicapResults, LEAGUE_ID, LEAGUE_RESULTS_ID, preEventResults, sundayUpcoming, unknownLayoutResults, upcomingPage
 } from './fixtures/source-pages.mjs';
+const SUNDAY_THREE = [['30', 'Fletcher, Robin'], ['20', 'Arrowsmith, Kit'], ['15', 'Bowyer, Sam']];
 
 // Fictional Quiver records shaped like public.quiver_* rows.
 const quiver = () => ({
   events: [
     { event_key: 'k41', event_date: '2026-11-22', event_name: 'SWFA League 41', event_id: '0b2222222-2222-4333-8444-555555555555', registered_count: 3 },
-    { event_key: 'k42', event_date: '2026-11-29', event_name: 'SWFA League 42', event_id: LEAGUE_RESULTS_ID, registered_count: 0 },
+    { event_key: 'k42', event_date: '2026-11-29', event_name: 'SWFA League 42', event_id: LEAGUE_RESULTS_ID, registered_count: 0, attended_count: 0, no_show_count: 0 },
     { event_key: 'k43', event_date: '2026-12-13', event_name: 'SWFA League 43', event_id: '0c3333333-2222-4333-8444-555555555555', registered_count: 0 }
   ],
   members: [
@@ -96,7 +99,8 @@ test('published results become proposed quiver_results rows; unknown archers are
   const plan = planResults(parseResultsPage(finalResults()), quiver(),
     { sourceEventId: LEAGUE_RESULTS_ID, title: 'SWFA League 42', date: '2026-11-29', url: `https://archersdiary.com/ViewResults.aspx?id=${LEAGUE_RESULTS_ID}` },
     { today: '2026-11-30' });
-  assert.deepEqual(plan.counts, { insert_result: 3, hold_new_archer: 1 });
+  assert.deepEqual(plan.counts, { insert_result: 3, scorecard_not_fetched: 2, hold_new_archer: 1, update_event_counts: 1 });
+  assert.deepEqual(plan.changes.at(-1).to, { registered_count: 4, attended_count: 4, no_show_count: 0 });
   const robin = plan.changes.find(c => c.row?.member_number === '100001').row;
   assert.equal(robin.status, 'Attended');
   assert.equal(robin.score, 512);
@@ -110,7 +114,7 @@ test('replaying unchanged results proposes nothing; a corrected score is an upda
   const first = planResults(parseResultsPage(finalResults()), records, { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
   for (const [i, c] of first.changes.filter(c => c.action === 'insert_result').entries()) records.results.push({ result_id: `n${i}`, ...c.row });
   const replay = planResults(parseResultsPage(finalResults()), records, { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
-  assert.deepEqual(replay.counts, { unchanged: 3, hold_new_archer: 1 });
+  assert.deepEqual(replay.counts, { unchanged: 3, scorecard_not_fetched: 2, hold_new_archer: 1, update_event_counts: 1 });
   const corrected = planResults(parseResultsPage(finalResults({ robinTotal: 520 })), records, { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
   const update = corrected.changes.find(c => c.action === 'update_result');
   assert.deepEqual(update.diff.score, { from: 512, to: 520 });
@@ -146,4 +150,107 @@ test('html reader tolerates unclosed cells and keeps nested tables separate', ()
   const page = parseHtml('<table><tr><td>A<td>B<table><tr><td>inner</table></td></tr></table>');
   assert.deepEqual(page.tables[0].rows[0].cells.map(c => c.text), ['A', 'B']);
   assert.deepEqual(page.tables[0].rows[0].cells[1].tables, [1]);
+});
+
+const scoresheet = (ends) => `<table id="ctl04_tblScoresheet"><tr><td>Distance: 18m</td><td>WA 40cm (3 spot)</td><td>Avg</td><td>Notes</td></tr>${
+  ends.map(([arrows, total, cumulative], i) => `<tr><td>${(i + 1) * 3}</td>${arrows.map(a => `<td>${a}</td>`).join('')}<td>${total}</td><td>${cumulative}</td><td>${(total / 3).toFixed(2)}</td></tr>`).join('')}</table>`;
+
+test('scorecards become quiver_scorecards and quiver_ends rows that keep X and M', () => {
+  const url = (aid) => `https://archersdiary.com/ViewScoresheet.aspx?eid=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee&fid=1&aid=${aid}`;
+  const cards = new Map([
+    [url(1), parseScorecardHtml(scoresheet([[['X', '9', 'M'], 19, 19], [['10', '10', '9'], 29, 48], [['9', '', ''], 9, 57]]))],
+    [url(2), { error: 'Unrecognised score table header at table 1' }]
+  ]);
+  const plan = planResults(parseResultsPage(finalResults()), quiver(), { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30', cards });
+  const card = plan.changes.find(c => c.action === 'insert_scorecard');
+  assert.equal(card.card.member_number, '100001');
+  assert.equal(card.card.verified_end_count, 2);
+  assert.equal(card.card.ends_needing_review, 1);
+  assert.deepEqual([card.ends[0].arrow_1, card.ends[0].arrow_2, card.ends[0].arrow_3, card.ends[0].arrow_4], ['X', '9', 'M', null]);
+  assert.equal(card.ends[0].verification, 'Verified');
+  assert.equal(card.ends[2].verification, 'Blank / incomplete', 'blanks are not misses');
+  const robin = plan.changes.find(c => c.action === 'insert_result' && c.row.member_number === '100001').row;
+  assert.equal(robin.verified_arrows, 6);
+  assert.equal(robin.verified_arrow_points, 48);
+  assert.ok(plan.changes.some(c => c.action === 'scorecard_parse_failed'));
+  assert.ok(plan.review.some(r => r.code === 'scorecard_parse_failed'));
+  // A card already in Quiver is not proposed again.
+  const records = quiver();
+  records.scorecards = [{ card_id: 'c1', scorecard_url: url(1) }];
+  const again = planResults(parseResultsPage(finalResults()), records, { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30', cards });
+  assert.equal(again.changes.filter(c => c.action === 'insert_scorecard').length, 0);
+});
+
+// A fake of Quiver's prepare/review/commit RPCs over an in-memory table set.
+function fakeQuiver(tables) {
+  const keys = { quiver_upcoming_registrations: 'registration_id', quiver_events: 'event_key', quiver_results: 'result_id', quiver_scorecards: 'card_id', quiver_ends: 'end_id' };
+  const requests = new Map();
+  const calls = [];
+  const rpc = async (name, args) => {
+    calls.push(name);
+    if (name === 'quiver_prepare_admin_change') {
+      const table = tables[args.p_table] ??= [];
+      const before = table.find(r => r[keys[args.p_table]] === args.p_key) ?? null;
+      const id = `req${requests.size}`;
+      requests.set(id, { ...args, reviewed: false });
+      return { request_id: id, before: before && { ...before }, phrase: `SAVE ${args.p_table}:${args.p_key}` };
+    }
+    const req = requests.get(args.p_request);
+    if (name === 'quiver_review_admin_change') { req.reviewed = true; return null; }
+    if (name === 'quiver_commit_admin_change') {
+      assert.ok(req.reviewed, 'committed without review');
+      assert.equal(args.p_confirmation, `SAVE ${req.p_table}:${req.p_key}`);
+      const table = tables[req.p_table];
+      const current = table.find(r => r[keys[req.p_table]] === req.p_key);
+      if (current) Object.assign(current, req.p_row); else table.push({ ...req.p_row });
+      return { saved: true };
+    }
+    throw new Error(name);
+  };
+  return { rpc, calls };
+}
+
+test('applying an upcoming proposal saves registrations and the event count, and is safe to repeat', async () => {
+  const plan = planUpcoming(parseUpcomingEvents(sundayUpcoming()), quiver(), { today: '2026-11-28' });
+  plan.source = { sha256: 'a'.repeat(64) };
+  const ops = buildOperations(plan, { now: '2026-11-28T01:00:00Z' });
+  assert.deepEqual(ops.map(o => o.kind), ['registration', 'registration', 'registration', 'registration', 'event_count']);
+  assert.equal(ops[3].row.member_number, null, 'new archer is registered without inventing a member number');
+  const tables = { quiver_events: quiver().events.map(e => ({ ...e })) };
+  const { rpc, calls } = fakeQuiver(tables);
+  const first = await applyOperations(ops, rpc);
+  assert.equal(first.done.length, 5);
+  assert.equal(first.stopped, null);
+  assert.equal(tables.quiver_upcoming_registrations.length, 4);
+  assert.equal(tables.quiver_events.find(e => e.event_key === 'k42').registered_count, 4);
+  assert.ok(calls.indexOf('quiver_review_admin_change') < calls.indexOf('quiver_commit_admin_change'));
+  // Re-applying the same (now stale) proposal stops at the count instead of overwriting it.
+  const again = await applyOperations(ops, rpc);
+  assert.match(again.stopped.reason, /registered_count is now 4, the proposal expected 0/);
+  // Someone dropping off is recorded as withdrawn, not deleted.
+  const later = planUpcoming(parseUpcomingEvents(sundayUpcoming(SUNDAY_THREE)), { ...quiver(), events: tables.quiver_events }, { today: '2026-11-29', previous: plan });
+  later.source = { sha256: 'b'.repeat(64) };
+  const result = await applyOperations(buildOperations(later), rpc);
+  assert.equal(result.stopped, null);
+  const quill = tables.quiver_upcoming_registrations.find(r => r.registration_id === registrationId('k42', 'Quill, Jordan'));
+  assert.equal(quill.status, 'withdrawn');
+  assert.equal(tables.quiver_upcoming_registrations.length, 4);
+});
+
+test('applying results inserts once; a replay skips rows already present', async () => {
+  const url1 = 'https://archersdiary.com/ViewScoresheet.aspx?eid=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee&fid=1&aid=1';
+  const cards = new Map([[url1, parseScorecardHtml(scoresheet([[['X', '9', 'M'], 19, 19]]))]]);
+  const plan = planResults(parseResultsPage(finalResults()), quiver(), { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30', cards });
+  const ops = buildOperations(plan);
+  assert.deepEqual([...new Set(ops.map(o => o.table))], ['quiver_results', 'quiver_events', 'quiver_scorecards', 'quiver_ends']);
+  assert.ok(!ops.some(o => o.row.member_name === 'Alex Newbie'), 'held new archer is not applied');
+  const tables = { quiver_events: quiver().events.map(e => ({ ...e })) };
+  const { rpc } = fakeQuiver(tables);
+  const first = await applyOperations(ops, rpc);
+  assert.equal(first.done.length, ops.length);
+  assert.equal(tables.quiver_events.find(e => e.event_key === 'k42').attended_count, 4);
+  const inserts = ops.filter(o => o.kind !== 'event_counts');
+  const replay = await applyOperations(inserts, rpc);
+  assert.equal(replay.done.length, 0);
+  assert.equal(replay.skipped.length, inserts.length);
 });

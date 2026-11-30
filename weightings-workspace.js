@@ -5,7 +5,7 @@
   if(!state.session||!['organizer','data_mage'].includes(state.currentRole)){content.innerHTML='<h1>SWFA Rating</h1><p>Sign in as an Organiser or Data Mage to use this page.</p>';return;}
   const view=state.view,stillHere=()=>state.view===view;
   content.innerHTML='<h1>SWFA Rating</h1><p role="status">Loading shooting groups for your draft...</p>';
-  async function load(kind){let offset=0,rows=[];do{const p=await rpc('quiver_lab_read',{p_kind:kind,p_from:null,p_to:null,p_offset:offset});if(!stillHere())return [];rows.push(...p.rows);offset=p.next_offset;}while(offset!==null);return rows;}
+  async function load(kind){let offset=0,rows=[];do{const p=await rpc(kind==='results'?'quiver_swfa_rating_inputs':'quiver_lab_read',kind==='results'?{p_from:null,p_to:null,p_offset:offset}:{p_kind:kind,p_from:null,p_to:null,p_offset:offset});if(!stillHere())return [];rows.push(...p.rows);offset=p.next_offset;}while(offset!==null);return rows;}
   let results,saved;
   try{[results,saved]=await Promise.all([load('results'),load('policies')]);}catch(e){if(stillHere())content.innerHTML='<h1>SWFA Rating</h1><section class="panel"><p>Group data is not available in this preview yet.</p><p>'+esc(e.message)+'</p></section>';return;}
   if(!stillHere())return;

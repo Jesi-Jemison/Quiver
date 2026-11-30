@@ -75,6 +75,10 @@ function pageArt() {
 }
 
 const DATABASE_TABLES = {
+  quiver_event_source_details: {label:"Source event details and League status",key:"event_key"},
+  quiver_result_source_details: {label:"Source result details",key:"result_id"},
+  quiver_scorecard_stages: {label:"Source scorecard stages",key:"stage_id"},
+  quiver_upcoming_registrations: {label:"Upcoming registrations",key:"registration_id"},
   quiver_match_changes: {label:"Verified source assignments and rollback",key:"change_id"},
   quiver_classification_versions: {label:"Competition Division versions",key:"mapping_id"},
   quiver_bow_mapping_versions: {label:"Bow Type mapping versions",key:"mapping_id"},
@@ -1009,7 +1013,7 @@ async function saveMilestoneBadge(input) {
 }
 async function labRpc(name,payload,write=false){
   if(!state.session||!["organizer","data_mage"].includes(state.currentRole))throw Error("Organiser or Data Mage sign-in required.");
-  if(!["quiver_lab_read","quiver_lab_review_event","quiver_lab_save_draft","quiver_ingest_request"].includes(name))throw Error("Unsupported club lab operation.");
+  if(!["quiver_swfa_rating_inputs","quiver_lab_read","quiver_lab_review_event","quiver_lab_save_draft","quiver_ingest_request"].includes(name))throw Error("Unsupported club lab operation.");
   if(write)requireWritableBackend();
   const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)});
   if(!response.ok){let data;try{data=await response.json();}catch{}throw Error(data?.message||"Private lab request failed.");}
@@ -1017,7 +1021,7 @@ async function labRpc(name,payload,write=false){
 }
 async function renderLabWorkspace(){
  if(labDemoEnabled()){await globalThis.QuiverLabDemo.render({view:state.view,content,esc,notify});return;}
- await globalThis.QuiverLabWorkspace.render({state,content,esc,rpc:labRpc,notify,normalizeRow:row=>({...row,bow_type:bowTypeFor(row),club_division:competitionDivisionFor(row)})});
+ await globalThis.QuiverLabWorkspace.render({state,content,esc,rpc:labRpc,notify,normalizeRow:row=>({...row,bow_type:bowTypeFor(row),club_division:row.club_division||competitionDivisionFor(row)})});
 }
 async function renderIntelligenceWorkspace(){
  await globalThis.QuiverWorkspace.render({state,content,esc,number,dateLabel,rpc:adminRpc,loadTable,notify,

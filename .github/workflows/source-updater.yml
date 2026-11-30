@@ -104,7 +104,7 @@ jobs:
         run: |
           trap 'rm -rf "$QUIVER_PRIVATE_DIR"' EXIT
           if [ -n "$RESULTS_URL" ]; then
-            node scripts/check_source_updates.mjs results --url "$RESULTS_URL"
+            node scripts/check_hosted_source.mjs results --url "$RESULTS_URL"
           else
-            node scripts/check_source_updates.mjs upcoming
+            node scripts/check_hosted_source.mjs upcoming
           fi

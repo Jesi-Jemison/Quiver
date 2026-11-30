@@ -8,10 +8,21 @@ const W=globalThis.QuiverWeightings;
 const row=(extra={})=>({result_id:'r1',member_number:'m1',event_date:'2026-11-01',score:600,round_name:'Newcastle',class_name:'60+',division:'Barebow Recurve',distance_m:20,face:'122 cm',...extra});
 const plan=(extra={})=>({from:'2026-01-01',to:'2026-12-31',metric:'score',combine:'largest',rules:[{field:'class_name',value:'60+',factor:1.1}],...extra});
 test('a group multiplier previews its effect without mutating source scores',()=>{
- const source=row(),before=JSON.stringify(source),p=W.preview([source],plan());assert.equal(p.rows[0].weighted,660);assert.equal(p.affected,1);assert.equal(JSON.stringify(source),before);assert.match(p.rows[0].explanation,/Age class: 60\+/);
+ const source=row(),before=JSON.stringify(source),p=W.preview([source],plan());assert.equal(p.rows[0].swfa_rating,660);assert.equal(p.affected,1);assert.equal(JSON.stringify(source),before);assert.match(p.rows[0].explanation,/Age class: 60\+/);
+});
+test('SWFA Rating is a separate output while score, source rating and %GMB are preserved',()=>{
+ const source=row({rating:'55',rating_verified:true,gmb_percent:64,classification:'Source classification'}),before=structuredClone(source);
+ const result=W.preview([source],plan({metric:'rating',output_field:'swfa_rating'}));
+ assert.equal(result.output_field,'swfa_rating');assert.equal(result.rows[0].swfa_rating,60.50000000000001);
+ for(const key of ['score','rating','gmb_percent','classification'])assert.equal(result.rows[0][key],before[key]);
+ assert.deepEqual(source,before);assert.equal(result.rows[0].swfa_rating_base_metric,'rating');assert.equal(result.rows[0].swfa_rating_status,'preview');
+ assert.throws(()=>W.preview([source],plan({output_field:'score'})),/separate swfa_rating/);
+});
+test('the source updater invalid-score flag excludes an SWFA Rating calculation',()=>{
+ const result=W.preview([row({flagged_invalid:true})],plan());assert.equal(result.rows.length,0);assert.equal(result.excluded,1);
 });
 test('bow source aliases, distances and face labels match their own groups',()=>{
- for(const [field,value] of [['bow_type','Barebow Recurve'],['distance_m','20'],['face','122 cm']])assert.equal(W.preview([row()],plan({rules:[{field,value,factor:1.2}]})).rows[0].weighted,720);
+ for(const [field,value] of [['bow_type','Barebow Recurve'],['distance_m','20'],['face','122 cm']])assert.equal(W.preview([row()],plan({rules:[{field,value,factor:1.2}]})).rows[0].swfa_rating,720);
 });
 test('multiple matches use the explicitly selected largest or product policy',()=>{
  const p=plan({rules:[{field:'class_name',value:'60+',factor:1.1},{field:'bow_type',value:'Barebow Recurve',factor:1.2}]});assert.equal(W.preview([row()],p).rows[0].factor,1.2);p.combine='multiply';assert.equal(W.preview([row()],p).rows[0].factor,1.32);

@@ -2,14 +2,14 @@
 -- NOT YET APPLIED to production — review first.
 --
 -- 1. quiver_upcoming_registrations (private): who registered for an upcoming shoot.
--- 2. quiver_result_source_details (public read): source facts quiver_results has no
+-- 2. quiver_result_source_details (Data Mage read): source facts quiver_results has no
 --    column for — competition division ("DIV 1") from the table heading, session
 --    times/officials/weather, the red "invalid scoresheet" flag and the raw source row.
--- 3. quiver_scorecard_stages (public read): one row per distance on a scorecard, with
+-- 3. quiver_scorecard_stages (Data Mage read): one row per distance on a scorecard, with
 --    target type (WA) and face size (122 cm) as separate fields plus the source's 10s/X counts.
--- 4. quiver_end_targets (public view): the same split for every existing end, derived
+-- 4. quiver_end_targets (staff view): the same split for every existing end, derived
 --    from quiver_ends.target without changing it.
--- 5. quiver_event_source_details (public read): per-event source facts, including
+-- 5. quiver_event_source_details (Data Mage read): per-event source facts, including
 --    League / Non League. source_shoot_type is what Archer's Diary says; shoot_type is
 --    the value Quiver uses, which a Data Mage can change. The updater never replaces a
 --    shoot_type that differs from source_shoot_type (that means a Data Mage set it).
@@ -116,14 +116,16 @@ select e.end_id, e.card_id, e.target as target_face_raw,
   coalesce(substring(e.target from '\(([^)]+)\)'), substring(e.target from '(?i)(no\s*x)')) as target_face_variant
 from public.quiver_ends e;
 comment on view public.quiver_end_targets is 'Target type, face size and variant split out of quiver_ends.target (unchanged).';
-grant select on public.quiver_end_targets to anon, authenticated;
+revoke all on public.quiver_end_targets from public, anon;
+grant select on public.quiver_end_targets to authenticated;
 
 do $$declare t text;begin
  foreach t in array array['quiver_result_source_details','quiver_scorecard_stages','quiver_event_source_details'] loop
   execute format('alter table public.%I enable row level security',t);
-  execute format('grant select on public.%I to anon, authenticated',t);
+  execute format('revoke all on public.%I from public, anon',t);
+  execute format('grant select on public.%I to authenticated',t);
   execute format('drop policy if exists quiver_public_read on public.%I',t);
-  execute format('create policy quiver_public_read on public.%I for select to anon, authenticated using (true)',t);
+  execute format('create policy quiver_source_mage_read on public.%I for select to authenticated using (public.quiver_has_role(''data_mage''))',t);
   execute format('drop policy if exists quiver_require_reviewed_insert on public.%I',t);
   execute format('create policy quiver_require_reviewed_insert on public.%I as restrictive for insert to authenticated with check (false)',t);
   execute format('drop policy if exists quiver_require_reviewed_update on public.%I',t);

@@ -25,5 +25,8 @@ export async function loadQuiver({ url = process.env.SUPABASE_URL, key = process
     getAll(url, key, 'quiver_results', 'select=result_id,member_number,member_name,event_key,event_date,status,score,division,class_name,gender,round_name,scorecard_url&order=result_id'),
     getAll(url, key, 'quiver_scorecards', 'select=card_id,event_key,member_number,scorecard_url,scorecard_urls&order=card_id')
   ]);
-  return { loadedAt: new Date().toISOString(), events, members, results, scorecards };
+  // Data Mage shoot-type settings; the table is new, so a missing table just means "none yet".
+  const eventSource = await getAll(url, key, 'quiver_event_source_details', 'select=event_key,shoot_type,source_shoot_type&order=event_key').catch(() => []);
+  return { loadedAt: new Date().toISOString(), events, members, results, scorecards,
+    eventSource: Object.fromEntries(eventSource.map(r => [r.event_key, r])) };
 }

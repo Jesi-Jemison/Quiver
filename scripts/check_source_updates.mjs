@@ -76,7 +76,7 @@ async function upcoming() {
     console.log(`  Registered: ${e.registered_listed} (${known} known members, ${e.registered_listed - known} new or unclear) · Quiver shows ${e.quiver_registered_count ?? '—'}`);
     for (const x of e.entrants) console.log(`    ${x.match === 'known' ? `#${x.member_number}` : x.match.padEnd(7)}  ${who(x.name)}`);
     if (e.since_last_check) console.log(`  Since last check: +${e.since_last_check.joined.length} joined, −${e.since_last_check.left.length} left`);
-    for (const p of e.proposed) console.log(`  Proposed: ${p.action}${p.from !== undefined ? ` ${p.from} → ${p.to}` : ` (${p.count})`}`);
+    for (const p of e.proposed) console.log(`  Proposed: ${p.action}${p.from !== undefined ? ` ${p.from} → ${p.to}` : p.count !== undefined ? ` (${p.count})` : p.row?.shoot_type ? ` (${p.row.shoot_type})` : ''}`);
   }
   console.log('');
   printReview(plan.review);
@@ -113,6 +113,9 @@ async function results() {
   console.log(`Status: ${plan.kind_status.kind}/${plan.kind_status.status} — ${plan.kind_status.reason}`);
   console.log(`Layouts: ${plan.layouts.join('; ') || 'none'}`);
   console.log(`Proposed: ${JSON.stringify(plan.counts)}; entrants still waiting for scores: ${plan.pending_entrants.length}`);
+  const ev = plan.changes.find(c => c.action === 'save_event_source');
+  if (ev) console.log(`Shoot type from headings: ${ev.row.source_shoot_type ?? 'not stated'}`);
+  console.log(`Data-quality notices for Data Mages: ${plan.data_quality.length}`);
   for (const c of plan.changes.filter(c => c.action === 'update_result')) console.log(`  update #${c.member_number}: ${Object.entries(c.diff).map(([k, v]) => `${k} ${v.from} → ${v.to}`).join(', ')}`);
   printReview(plan.review);
   console.log(`\nProposal saved (private): ${path}\nNothing was written to Quiver.`);

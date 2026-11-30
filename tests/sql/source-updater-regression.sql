@@ -67,12 +67,54 @@ begin
  -- Deleting a result with source details is blocked, never cascaded.
  if not exists(select 1 from jsonb_array_elements(public.quiver_admin_dependencies('quiver_results','__updater_result')) d where d->>'table'='public.quiver_result_source_details') then raise exception 'dependency not reported'; end if;
 end $$;
+-- New archers: provisional member, their result, and a private notice, all through review.
+-- Shoot type: source value recorded; a Data Mage's change is labelled and kept.
+do $$
+declare prepared jsonb;
+begin
+ perform set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',true);
+ prepared=public.quiver_prepare_admin_change('quiver_members','save','990002',
+   jsonb_build_object('member_number','990002','name','Fixture Newcomer','original_name','Newcomer, Fixture','source_kind','source updater (provisional)'));
+ perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);
+ perform public.quiver_commit_admin_change((prepared->>'request_id')::uuid,prepared->>'phrase');
+ prepared=public.quiver_prepare_admin_change('quiver_results','save','__updater_new_result',
+   jsonb_build_object('result_id','__updater_new_result','member_number','990002','member_name','Fixture Newcomer','event_key','__updater_event','event_date','2099-01-04','event_name','Updater Fixture League','status','Attended','score',301,'division','Longbow','round_name','Grange'));
+ perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);
+ perform public.quiver_commit_admin_change((prepared->>'request_id')::uuid,prepared->>'phrase');
+ prepared=public.quiver_prepare_admin_change('quiver_data_quality','save','src-fixture',
+   jsonb_build_object('issue_id','src-fixture','issue','New archer from Archer''s Diary','event_date','2099-01-04','member_number','990002','member_name','Fixture Newcomer','review','added as provisional member 990002'));
+ perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);
+ perform public.quiver_commit_admin_change((prepared->>'request_id')::uuid,prepared->>'phrase');
+ if (select source_kind from public.quiver_members where member_number='990002')<>'source updater (provisional)' then raise exception 'provisional member not saved'; end if;
+ if not exists(select 1 from public.quiver_results where result_id='__updater_new_result' and member_number='990002') then raise exception 'new archer result not saved'; end if;
+ if not exists(select 1 from public.quiver_data_quality where issue_id='src-fixture') then raise exception 'notice not saved'; end if;
+ -- Updater records the source's shoot type.
+ prepared=public.quiver_prepare_admin_change('quiver_event_source_details','save','__updater_event',
+   jsonb_build_object('event_key','__updater_event','source_shoot_type','non_league','shoot_type','non_league','shoot_type_source','results headings','competition_divisions','["DIV 1","DIV 2"]'::jsonb));
+ perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);
+ perform public.quiver_commit_admin_change((prepared->>'request_id')::uuid,prepared->>'phrase');
+ if (select shoot_type_source from public.quiver_event_source_details where event_key='__updater_event')<>'results headings' then raise exception 'source shoot type label wrong'; end if;
+ -- A Data Mage changes it by hand (partial row, as the editor sends).
+ prepared=public.quiver_prepare_admin_change('quiver_event_source_details','save','__updater_event',jsonb_build_object('event_key','__updater_event','shoot_type','league'));
+ perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);
+ perform public.quiver_commit_admin_change((prepared->>'request_id')::uuid,prepared->>'phrase');
+ if (select (shoot_type,shoot_type_source,source_shoot_type) from public.quiver_event_source_details where event_key='__updater_event')
+    is distinct from ('league'::text,'Data Mage'::text,'non_league'::text) then raise exception 'manual shoot type not labelled'; end if;
+ begin
+  prepared=public.quiver_prepare_admin_change('quiver_event_source_details','save','__updater_event',jsonb_build_object('event_key','__updater_event','shoot_type','sometimes'));
+  perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);
+  perform public.quiver_commit_admin_change((prepared->>'request_id')::uuid,prepared->>'phrase');
+  raise exception 'invalid shoot type accepted';
+ exception when check_violation then null;
+ end;
+end $$;
 -- Public can read source details, stages and the view; nobody writes directly.
 set local role anon;
 do $$ begin
  if (select count(*) from public.quiver_result_source_details where result_id='__updater_result')<>1 then raise exception 'public cannot read source details'; end if;
  if (select count(*) from public.quiver_scorecard_stages where card_id='__updater_card')<>1 then raise exception 'public cannot read stages'; end if;
  if (select count(*) from public.quiver_end_targets where card_id='__updater_card')<>4 then raise exception 'public cannot read target view'; end if;
+ if (select shoot_type from public.quiver_event_source_details where event_key='__updater_event')<>'league' then raise exception 'public cannot read shoot type'; end if;
  begin insert into public.quiver_scorecard_stages(stage_id,card_id,stage_index,target_face_raw) values('x','__updater_card',2,'x'); raise exception 'anon insert allowed';
  exception when insufficient_privilege then null; end;
 end $$;
@@ -82,6 +124,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000002',true);
 do $$ begin
  if (select count(*) from public.quiver_upcoming_registrations)<>0 then raise exception 'non-mage can read registrations'; end if;
+ if (select count(*) from public.quiver_data_quality where issue_id='src-fixture')<>0 then raise exception 'non-mage can read data-quality notices'; end if;
  begin insert into public.quiver_upcoming_registrations(registration_id,event_key,source_name,source_sha256,updater_version) values('x','__updater_event','x',repeat('a',64),'x'); raise exception 'direct insert allowed';
  exception when insufficient_privilege then null; end;
 end $$;

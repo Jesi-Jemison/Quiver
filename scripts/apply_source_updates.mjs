@@ -26,10 +26,10 @@ const byKind = {};
 for (const op of ops) byKind[`${op.table} (${op.kind})`] = (byKind[`${op.table} (${op.kind})`] ?? 0) + 1;
 console.log(`Proposal: ${proposal.kind} · planned ${proposal.today} · ${ops.length} row changes`);
 for (const [k, n] of Object.entries(byKind)) console.log(`  ${String(n).padStart(4)}  ${k}`);
-const held = proposal.review?.length ?? 0;
-if (held) console.log(proposal.kind === 'results'
-  ? `Not included — needs review first: ${held} item(s). Results for new archers are held until they are linked to a member.`
-  : `Review items: ${held}. New archers are registered without a member number; link them in Data Mage.`);
+const notices = ops.filter(o => o.kind === 'data_quality').length;
+const heldRows = (proposal.changes ?? []).filter(c => c.action === 'hold_ambiguous_archer').length;
+if (notices) console.log(`Data-quality notices for Data Mages (Data coverage page): ${notices}. New archers go in as provisional members; check each notice.`);
+if (heldRows) console.log(`Held: ${heldRows} result(s) whose name matches more than one member. Pick the member in Data Mage, then check again.`);
 if (!ops.length) { console.log('Nothing to apply.'); process.exit(0); }
 if (!apply) { console.log('\nDry run only. Add --apply to write these through the reviewed workflow.'); process.exit(0); }
 

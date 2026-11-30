@@ -6,7 +6,7 @@ import { nameKey } from '../scripts/source/names.mjs';
 import { applyFilters, Session, UPCOMING_FILTERS } from '../scripts/source/fetch.mjs';
 import { classifyHeaders, LayoutReview, parseResultsPage } from '../scripts/source/results.mjs';
 import { parseUpcomingEvents } from '../scripts/source/upcoming.mjs';
-import { planResults, planUpcoming } from '../scripts/source/plan.mjs';
+import { newMemberNumber, planResults, planUpcoming } from '../scripts/source/plan.mjs';
 import { parseScorecardHtml } from '../scripts/source/scorecard.mjs';
 import { applyOperations, buildOperations, registrationId } from '../scripts/source/apply.mjs';
 import {
@@ -72,8 +72,13 @@ test('Sunday entrants are proposed as registrations, not results, and matched to
   assert.equal(byName['Kit Arrowsmith'].member_number, '100002');
   assert.equal(byName['Sam Bowyer'].member_number, '100003', 'matched through an earlier result name');
   assert.equal(byName['Jordan Quill'].match, 'new_archer');
-  assert.deepEqual(league.proposed.map(p => p.action), ['save_upcoming_registrations', 'update_event_registered_count']);
+  assert.deepEqual(league.proposed.map(p => p.action), ['save_upcoming_registrations', 'update_event_registered_count', 'save_event_source']);
+  assert.equal(league.proposed[2].row.shoot_type, 'league', 'first guess from the register title');
+  assert.ok(league.proposed[2].onlyIfNew, 'register title never replaces a recorded shoot type');
   assert.ok(plan.review.some(r => r.code === 'new_archer' && r.detail.startsWith('Jordan Quill')));
+  const notice = league.data_quality.find(n => n.member_name === 'Jordan Quill');
+  assert.equal(notice.issue, 'New archer from Archer\'s Diary');
+  assert.equal(notice.member_number, null, 'no number is invented just for registering');
   // The notice is classified as a notice, not a shoot with no entrants.
   assert.equal(plan.events[1].kind, 'notice');
   assert.equal(plan.events[2].status, 'upcoming');
@@ -90,16 +95,33 @@ test('day-of snapshot: rows without scores stay pending, never "did not attend"'
   const plan = planResults(parseResultsPage(preEventResults()), quiver(),
     { sourceEventId: LEAGUE_RESULTS_ID, title: 'SWFA League 42', date: '2026-11-29' }, { today: '2026-11-29' });
   assert.equal(plan.quiver_event_key, 'k42');
-  assert.equal(plan.changes.length, 0);
+  assert.deepEqual(plan.changes.map(c => c.action), ['save_event_source'], 'no results, members or counts before scores exist');
   assert.equal(plan.pending_entrants.length, 2);
   assert.equal(plan.kind_status.status, 'registered');
 });
 
-test('published results become proposed quiver_results rows; unknown archers are held', () => {
+test('published results become proposed quiver_results rows; new archers go in with a notice', () => {
   const plan = planResults(parseResultsPage(finalResults()), quiver(),
     { sourceEventId: LEAGUE_RESULTS_ID, title: 'SWFA League 42', date: '2026-11-29', url: `https://archersdiary.com/ViewResults.aspx?id=${LEAGUE_RESULTS_ID}` },
     { today: '2026-11-30' });
-  assert.deepEqual(plan.counts, { insert_result: 3, save_result_source: 3, scorecard_not_fetched: 2, hold_new_archer: 1, update_event_counts: 1 });
+  assert.deepEqual(plan.counts, { insert_member: 1, insert_result: 4, save_result_source: 4, scorecard_not_fetched: 2, save_event_source: 1, update_event_counts: 1 });
+  // New name: a provisional member with Quiver's own number scheme, the result, and a notice.
+  const member = plan.changes.find(c => c.action === 'insert_member').member;
+  assert.equal(member.name, 'Alex Newbie');
+  assert.equal(member.original_name, 'Alex Newbie', 'original source name kept as written');
+  assert.equal(member.source_kind, 'source updater (provisional)');
+  assert.match(member.member_number, /^[0-9]{6}$/);
+  assert.ok(!['100001', '100002', '100003'].includes(member.member_number));
+  assert.ok(plan.changes.some(c => c.action === 'insert_result' && c.row.member_number === member.member_number));
+  const notice = plan.data_quality.find(n => n.member_number === member.member_number);
+  assert.equal(notice.issue, 'New archer from Archer\'s Diary');
+  assert.match(notice.review, /provisional member/);
+  assert.equal(notice.event_date, '2026-11-29');
+  // League / Non League comes from the results headings.
+  const ev = plan.changes.find(c => c.action === 'save_event_source').row;
+  assert.equal(ev.source_shoot_type, 'non_league');
+  assert.equal(ev.shoot_type, 'non_league');
+  assert.deepEqual(ev.competition_divisions, ['DIV 1', 'DIV 2']);
   const div = Object.fromEntries(plan.changes.filter(c => c.action === 'save_result_source').map(c => [c.row.result_id, c.row]));
   const robinRow = plan.changes.find(c => c.action === 'insert_result' && c.row.member_number === '100001').row;
   assert.equal(div[robinRow.result_id].competition_division, 'DIV 1', 'competition division comes from the table heading');
@@ -119,8 +141,10 @@ test('replaying unchanged results proposes nothing; a corrected score is an upda
   const records = quiver();
   const first = planResults(parseResultsPage(finalResults()), records, { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
   for (const [i, c] of first.changes.filter(c => c.action === 'insert_result').entries()) records.results.push({ result_id: `n${i}`, ...c.row });
+  for (const c of first.changes.filter(c => c.action === 'insert_member')) records.members.push(c.member);
   const replay = planResults(parseResultsPage(finalResults()), records, { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
-  assert.deepEqual(replay.counts, { unchanged: 3, save_result_source: 3, scorecard_not_fetched: 2, hold_new_archer: 1, update_event_counts: 1 });
+  assert.deepEqual(replay.counts, { unchanged: 4, save_result_source: 4, scorecard_not_fetched: 2, save_event_source: 1, update_event_counts: 1 });
+  assert.equal(replay.data_quality.length, 0, 'the new-archer notice is raised once, not on every check');
   const corrected = planResults(parseResultsPage(finalResults({ robinTotal: 520 })), records, { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
   const update = corrected.changes.find(c => c.action === 'update_result');
   assert.deepEqual(update.diff.score, { from: 512, to: 520 });
@@ -200,7 +224,7 @@ test('scorecards become quiver_scorecards and quiver_ends rows that keep X and M
 
 // A fake of Quiver's prepare/review/commit RPCs over an in-memory table set.
 function fakeQuiver(tables) {
-  const keys = { quiver_upcoming_registrations: 'registration_id', quiver_events: 'event_key', quiver_results: 'result_id', quiver_scorecards: 'card_id', quiver_ends: 'end_id', quiver_scorecard_stages: 'stage_id', quiver_result_source_details: 'result_id' };
+  const keys = { quiver_members: 'member_number', quiver_data_quality: 'issue_id', quiver_event_source_details: 'event_key', quiver_upcoming_registrations: 'registration_id', quiver_events: 'event_key', quiver_results: 'result_id', quiver_scorecards: 'card_id', quiver_ends: 'end_id', quiver_scorecard_stages: 'stage_id', quiver_result_source_details: 'result_id' };
   const requests = new Map();
   const calls = [];
   const rpc = async (name, args) => {
@@ -231,12 +255,12 @@ test('applying an upcoming proposal saves registrations and the event count, and
   const plan = planUpcoming(parseUpcomingEvents(sundayUpcoming()), quiver(), { today: '2026-11-28' });
   plan.source = { sha256: 'a'.repeat(64) };
   const ops = buildOperations(plan, { now: '2026-11-28T01:00:00Z' });
-  assert.deepEqual(ops.map(o => o.kind), ['registration', 'registration', 'registration', 'registration', 'event_count']);
+  assert.deepEqual(ops.map(o => o.kind), ['registration', 'registration', 'registration', 'registration', 'event_count', 'event_source', 'data_quality', 'event_source'], 'League 43 has no entrants yet but its title already says League');
   assert.equal(ops[3].row.member_number, null, 'new archer is registered without inventing a member number');
   const tables = { quiver_events: quiver().events.map(e => ({ ...e })) };
   const { rpc, calls } = fakeQuiver(tables);
   const first = await applyOperations(ops, rpc);
-  assert.equal(first.done.length, 5);
+  assert.equal(first.done.length, 8);
   assert.equal(first.stopped, null);
   assert.equal(tables.quiver_upcoming_registrations.length, 4);
   assert.equal(tables.quiver_events.find(e => e.event_key === 'k42').registered_count, 4);
@@ -249,6 +273,7 @@ test('applying an upcoming proposal saves registrations and the event count, and
   later.source = { sha256: 'b'.repeat(64) };
   const result = await applyOperations(buildOperations(later), rpc);
   assert.equal(result.stopped, null);
+  assert.ok(result.skipped.some(o => o.kind === 'event_source'), 'shoot type guess saved once');
   const quill = tables.quiver_upcoming_registrations.find(r => r.registration_id === registrationId('k42', 'Quill, Jordan'));
   assert.equal(quill.status, 'withdrawn');
   assert.equal(tables.quiver_upcoming_registrations.length, 4);
@@ -259,8 +284,8 @@ test('applying results inserts once; a replay skips rows already present', async
   const cards = new Map([[url1, parseScorecardHtml(scoresheet([[['X', '9', 'M'], 19, 19]]))]]);
   const plan = planResults(parseResultsPage(finalResults()), quiver(), { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30', cards });
   const ops = buildOperations(plan);
-  assert.deepEqual([...new Set(ops.map(o => o.table))], ['quiver_results', 'quiver_result_source_details', 'quiver_events', 'quiver_scorecards', 'quiver_scorecard_stages', 'quiver_ends']);
-  assert.ok(!ops.some(o => o.row.member_name === 'Alex Newbie'), 'held new archer is not applied');
+  assert.deepEqual([...new Set(ops.map(o => o.table))], ['quiver_members', 'quiver_results', 'quiver_result_source_details', 'quiver_event_source_details', 'quiver_events', 'quiver_scorecards', 'quiver_scorecard_stages', 'quiver_ends', 'quiver_data_quality']);
+  assert.ok(ops.some(o => o.table === 'quiver_results' && o.row.member_name === 'Alex Newbie'), 'new archer\'s result goes in');
   const tables = { quiver_events: quiver().events.map(e => ({ ...e })) };
   const { rpc } = fakeQuiver(tables);
   const first = await applyOperations(ops, rpc);
@@ -270,7 +295,35 @@ test('applying results inserts once; a replay skips rows already present', async
   const replay = await applyOperations(inserts, rpc);
   assert.equal(replay.done.length, 0);
   assert.equal(replay.skipped.length, inserts.length);
-  assert.equal(tables.quiver_result_source_details.length, 3);
+  assert.equal(tables.quiver_result_source_details.length, 4);
+  assert.ok(tables.quiver_data_quality.some(n => n.issue === 'New archer from Archer\'s Diary'));
+  assert.ok(tables.quiver_data_quality.some(n => /arrows add to 19/.test(n.review)), 'a card that disagrees with its total is a notice too');
+});
+
+test('a shoot type set by a Data Mage is kept; the source view is still recorded', async () => {
+  const plan = planResults(parseResultsPage(finalResults()), { ...quiver(), eventSource: { k42: { event_key: 'k42', shoot_type: 'league', source_shoot_type: 'non_league' } } },
+    { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
+  assert.ok(plan.review.some(r => r.code === 'shoot_type_changed'));
+  const ops = buildOperations(plan).filter(o => o.table === 'quiver_event_source_details');
+  const tables = { quiver_event_source_details: [{ event_key: 'k42', shoot_type: 'league', shoot_type_source: 'Data Mage', source_shoot_type: 'non_league' }] };
+  await applyOperations(ops, fakeQuiver(tables).rpc);
+  assert.equal(tables.quiver_event_source_details[0].shoot_type, 'league');
+  assert.equal(tables.quiver_event_source_details[0].shoot_type_source, 'Data Mage');
+  assert.deepEqual(tables.quiver_event_source_details[0].competition_divisions, ['DIV 1', 'DIV 2']);
+  // Not overridden (matches the source): the results headings replace the register's guess.
+  const fresh = { quiver_event_source_details: [{ event_key: 'k42', shoot_type: 'league', source_shoot_type: 'league', shoot_type_source: 'register title' }] };
+  await applyOperations(ops, fakeQuiver(fresh).rpc);
+  assert.equal(fresh.quiver_event_source_details[0].shoot_type, 'non_league');
+});
+
+test('provisional member numbers follow prepare_snapshot.py and skip numbers in use', () => {
+  // Same algorithm as scripts/prepare_snapshot.py member_number(): stable for a name, never reused.
+  const first = newMemberNumber('Alex Newbie', new Set());
+  assert.equal(newMemberNumber('  alex   NEWBIE ', new Set()), first);
+  const used = new Set([first]);
+  const next = newMemberNumber('Alex Newbie', used);
+  assert.equal(Number(next), Number(first) === 999999 ? 100000 : Number(first) + 1);
+  assert.ok(used.has(next));
 });
 
 test('target faces split into type, size and variant; session headings give competition division', async () => {

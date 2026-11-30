@@ -6,14 +6,57 @@
 //  - score > 0 = Attended; score 0 = Registered, did not attend; no row = no registration.
 //  - So pre-shoot entrants are NOT results. They are proposed as upcoming
 //    registrations, and only become results once scores are published.
-//  - Never generate a member number for a new name; new archers go to review.
+//  - A name that matches no member is a new archer: their result still goes in,
+//    under a provisional member created with Quiver's own six-digit scheme, and a
+//    data-quality notice tells a Data Mage to check it (it may be a misspelling).
+//  - A name that matches several members can't be guessed: held, with a notice.
+//  - Every review item becomes a private quiver_data_quality notice.
 
 import { cardId, mapScorecard } from './cards.mjs';
 import { classifyListing } from './classify.mjs';
 import { eventGuid, sha256 } from './hash.mjs';
 import { displayName, nameKey } from './names.mjs';
+import { shootTypeFromTitle } from './results.mjs';
 
-export const PLANNER_VERSION = 'quiver-source-plan-1';
+export const PLANNER_VERSION = 'quiver-source-plan-2';
+
+/**
+ * Quiver's generated dashboard number for a name (scripts/prepare_snapshot.py):
+ * sha256("quiver-member-v1:" + casefolded name), first 12 hex digits, mod 900000 + 100000,
+ * stepping forward past numbers already used. Not an official club membership number.
+ */
+export function newMemberNumber(name, used) {
+  const canonical = String(name ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  let candidate = 100000 + Number(BigInt(`0x${sha256(`quiver-member-v1:${canonical}`).slice(0, 12)}`) % 900000n);
+  while (used.has(String(candidate).padStart(6, '0'))) candidate = 100000 + ((candidate - 100000 + 1) % 900000);
+  const number = String(candidate).padStart(6, '0');
+  used.add(number);
+  return number;
+}
+
+/** A Data Mage changed shoot_type away from what the source said: keep their choice. */
+export const shootTypeOverridden = saved => Boolean(saved?.shoot_type) && saved.shoot_type !== saved.source_shoot_type;
+
+const ISSUE_LABELS = {
+  new_archer: 'New archer from Archer\'s Diary', archer_ambiguous: 'Archer name matches several members',
+  event_date_only: 'Event matched by date only', event_ambiguous_date: 'Event match ambiguous', event_not_in_quiver: 'Event not in Quiver',
+  scorecard_parse_failed: 'Scorecard could not be read', result_missing_from_source: 'Result no longer on Archer\'s Diary',
+  flagged_invalid: 'Scoresheet flagged invalid on Archer\'s Diary', shoot_type_changed: 'Shoot type differs from Data Mage setting'
+};
+
+/** Review items → private quiver_data_quality notices (stable ids, so re-runs don't duplicate). */
+export function dataQualityNotices(review, { event, listing }) {
+  const seen = new Set();
+  return review.flatMap(r => {
+    const issue_id = `src-${sha256(['quiver-source', r.code, event?.event_key ?? listing?.sourceEventId ?? '', r.detail].join('|')).slice(0, 20)}`;
+    if (seen.has(issue_id)) return [];
+    seen.add(issue_id);
+    return [{ issue_id, issue: ISSUE_LABELS[r.code] ?? `Source check: ${r.code.replace(/_/g, ' ')}`,
+      event_date: event?.event_date ?? listing?.date ?? null, member_number: r.member_number ?? null, member_name: r.member_name ?? null,
+      event_id: event?.event_id ?? listing?.sourceEventId ?? null, scorecard_url: r.scorecard_url ?? null,
+      review: `${r.detail} — found by the Archer's Diary source updater` }];
+  });
+}
 
 const titleKey = t => String(t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -101,10 +144,18 @@ export function planUpcoming(parsed, quiver, { today, previous = null } = {}) {
           from: event.registered_count ?? 0, to: entrants.length });
       }
     }
-    for (const e of entrants) {
-      if (e.match === 'ambiguous') review.push({ code: 'archer_ambiguous', detail: `${e.name} matches members ${e.candidates.join(', ')}`, sourceEventId: listing.sourceEventId });
-      if (e.match === 'new_archer') review.push({ code: 'new_archer', detail: `${e.name} is not in Quiver yet${e.suggestions ? ` (similar: ${e.suggestions.join(', ')})` : ''}`, sourceEventId: listing.sourceEventId });
+    if (event && classification.kind === 'shoot' && shootTypeFromTitle(listing.title)) {
+      // A first guess from the register title, only if nothing is recorded yet. The results
+      // headings replace it later; a Data Mage's choice is never replaced.
+      const type = shootTypeFromTitle(listing.title);
+      result.proposed.push({ action: 'save_event_source', onlyIfNew: true, row: {
+        event_key: event.event_key, source_shoot_type: type, shoot_type: type, shoot_type_source: 'register title', source_event_titles: [listing.title] } });
     }
+    for (const e of entrants) {
+      if (e.match === 'ambiguous') review.push({ code: 'archer_ambiguous', member_name: e.name, detail: `${e.name} registered for ${listing.title}; matches members ${e.candidates.join(', ')}`, sourceEventId: listing.sourceEventId });
+      if (e.match === 'new_archer') review.push({ code: 'new_archer', member_name: e.name, detail: `${e.name} registered for ${listing.title} and is not in Quiver yet${e.suggestions ? ` (similar: ${e.suggestions.join(', ')})` : ''}`, sourceEventId: listing.sourceEventId });
+    }
+    result.data_quality = event ? dataQualityNotices(review.filter(r => r.sourceEventId === listing.sourceEventId), { event, listing }) : [];
     events.push(result);
   }
   return { planner: PLANNER_VERSION, kind: 'upcoming', today, selected_club: parsed.selectedClub, events, review };
@@ -122,6 +173,7 @@ function sourceDetails(resultId, row, listing) {
     session_event_title: s.event_title ?? null, session_round: s.round_heading ?? null,
     practice_time: s.practice_time ?? null, competition_time: s.competition_time ?? null, dos: s.dos ?? null, judges: s.judges ?? null,
     temperature: s.temperature ?? null, wind: s.wind ?? null, session_notes: s.notes ?? null,
+    source_shoot_type: s.source_shoot_type ?? null,
     source_table_index: row.tableIndex ?? null, source_row_index: row.rowIndex ?? null, source_cells: row.cells,
     flagged_invalid: Boolean(row.flaggedInvalid), results_url: listing.url ?? null
   } };
@@ -166,14 +218,18 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map() 
     reviewTables: parsed.reviews.filter(r => r.code === 'unknown_result_layout').length }, today);
   const changes = [];
   const pending = [];
+  const used = new Set(quiver.members.map(m => m.member_number));
+  const created = new Map(); // nameKey → provisional member number (one per new person per page)
   for (const row of rows) {
     const archer = matchArcher(index, quiver.members, row.archer);
+    if (archer.match === 'new_archer' && created.has(nameKey(row.archer))) Object.assign(archer, { member_number: created.get(nameKey(row.archer)), match: 'new_archer_created' });
     const score = row.total ?? row.actual;
     let status;
     if (row.state === 'scored') status = STATUS_ATTENDED;
     else if (!held && score === 0) status = STATUS_NO_SHOW;
     else { pending.push({ name: displayName(row.archer), ...archer, reason: held ? 'shoot not finished; no scores yet' : 'no scores on page' }); continue; }
-    for (const w of row.warnings) review.push({ code: w, detail: `${displayName(row.archer)}: ${w}` });
+    for (const w of row.warnings) review.push({ code: w, member_name: displayName(row.archer), detail: `${displayName(row.archer)}: ${w}` });
+    if (row.flaggedInvalid) review.push({ code: 'flagged_invalid', member_name: displayName(row.archer), scorecard_url: row.scorecardUrl, detail: `${displayName(row.archer)}: score shown in red (scoresheet has an error or is invalid)` });
     const proposed = {
       member_number: archer.member_number, member_name: displayName(row.archer), event_key: event?.event_key ?? null,
       event_date: eventDate, event_name: event?.event_name ?? listing.title, event_id: event?.event_id ?? null,
@@ -181,10 +237,25 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map() 
       average: row.average, rating: row.rating === null ? null : String(row.rating), gmb_percent: row.percentGmb,
       classification: row.classification, scorecard_url: row.scorecardUrl, results_url: listing.url ?? event?.results_url ?? null
     };
-    if (!archer.member_number) {
-      review.push({ code: archer.match === 'ambiguous' ? 'archer_ambiguous' : 'new_archer', detail: `${proposed.member_name} — result held until linked to a member` });
-      changes.push({ action: 'hold_new_archer', row: proposed, ...archer });
+    if (archer.match === 'ambiguous') {
+      review.push({ code: 'archer_ambiguous', member_name: proposed.member_name, detail: `${proposed.member_name} matches members ${archer.candidates.join(', ')} — result held until a Data Mage picks one` });
+      changes.push({ action: 'hold_ambiguous_archer', row: proposed, ...archer });
       continue;
+    }
+    if (!archer.member_number) {
+      // New person: create a provisional member so the result shows, and tell a Data Mage.
+      const number = newMemberNumber(proposed.member_name, used);
+      created.set(nameKey(row.archer), number);
+      archer.member_number = number;
+      proposed.member_number = number;
+      changes.push({ action: 'insert_member', member: {
+        member_number: number, name: proposed.member_name, original_name: row.archer,
+        activity_status: 'Active', last_division: row.division, last_class: row.ageClass, last_gender: row.gender, last_round: row.round,
+        first_attended: row.state === 'scored' ? eventDate : null, last_attended: row.state === 'scored' ? eventDate : null,
+        source_kind: 'source updater (provisional)'
+      } });
+      review.push({ code: 'new_archer', member_number: number, member_name: proposed.member_name,
+        detail: `${proposed.member_name}${row.archer !== proposed.member_name ? ` ("${row.archer}")` : ''} was not in Quiver; added as provisional member ${number}${archer.suggestions ? `. Possibly the same person as ${archer.suggestions.join(', ')} — merge if so` : ''}` });
     }
     const candidates = existing.filter(r => r.member_number === archer.member_number && !matched.has(r.result_id));
     const current = candidates.find(r => r.round_name === row.round && r.division === row.division) ?? (candidates.length === 1 ? candidates[0] : null);
@@ -217,8 +288,24 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map() 
       review.push({ code: 'result_missing_from_source', detail: `${r.member_name} (${r.result_id}) is in Quiver but not on the source page` });
     }
   }
+  // Event-level source facts: League / Non League from the headings (a Data Mage can override shoot_type).
+  if (event && parsed.tables.length) {
+    const sessions = parsed.tables.map(t => t.session).filter(Boolean);
+    const types = [...new Set(sessions.map(x => x.source_shoot_type).filter(Boolean))];
+    const sourceType = types.length === 1 ? types[0] : types.length > 1 ? 'mixed' : null;
+    const saved = quiver.eventSource?.[event.event_key];
+    if (shootTypeOverridden(saved) && sourceType && saved.shoot_type !== sourceType) {
+      review.push({ code: 'shoot_type_changed', detail: `Archer's Diary headings say ${sourceType}; a Data Mage set ${saved.shoot_type} (kept)` });
+    }
+    changes.push({ action: 'save_event_source', row: {
+      event_key: event.event_key, source_shoot_type: sourceType, shoot_type: sourceType, shoot_type_source: 'results headings',
+      source_event_titles: [...new Set(sessions.map(x => x.event_title))],
+      competition_divisions: [...new Set(sessions.map(x => x.competition_division).filter(Boolean))],
+      session_headings: sessions.map(x => x.heading), results_url: listing.url ?? event.results_url ?? null
+    } });
+  }
   // Event totals follow the page once results are published (held new archers count too).
-  const shown = changes.filter(c => (c.row && c.action !== 'save_result_source') || c.action === 'unchanged' || c.action === 'update_result');
+  const shown = changes.filter(c => (c.row && !['save_result_source', 'save_event_source'].includes(c.action)) || c.action === 'unchanged' || c.action === 'update_result');
   const attendedNow = rows.filter(r => r.state === 'scored').length;
   if (event && !held && shown.length) {
     const next = { registered_count: shown.length, attended_count: attendedNow, no_show_count: shown.length - attendedNow };
@@ -229,5 +316,6 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map() 
   for (const c of changes) counts[c.action] = (counts[c.action] ?? 0) + 1;
   return { planner: PLANNER_VERSION, kind: 'results', today, title: listing.title, date: eventDate,
     quiver_event_key: event?.event_key ?? null, event_match: method, kind_status: classification,
-    layouts: [...new Set(rows.map(r => r.layout))], counts, pending_entrants: pending, changes, review };
+    layouts: [...new Set(rows.map(r => r.layout))], counts, pending_entrants: pending, changes, review,
+    data_quality: dataQualityNotices(review, { event, listing }) };
 }

@@ -9,6 +9,10 @@
 --    target type (WA) and face size (122 cm) as separate fields plus the source's 10s/X counts.
 -- 4. quiver_end_targets (public view): the same split for every existing end, derived
 --    from quiver_ends.target without changing it.
+-- 5. quiver_event_source_details (public read): per-event source facts, including
+--    League / Non League. source_shoot_type is what Archer's Diary says; shoot_type is
+--    the value Quiver uses, which a Data Mage can change. The updater never replaces a
+--    shoot_type that differs from source_shoot_type (that means a Data Mage set it).
 --
 -- Pre-shoot entrants are kept out of quiver_results on purpose: there, score 0 means
 -- "registered, did not attend". Once results are published, the result rows are the record.
@@ -52,6 +56,7 @@ create table if not exists public.quiver_result_source_details (
   competition_division text,                 -- source value, e.g. 'DIV 1'; not the bow type in quiver_results.division
   session_heading text,                      -- e.g. 'SWFA 42 - Non League, DIV 1 - Grange - 29/11/2026'
   session_event_title text, session_round text,
+  source_shoot_type text check (source_shoot_type in ('league','non_league','mixed')),
   practice_time text, competition_time text, dos text, judges text, temperature text, wind text, session_notes text,
   source_table_index integer, source_row_index integer, source_cells jsonb,
   flagged_invalid boolean not null default false,   -- score shown in red on Archer's Diary
@@ -74,6 +79,36 @@ create table if not exists public.quiver_scorecard_stages (
   unique (card_id, stage_index)
 );
 
+create table if not exists public.quiver_event_source_details (
+  event_key text primary key references public.quiver_events(event_key),
+  source_shoot_type text check (source_shoot_type in ('league','non_league','mixed')),  -- from Archer's Diary
+  shoot_type text check (shoot_type in ('league','non_league','mixed')),                -- what Quiver uses; Data Mage editable
+  shoot_type_source text,                    -- 'results headings', 'register title' or 'Data Mage'
+  source_event_titles jsonb not null default '[]'::jsonb,
+  competition_divisions jsonb not null default '[]'::jsonb,   -- e.g. ["DIV 1","DIV 2"]
+  session_headings jsonb not null default '[]'::jsonb,
+  results_url text,
+  updater_version text,
+  updated_at timestamptz not null default now()
+);
+comment on table public.quiver_event_source_details is
+  'Per-event Archer''s Diary facts. shoot_type is Data Mage editable; the source updater keeps a value that differs from source_shoot_type.';
+
+-- A shoot_type that differs from what the source says was set by hand: label it.
+create or replace function public.quiver_event_source_details_label() returns trigger
+language plpgsql set search_path=pg_catalog,public as $$
+begin
+  new.updated_at := now();
+  if new.shoot_type is not null and new.shoot_type is distinct from new.source_shoot_type
+     and (tg_op = 'INSERT' or new.shoot_type is distinct from old.shoot_type) then
+    new.shoot_type_source := 'Data Mage';
+  end if;
+  return new;
+end;$$;
+drop trigger if exists quiver_event_source_details_label on public.quiver_event_source_details;
+create trigger quiver_event_source_details_label before insert or update on public.quiver_event_source_details
+  for each row execute function public.quiver_event_source_details_label();
+
 create or replace view public.quiver_end_targets with (security_invoker = true) as
 select e.end_id, e.card_id, e.target as target_face_raw,
   nullif(btrim(regexp_replace(regexp_replace(regexp_replace(coalesce(e.target,''), '\(.*?\)', '', 'g'), '\d+(\.\d+)?\s*cm', '', 'i'), 'no\s*x', '', 'i')), '') as target_type,
@@ -84,7 +119,7 @@ comment on view public.quiver_end_targets is 'Target type, face size and variant
 grant select on public.quiver_end_targets to anon, authenticated;
 
 do $$declare t text;begin
- foreach t in array array['quiver_result_source_details','quiver_scorecard_stages'] loop
+ foreach t in array array['quiver_result_source_details','quiver_scorecard_stages','quiver_event_source_details'] loop
   execute format('alter table public.%I enable row level security',t);
   execute format('grant select on public.%I to anon, authenticated',t);
   execute format('drop policy if exists quiver_public_read on public.%I',t);
@@ -105,7 +140,8 @@ language sql immutable set search_path=pg_catalog,public as $$
  select coalesce(public.quiver_admin_table_key_v2(p_table), case p_table
    when 'quiver_upcoming_registrations' then 'registration_id'
    when 'quiver_result_source_details' then 'result_id'
-   when 'quiver_scorecard_stages' then 'stage_id' end);
+   when 'quiver_scorecard_stages' then 'stage_id'
+   when 'quiver_event_source_details' then 'event_key' end);
 $$;
 revoke all on function public.quiver_admin_table_key(text) from public;
 revoke all on function public.quiver_admin_table_key_v2(text) from public;

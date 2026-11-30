@@ -1,6 +1,6 @@
 (function (root) {
   'use strict';
-  const PAGES = { imports: 'Imports and Data Quality', performance: 'Performance Lab', league: 'Attendance and League', awards: 'Awards and Classifications', handicaps: 'Handicaps and Club Points', rules: 'Rules and Mappings' };
+  const PAGES = { imports: 'Refresh & data checks', performance: 'Performance', league: 'League attendance', awards: 'Awards', handicaps: 'Club points', rules: 'Weightings' };
   async function render(ctx) {
     const { state, content, esc, rpc, notify } = ctx, L = root.QuiverLab;
     if (!state.session || !['organizer', 'data_mage'].includes(state.currentRole) || state.data.localMode) {
@@ -8,6 +8,8 @@
     }
     const section = state.view.replace('lab-', ''), title = PAGES[section];
     if (!title) return;
+    if(section==='rules'){await root.QuiverWeightingsWorkspace.render(ctx);return;}
+    if(section==='handicaps'){await root.QuiverClubPointsWorkspace.render(ctx);return;}
     let cancelled = () => state.view !== 'lab-' + section;
     content.innerHTML = '<h1>' + esc(title) + '</h1><p role="status">Loading private evidence.</p>';
     async function load(kind, from = null, to = null) {
@@ -52,11 +54,8 @@
         const cutoff = L.day(state.data.meta?.snapshot_through), rows = await load('results', cutoff ? L.monthsBefore(cutoff, 12) : null, cutoff); if (cancelled()) return;
         content.innerHTML = shell('<section class="panel"><h2>Imported award and classification evidence</h2><p>Raw source values are retained. A rating-equivalent threshold does not confer a classification. Qualifying count, event eligibility, claims, approval and issue evidence require recorder review.</p>' + table(rows.map(r => ({ ...r, assigned_category: [r.class_name, r.gender, r.division].filter(Boolean).join(' / ') })), [['event_date', 'Date'], ['member_name', 'Archer'], ['assigned_category', 'Recorded category'], ['round_name', 'Round'], ['rating', 'Raw rating'], ['gmb_percent', 'Raw %GMB'], ['classification', 'Imported classification']]) + '</section><section class="panel"><h2>%GMB display hypothesis</h2><form id="lab-gmb" class="lab-form"><label>Positive source rating<input name="rating" type="number" min="0" step="any" required></label><label>Category GMB rating threshold<input name="threshold" type="number" min="0.01" step="any" required></label><button class="secondary-button">Preview hypothesis</button></form><div id="lab-gmb-value" role="status"></div><p>AA Schedule 4A.1 reference only. Clout and unsupported disciplines need their own rules. No claims are submitted.</p></section>');
         content.querySelector('#lab-gmb').addEventListener('submit', e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); content.querySelector('#lab-gmb-value').textContent = JSON.stringify(L.gmbHypothesis(f.rating, f.threshold)); });
-      } else {
-        const drafts = await load('policies'); if (cancelled()) return;
-        content.innerHTML = shell('<section class="panel"><h2>' + (section === 'rules' ? 'Effective rules and mapping drafts' : 'Handicap and points previews') + '</h2><p>Save explicit policies as private drafts. No points, coefficients, official thresholds or claim decisions are activated. The existing Data Mage workflow remains responsible for approved scoring versions.</p><form id="lab-policy" class="lab-form"><label>Policy kind<select name="kind"><option>points</option><option>league</option><option>mapping</option><option>award</option><option>handicap</option></select></label><label class="lab-wide">Policy JSON<textarea name="payload" rows="12" required placeholder="Enter an explicit, evidence-backed policy. No default coefficients."></textarea></label>' + evidenceFields + button + '</form>' + details('Immutable preview history', drafts) + '</section>' + (section === 'handicaps' ? '<section class="panel"><h2>Improvement windows</h2><p>' + L.WINDOWS.join(', ') + ' calendar months. Baselines exclude the current date and all later data. Cold starts and minimum history remain explicit. Use the tested preview API for cohort and tie rules until the club approves a policy.</p><p>Handicap imports use the earlier of import date and the day before the event. Australian rating calculation parity still needs official calculator fixtures.</p></section>' : ''));
-        content.querySelector('#lab-policy').addEventListener('submit', async e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); try { const p = JSON.parse(f.payload); if (Array.isArray(p) || !p || typeof p !== 'object') throw Error('Policy must be a JSON object'); await rpc('quiver_lab_save_draft', { p_kind: f.kind, p_payload: p, p_reason: f.reason, p_source: f.source }, true); await render(ctx); } catch (e) { notify(e.message); } });
       }
+
     } catch (e) { if (!cancelled()) content.innerHTML = shell('<section class="panel"><p>The private pilot is unavailable. Apply its reviewed migration to the test database before using these sections.</p><p>' + esc(e.message) + '</p></section>'); }
   }
   root.QuiverLabWorkspace = { render, PAGES };

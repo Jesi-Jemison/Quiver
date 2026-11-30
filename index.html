@@ -22,7 +22,7 @@
           <button type="button" class="nav-item nav-item--custom" data-view="calendar" aria-label="Calendar"><span class="nav-art-slot" aria-hidden="true"><img class="nav-custom-icon" src="/ui-icons/Glossy%20archery%20calendar%20icon-9.png" alt="" decoding="async"></span><span class="nav-label">Calendar</span></button>
           <button type="button" class="nav-item nav-item--custom" id="milestones-nav" data-view="milestones" aria-label="Milestones"><span class="nav-art-slot" aria-hidden="true"><img class="nav-custom-icon" src="/ui-icons/Golden%20target%20achievement%20emblem-7.png" alt="" decoding="async"></span><span class="nav-label">Milestones</span></button>
           <button type="button" class="nav-item nav-item--custom" id="coverage-nav" data-view="coverage" aria-label="Data coverage"><span class="nav-art-slot" aria-hidden="true"><img class="nav-custom-icon" src="/ui-icons/Glossy%20green%20coverage%20target-11.png" alt="" decoding="async"></span><span class="nav-label">Data coverage</span></button>
-          <button type="button" class="nav-item hidden" id="lab-nav" data-view="lab-performance" aria-label="Club lab"><span class="nav-label">Club lab</span></button>
+          <button type="button" class="nav-item hidden" id="lab-nav" data-view="lab-rules" aria-label="Club scoring"><span class="nav-label">Club scoring</span></button>
           <button type="button" class="nav-item nav-item--custom hidden" id="data-mage-nav" data-view="data-mage" aria-label="Data Mage"><span class="nav-art-slot" aria-hidden="true"><img class="nav-custom-icon" src="/ui-icons/Friendly%20Green%20Data%20Wizard%20Icon-4.png" alt="" decoding="async"></span><span class="nav-label">Data Mage</span></button>
           <button type="button" class="nav-item nav-item--custom hidden" id="database-nav" data-view="database" aria-label="Database"><span class="nav-art-slot" aria-hidden="true"><img class="nav-custom-icon" src="/ui-icons/Connected%20green%20database%20stack-10.png" alt="" decoding="async"></span><span class="nav-label">Database</span></button>
         </nav>
@@ -40,6 +40,7 @@
           <div class="breadcrumb"><span>Quiver</span><b>/</b><strong id="page-label">Overview</strong></div>
           <div class="topbar-right"><button class="icon-text-button hidden" id="back-button" type="button" aria-label="Go back"><svg class="control-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="m14 8-9 8 9 8" fill="none" stroke="#719b43" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 16h13c5 0 7 3 7 8" fill="none" stroke="#c1d876" stroke-width="3.5" stroke-linecap="round"/></svg><span>Back</span></button><button class="secondary-button" id="theme-toggle" type="button" aria-label="Toggle dark mode">?</button><button class="icon-text-button" id="auth-open" type="button" aria-label="Sign in or sign up for Quiver"><img class="control-icon supplied-signin-icon" src="/ui-icons/Glossy%20Forest%20Archer%20Sign-In%20Badge-2.png" alt="" aria-hidden="true" decoding="async"><span>Sign in / Sign up</span></button><button class="avatar hidden" id="account-avatar" aria-label="Account">Q</button></div>
         </header>
+        <div id="lab-demo-banner" class="lab-demo-banner hidden">Weighting demo � New scoring tools use fictional archers. Your existing dashboard is still in the menu.</div>
         <div class="content" id="content" aria-live="polite">
           <section class="loading-state"><div class="spinner"></div><h1>Opening Quiver</h1><p>Loading the club dashboard.</p></section>
         </div>
@@ -49,10 +50,14 @@
     <link rel="stylesheet" href="/intelligence.css">
     <link rel="stylesheet" href="/lab.css">
     <script src="/performance-lab.js"></script>
+    <script src="/weightings.js"></script>
+    <script src="/weightings-workspace.js"></script>
+    <script src="/club-points-workspace.js"></script>
     <script src="/lab-workspace.js"></script>
+    <script src="/lab-preview.js"></script>
     <script src="/intelligence.js"></script>
     <script src="/intelligence-workspace.js"></script>
     <script defer src="/chart-ui.js"></script>
-    <script type="module" src="/app.js?v=quiver-lab-pilot-1"></script>
+    <script type="module" src="/app.js?v=club-weightings-builder-1"></script>
   </body>
 </html>

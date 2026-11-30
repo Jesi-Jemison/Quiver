@@ -20,9 +20,7 @@ const quality=[{issue_id:'demo-heading',issue:'Section heading needs club divisi
 const runs=[{run_id:'demo-run-complete',status:'successful',attempts:1,created_at:'2026-11-22T08:30:00+11:00',finished_at:'2026-11-22T08:31:00+11:00',error_code:null,report:{pages:8,publication:'Private source review only'}},{run_id:'demo-run-partial',status:'partial',attempts:1,created_at:'2026-11-15T08:30:00+11:00',finished_at:'2026-11-15T08:31:00+11:00',error_code:null,report:{pages:5,review_cases:1}}];
 const policies=[];
 const state={session:{user:{id:'synthetic-demo'}},currentRole:'organizer',view:'lab-performance',data:{localMode:false,meta:{snapshot_through:'2026-11-22'}}};
-const content=document.querySelector('#content');
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function notify(message){document.querySelector('#demo-toast').textContent=message;}
+let content,esc,notify;
 async function rpc(name,p){
  if(name==='quiver_lab_read'){
   const datasets={results,events,cards,quality,runs,policies};let rows=datasets[p.p_kind]||[];
@@ -45,8 +43,11 @@ async function rpc(name,p){
  }
  throw Error('Unsupported demo operation');
 }
-async function render(){await globalThis.QuiverLabWorkspace.render({state,content,esc,rpc,notify});}
-content.addEventListener('click',e=>{const button=e.target.closest('[data-action="view"]');if(button){state.view=button.dataset.view;history.replaceState(null,'','#'+state.view);void render();window.scrollTo({top:0,behavior:'smooth'});}});
-if(/^#lab-(imports|performance|league|awards|handicaps|rules)$/.test(location.hash))state.view=location.hash.slice(1);
-void render();
+const params=new URLSearchParams(location.search),requested=params.get('labView');
+globalThis.QuiverLabDemo={
+ enabled:params.get('labDemo')==='1',
+ initialView:/^lab-(imports|performance|league|awards|handicaps|rules)$/.test(requested||'')?requested:'lab-rules',
+ async render(ctx){content=ctx.content;esc=ctx.esc;notify=ctx.notify;state.view=ctx.view;await globalThis.QuiverLabWorkspace.render({state,content,esc,rpc,notify});}
+};
 })();
+

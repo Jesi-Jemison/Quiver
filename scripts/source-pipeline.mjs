@@ -38,11 +38,20 @@ export function parsePage(html, url) {
   if (!tables.length) exceptions.push({ code: 'no_tables', detail: 'Could be unpublished data, unsupported page or rendering required; not evidence of zero results' });
   return { tables, links, exceptions };
 }
-export async function collect(url, { fetcher = fetch, now = () => new Date().toISOString(), run_id = randomUUID() } = {}) {
+export async function collect(url, { fetcher = fetch, now = () => new Date().toISOString(), run_id = randomUUID(), pause = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   url = sourceUrl(url); const start = performance.now(); let response;
   // Do not automatically follow redirects into authentication or another host.
   for (let i = 0; i < 4; i++) {
-    response = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(30000), headers: { 'user-agent': 'QUIVER-source-review/1' } });
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        response = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { 'user-agent': 'QUIVER-source-review/1' } });
+      } catch (e) { if (attempt === 2) throw e; await pause(1000 * (attempt + 1)); continue; }
+      if (attempt === 2 || ![429, 500, 502, 503, 504].includes(response.status)) break;
+      const retry = Number(response.headers.get('retry-after'));
+      // Long rate-limit windows require a later run rather than holding a lease.
+      if (retry > 10) throw Error('Source rate limit requires a later retry');
+      await pause(Number.isFinite(retry) && retry > 0 ? retry * 1000 : 1000 * (attempt + 1));
+    }
     if (response.status >= 300 && response.status < 400) { url = sourceUrl(new URL(response.headers.get('location'), url).href); continue; }
     break;
   }

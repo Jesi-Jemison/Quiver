@@ -28,8 +28,14 @@ test('checksum-verified snapshot replay exports UTF-8 CSV without database calls
   assert.equal(validateSnapshot({ ...snapshot, body: 'changed' }).length, 1);
 });
 test('HTTP and redirect failures never become an empty successful snapshot', async () => {
-  await assert.rejects(collect(url, { fetcher: async () => new Response('failed', { status: 503 }) }), /HTTP 503/);
+  await assert.rejects(collect(url, { fetcher: async () => new Response('failed', { status: 503 }), pause: async () => {} }), /HTTP 503/);
   await assert.rejects(collect(url, { fetcher: async () => new Response('', { status: 302, headers: { location: 'https://evil.example/login' } }) }), /Only public/);
+});
+test('transient requests use bounded backoff and long rate limits stop collection', async () => {
+  let attempts=0;const waits=[];
+  const s=await collect(url,{fetcher:async()=>++attempts<3?new Response('',{status:503}):new Response('<table><tr><td>Recovered</td></tr></table>',{headers:{'content-type':'text/html'}}),pause:async ms=>waits.push(ms)});
+  assert.equal(attempts,3);assert.deepEqual(waits,[1000,2000]);assert.equal(s.tables.length,1);
+  await assert.rejects(collect(url,{fetcher:async()=>new Response('',{status:429,headers:{'retry-after':'120'}}),pause:async()=>{throw Error('Should not wait');}}),/later retry/);
 });
 test('spreadsheet formulas are escaped while quotes and line breaks survive CSV', () => {
   const text = csv([{ value: '=SUM(1,2)' }, { value: 'X,"M"\n' }], ['value']); assert.match(text, /'=SUM/); assert.match(text, /""M""/);

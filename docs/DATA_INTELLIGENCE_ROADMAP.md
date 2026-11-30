@@ -1,5 +1,7 @@
 # Quiver Data Intelligence
 
+30 November continuation: [private import and club lab pilot, verified baseline and remaining gates](IMPORT_LAB_PILOT.md). The new branch is a review-only pilot. It does not activate a source importer, league policy or official award engine.
+
 Implementation status: 28 November 2026. Built on `codex/data-intelligence-implementation-20261128`; review only, no production rollout. See [implementation, validation and remaining gates](DATA_INTELLIGENCE_IMPLEMENTATION.md).
 
 The roadmap update itself is already in main via PR #18. Checked items below describe branch implementation, not deployed production behaviour.
@@ -64,12 +66,12 @@ These are concrete workflow requirements for the next implementation branch. Kee
 
 - [x] Provide a Data Mage workspace action to delete a member. Preview the member identity and all dependent rows, require typed confirmation plus the existing two-step review, and block deletion until relationships have been reassigned or explicitly resolved. Never cascade-delete scorecards, results or events.
 - [x] Surface unmatched scorecard candidates with original source links and evidence. Let a Data Mage assign the correct event, event date and member, review the proposed link set, then persist verified foreign-key relationships and source provenance transactionally. Preserve source values; prevent duplicate assignment and replay; provide rollback/audit history.
-- [x] Distinguish the source `division` field from the dashboard’s bow type. Display member division as **Bow Type** where it is sourced from equipment classification.
+- [x] Distinguish the source `division` field from the dashboard's bow type. Display member division as **Bow Type** where it is sourced from equipment classification.
 - [x] Add an audited Data Mage event workflow to assign/correct the competition division associated with each round. Preserve original round/division values, store the corrected round-to-division mapping with reason, actor, timestamp and effective date, then link results and scorecards without rewriting original score values. Do not infer a division from round alone where source rules are ambiguous.
 - [x] Add membership length to the member view, calculated from first seen through last seen. Document inclusive/exclusive day or year display and handle same-day records explicitly.
-- [x] Anchor the recent shooting profile’s rolling 12-month window to that member’s **last seen date**, not today or the global snapshot date. Label the window end date so the metrics can be interpreted.
-- [x] Add an all-time comparison baseline to member/profile arrow-score comparisons. Calculate it over the selected comparable population and show it even when the selected year, class or bow type has no within-period comparison. Keep the cohort and arrow denominator explicit; don’t average pre-aggregated averages.
-- [x] Replace broad directory filters in member/profile comparison with an **All Members** choice and the relevant available bow-type, year and class choices. Define whether options represent the selected archer’s history or all comparable members; retain the all-time baseline independently from the selected period.
+- [x] Anchor the recent shooting profile's rolling 12-month window to that member's **last seen date**, not today or the global snapshot date. Label the window end date so the metrics can be interpreted.
+- [x] Add an all-time comparison baseline to member/profile arrow-score comparisons. Calculate it over the selected comparable population and show it even when the selected year, class or bow type has no within-period comparison. Keep the cohort and arrow denominator explicit; don't average pre-aggregated averages.
+- [x] Replace broad directory filters in member/profile comparison with an **All Members** choice and the relevant available bow-type, year and class choices. Define whether options represent the selected archer's history or all comparable members; retain the all-time baseline independently from the selected period.
 - [x] Redesign the recent shooting profile cards for responsive readability. Avoid narrow cards that wrap values such as division names across many lines; use an adaptive grid, adequate minimum card width and consistent label/value hierarchy.
 - [x] Improve dark-mode heading contrast (white or high-contrast theme token) and normalize Register, Sign In and Upcoming Events action buttons to consistent height, padding and alignment. Keep icon sizing, labels, focus, hover and mobile stacking consistent.
 

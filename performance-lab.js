@@ -53,10 +53,12 @@
       const v = measure(r, metric); if (v === null) continue;
       // Never mix raw scores or per-arrow means from different round/face cohorts.
       const key = JSON.stringify([dimensions.map(k => r[k]), comparable(r)]);
-      const g = groups.get(key) || { group: Object.fromEntries(dimensions.map(k => [k, r[k]])), comparison_key: comparable(r), metric, sum: 0, samples: 0, members: new Set() };
-      g.sum += v; g.samples++; g.members.add(r.member_number); groups.set(key, g);
+      const g = groups.get(key) || { group: Object.fromEntries(dimensions.map(k => [k, r[k]])), comparison_key: comparable(r), metric, sum: 0, denominator: 0, samples: 0, members: new Set() };
+      g.sum += metric === 'average_arrow' ? number(r.verified_arrow_points) : v;
+      g.denominator += metric === 'average_arrow' ? number(r.verified_arrows) : 1;
+      g.samples++; g.members.add(r.member_number); groups.set(key, g);
     }
-    return [...groups.values()].map(g => ({ ...g, mean: g.sum / g.samples, members: g.members.size }));
+    return [...groups.values()].map(g => ({ ...g, mean: g.sum / g.denominator, members: g.members.size }));
   }
   function improvement(current, history, months, metric = 'score', minimum = 3) {
     if (!WINDOWS.includes(months) || !Number.isInteger(minimum) || minimum < 1) throw Error('Choose a supported window and minimum sample');
@@ -109,7 +111,7 @@
   }
   function pointsPreview(rows, policy, history = rows) {
     if (!policy?.version || !policy.source_reference || !day(policy.from) || !day(policy.to) || policy.from > policy.to ||
-      !Array.isArray(policy.cohort) || !policy.cohort.length || !Number.isInteger(policy.minimum_history) || policy.minimum_history < 1 ||
+      !Array.isArray(policy.cohort) || !policy.cohort.length || policy.cohort.some(k => !DIMENSIONS.includes(k)) || !Number.isInteger(policy.minimum_history) || policy.minimum_history < 1 ||
       !['shared', 'none'].includes(policy.ties) || !WINDOWS.includes(policy.improvement_months)) throw Error('Complete explicit preview policy required');
     for (const key of ['attendance', 'first', 'second', 'third', 'most_improved']) if (number(policy[key]) === null || number(policy[key]) < 0) throw Error('Explicit non-negative points required');
     const selected = filter(rows, { from: policy.from, to: policy.to }, policy.to).filter(eligible);

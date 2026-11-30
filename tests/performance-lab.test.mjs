@@ -26,6 +26,10 @@ test('nested cross filters deduplicate results but never merge comparable round 
   const selected = L.filter([a, a, b, row('c', '2024-01-01')], { gender: 'Male', bow_type: 'Recurve' }, '2026-11-30');
   assert.equal(selected.length, 2); assert.equal(L.group(selected, ['gender', 'bow_type']).length, 2);
 });
+test('average-arrow groups use total verified points over total arrows',()=>{
+  const rows=[row('a','2026-11-01',10,{verified_arrows:1,verified_arrow_points:10}),row('b','2026-11-02',9,{verified_arrows:9,verified_arrow_points:9})];
+  const result=L.group(rows,['gender'],'average_arrow')[0];assert.equal(result.mean,1.9);assert.equal(result.denominator,10);
+});
 test('first seen requires complete confirmed non-zero card and moves earlier on backfill', () => {
   const cards = [{ card_id: 'zero', event_date: '2014-01-01', confirmed: true, total: 0 }, { card_id: 'missing', event_date: '2015-01-01', confirmed: true, total: null }, { card_id: 'partial', event_date: '2016-01-01', confirmed: true, total: 10, partial: true }, { card_id: 'good', event_date: '2026-01-01', confirmed: true, total: 100 }];
   assert.equal(L.firstSeen(cards), '2026-01-01'); cards.push({ card_id: 'backfill', event_date: '2017-01-01', confirmed: true, total: 20 }); assert.equal(L.firstSeen(cards), '2017-01-01');

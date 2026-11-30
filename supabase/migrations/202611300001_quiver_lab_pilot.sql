@@ -51,8 +51,7 @@ do $$ declare t text; begin
   foreach t in array array['quiver_lab_audit','quiver_lab_event_reviews','quiver_lab_policy_drafts','quiver_ingest_runs','quiver_ingest_observations'] loop
     execute format('alter table public.%I enable row level security',t);
     execute format('revoke all on public.%I from public,anon,authenticated',t);
-    execute format('grant select on public.%I to authenticated',t);
-    execute format('create policy lab_staff_read on public.%I for select to authenticated using (auth.uid() is not null and public.quiver_has_role(''organizer''))',t);
+    -- Every client read uses the role-checked RPC; there is no direct-table API.
   end loop;
 end $$;
 create or replace function public.quiver_lab_read(p_kind text,p_from date default null,p_to date default null,p_offset integer default 0)

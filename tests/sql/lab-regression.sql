@@ -44,10 +44,16 @@ begin
 end $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000002',true);
-do $$ begin if exists(select 1 from quiver_ingest_runs) then raise exception 'Member direct read bypass'; end if; end $$;
+do $$ declare denied boolean:=false; begin
+  begin perform 1 from quiver_ingest_runs; exception when insufficient_privilege then denied:=true; end;
+  if not denied then raise exception 'Member direct read bypass'; end if;
+end $$;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000003',true);
 do $$ declare denied boolean:=false; begin
-  if not exists(select 1 from quiver_ingest_runs) then raise exception 'Staff RLS read failed'; end if;
+  if (quiver_lab_read('runs')->>'total')::int<1 then raise exception 'Staff private RPC read failed'; end if;
+  begin perform 1 from quiver_ingest_runs; exception when insufficient_privilege then denied:=true; end;
+  if not denied then raise exception 'Staff bypassed RPC-only reads'; end if;
+  denied:=false;
   begin update quiver_ingest_runs set status='successful'; exception when insufficient_privilege then denied:=true; end;
   if not denied then raise exception 'Client direct queue write'; end if;
 end $$;

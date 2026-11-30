@@ -13,6 +13,17 @@ function harness(){
   vm.runInContext(`state.view="member-detail";state.selectedMember="123456";state.data={localMode:true,meta:{snapshot_through:"2026-11-22"},members:[{member_number:"123456",name:"Test Archer",score_distribution:{},verified_arrows:3,lifetime_attended_events:1}],events:[{event_key:"test-event",event_name:"Test shoot",event_date:"2026-11-22",registered_count:1,attended_count:1}],results:[{member_number:"123456",member_name:"Test Archer",event_key:"test-event",event_name:"Test shoot",event_date:"2026-11-22",score:20,division:"Recurve",class_name:"Open",round_name:"Test round"}],milestones:[],milestone_catalogue:[],scorecards:[{card_id:"test-card",event_key:"test-event",event_name:"Test shoot",event_date:"2026-11-22",member_name:"Test Archer",member_number:"123456",expanded_end_count:1}],ends:[{card_id:"test-card",end_number:1,line_number:1,arrow_1:"X",arrow_2:"M",arrow_3:null,end_score:10}]};`,ctx);
   return {ctx,doc,elements,run:(code)=>vm.runInContext(code,ctx)};
 }
+
+test("club lab rejects members and blocks preview writes before network access",async()=>{
+ const h=harness();let calls=0;h.ctx.fetch=async()=>{calls++;return {ok:true,json:async()=>({rows:[],total:0,next_offset:null})};};
+ await assert.rejects(h.run('labRpc("quiver_lab_read",{})'),/sign-in required/);
+ h.run('state.session={access_token:"synthetic",user:{id:"test"}};state.currentRole="member";state.isAdmin=true;');
+ await assert.rejects(h.run('labRpc("quiver_lab_read",{})'),/sign-in required/);assert.equal(calls,0);
+ h.run('state.currentRole="organizer";state.config={supabaseUrl:"https://review.example.invalid",supabaseAnonKey:"synthetic",writeEnabled:false};');
+ await h.run('labRpc("quiver_lab_read",{p_kind:"results"})');assert.equal(calls,1);
+ await assert.rejects(h.run('labRpc("quiver_ingest_request",{p_scope:{mode:"latest-three"}},true)'),/read-only/);assert.equal(calls,1);
+ await assert.rejects(h.run('labRpc("quiver_ingest_claim",{})'),/Unsupported/);
+});
 test("member profile and approved Archer Profile render without collection selector failure",()=>{
  const h=harness();h.run('renderMemberProfile("123456")');
  assert.match(h.elements.get("#content").innerHTML,/Test Archer/);

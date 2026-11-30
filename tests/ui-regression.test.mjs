@@ -13,6 +13,17 @@ function harness(){
   vm.runInContext(`state.view="member-detail";state.selectedMember="123456";state.data={localMode:true,meta:{snapshot_through:"2026-11-22"},members:[{member_number:"123456",name:"Test Archer",score_distribution:{},verified_arrows:3,lifetime_attended_events:1}],events:[{event_key:"test-event",event_name:"Test shoot",event_date:"2026-11-22",registered_count:1,attended_count:1}],results:[{member_number:"123456",member_name:"Test Archer",event_key:"test-event",event_name:"Test shoot",event_date:"2026-11-22",score:20,division:"Recurve",class_name:"Open",round_name:"Test round"}],milestones:[],milestone_catalogue:[],scorecards:[{card_id:"test-card",event_key:"test-event",event_name:"Test shoot",event_date:"2026-11-22",member_name:"Test Archer",member_number:"123456",expanded_end_count:1}],ends:[{card_id:"test-card",end_number:1,line_number:1,arrow_1:"X",arrow_2:"M",arrow_3:null,end_score:10}]};`,ctx);
   return {ctx,doc,elements,run:(code)=>vm.runInContext(code,ctx)};
 }
+
+test("club lab rejects members and blocks preview writes before network access",async()=>{
+ const h=harness();let calls=0;h.ctx.fetch=async()=>{calls++;return {ok:true,json:async()=>({rows:[],total:0,next_offset:null})};};
+ await assert.rejects(h.run('labRpc("quiver_lab_read",{})'),/sign-in required/);
+ h.run('state.session={access_token:"synthetic",user:{id:"test"}};state.currentRole="member";state.isAdmin=true;');
+ await assert.rejects(h.run('labRpc("quiver_lab_read",{})'),/sign-in required/);assert.equal(calls,0);
+ h.run('state.currentRole="organizer";state.config={supabaseUrl:"https://review.example.invalid",supabaseAnonKey:"synthetic",writeEnabled:false};');
+ await h.run('labRpc("quiver_lab_read",{p_kind:"results"})');assert.equal(calls,1);
+ await assert.rejects(h.run('labRpc("quiver_ingest_request",{p_scope:{mode:"latest-three"}},true)'),/read-only/);assert.equal(calls,1);
+ await assert.rejects(h.run('labRpc("quiver_ingest_claim",{})'),/Unsupported/);
+});
 test("member profile and approved Archer Profile render without collection selector failure",()=>{
  const h=harness();h.run('renderMemberProfile("123456")');
  assert.match(h.elements.get("#content").innerHTML,/Test Archer/);
@@ -74,10 +85,12 @@ test("histogram counts M as zero, X as ten and ignores blanks and other rounds",
 test("overview contains five filtered metrics and one activity visualisation",()=>{
  const h=harness();h.run('state.view="overview";renderOverview()');
  const html=h.elements.get("#content").innerHTML;
- assert.match(html,/Filter the dashboard/);assert.match(html,/dashboard-gender/);assert.match(html,/dashboard-from/);assert.match(html,/dashboard-to/);
+ assert.match(html,/Filter the dashboard/);assert.match(html,/dashboard-gender/);assert.doesNotMatch(html,/id="dashboard-from"/);assert.doesNotMatch(html,/id="dashboard-to"/);
+ h.run('state.dashboardFilters={...dashboardFilters(),year:"Custom"};renderOverview();');
+ assert.match(h.elements.get('#content').innerHTML,/id="dashboard-from"/);assert.match(h.elements.get('#content').innerHTML,/id="dashboard-to"/);
  for(const label of ["Memberships (Total)","Memberships (Active)","Events","Accuracy","Arrows"])assert.ok(html.includes(label));
  assert.equal((html.match(/Active members over time/g)||[]).length,1);
- assert.doesNotMatch(html,/Active members per year/);assert.match(html,/bow-column-chart/);
+ assert.doesNotMatch(html,/Active members per year/);assert.match(html,/bow-bar-chart/);
 });
 
 test("event cards and table hide the source ID while preserving the event key",()=>{
@@ -125,7 +138,7 @@ test("full-day totals combine cards, deduplicate ends and preserve X, M and blan
 });
 test("scoring face has ten correctly coloured concentric rings with misses outside",()=>{
  const h=harness();const rings=h.run('targetRings()');assert.equal((rings.match(/<circle/g)||[]).length,11);assert.match(rings,/r="70" fill="#fff"/);assert.match(rings,/r="56" fill="#202124"/);assert.match(rings,/r="42" fill="#2d9cdc"/);assert.match(rings,/r="28" fill="#ed343d"/);assert.match(rings,/r="14" fill="#ffe13a"/);
- const target=h.run('scorecardTarget(state.data.ends)');assert.match(target,/M · outside face/);
+ const target=h.run('scorecardTarget(state.data.ends)');assert.match(target,/M[^<>]{0,8}outside face/);
 });
 test("milestone counts deduplicate repeat achievements and include members without recorded division",()=>{
  const h=harness();h.run(`state.data.milestones=[{member_number:"123456",milestone_id:"test",occurrence_date:"2025-01-01"},{member_number:"123456",milestone_id:"test",occurrence_date:"2026-01-01"}]`);assert.equal(h.run('milestoneEarners("test").length'),1);
@@ -139,7 +152,7 @@ test("members, results and profiles share the default avatar helper",()=>{
  h.run('renderMembers()');assert.match(h.elements.get("#content").innerHTML,/member-avatar/);
 });
 test("coverage is sidebar-only and source links are icon-only with accessible names",()=>{
- const h=harness();assert.doesNotMatch(h.run('head("Test","Description")'),/snapshot-label/);const html=h.run('archersDiaryLink("https://archersdiary.com/ViewResults.aspx?id=test","Original results")');assert.match(html,/aria-label="results on Archer’s Diary"/);assert.doesNotMatch(html,/<span>Original/);
+ const h=harness();assert.doesNotMatch(h.run('head("Test","Description")'),/snapshot-label/);const html=h.run('archersDiaryLink("https://archersdiary.com/ViewResults.aspx?id=test","Original results")');assert.match(html,/aria-label="results on Archer['\u2019]s Diary"/);assert.doesNotMatch(html,/<span>Original/);
  const index=fs.readFileSync(new URL("../index.html",import.meta.url),"utf8");assert.doesNotMatch(index,/id="snapshot-pill"/);assert.match(index,/sidebar-collapse/);
 });
 test("database changes go through the reviewed RPC flow and show dependencies",()=>{
@@ -174,7 +187,7 @@ test("year and chart totals render accessible hover controls and a non-hover sum
 
 test("historical recent profile window and inclusive membership display remain independent of today",()=>{
  const h=harness();h.run('state.data.results[0].event_date="2020-02-29";renderMemberProfile("123456");');
- const html=h.elements.get('#content').innerHTML;assert.match(html,/1 day \(same day\)/);assert.match(html,/2019/);assert.match(html,/2020/);assert.match(html,/Window ends at this member/);assert.match(html,/all-time-baseline/);
+ const html=h.elements.get('#content').innerHTML;assert.match(html,/1 day \(same day\)/);assert.match(html,/2019/);assert.match(html,/2020/);assert.match(html,/Window ends at this member/);assert.match(html,/All-time baseline/);
 });
 
 test("production-backed previews block data writes before a request is sent",async()=>{

@@ -1,0 +1,100 @@
+# Source updater checks. Free on GitHub-hosted runners while the repository is public.
+#  - tests:  Node tests and the database regressions (disposable Postgres; synthetic data only).
+#  - live:   a read-only look at Archer's Diary's register (Saturday evening and Sunday noon, Sydney time).
+#            Names stay hidden; nothing is uploaded or written to Quiver. Applying stays a manual,
+#            Data Mage-confirmed step on a trusted computer.
+name: Source updater
+
+on:
+  pull_request:
+    paths: ['scripts/**', 'tests/**', 'supabase/migrations/**', '.github/workflows/source-updater.yml']
+  workflow_dispatch:
+  schedule:
+    # Both UTC hours are listed so Sydney time is right with or without daylight saving;
+    # the live job runs only in the hour that is actually 12:00 (Sun) or 18:00 (Sat) in Sydney.
+    - cron: '0 1,2 * * 0'
+    - cron: '0 7,8 * * 6'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-updater-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Source updater tests
+        run: node --test tests/source-updater.test.mjs
+      - name: Whole Node suite
+        run: node --test tests/*.test.mjs
+      - name: Migrations and database regressions
+        run: |
+          set -euo pipefail
+          run() { psql -v ON_ERROR_STOP=1 -q -f "$1" > /dev/null; echo "PASS $(basename "$1")"; }
+          run tests/sql/bootstrap-local.sql
+          run tests/sql/bootstrap-source-fixture.sql
+          for f in $(ls supabase/migrations/*.sql | sort); do run "$f"; done
+          run tests/sql/intelligence-regression.sql
+          # The guarded-admin regression expects its fixture rows inside its own transaction.
+          python3 - <<'EOF'
+          g = open('tests/sql/guarded-admin-regression.sql').read()
+          fx = open('tests/sql/guarded-admin-fixture-data.sql').read()
+          i = g.index('begin;') + len('begin;')
+          open('/tmp/guarded.sql', 'w').write(g[:i] + '\n' + fx + '\n' + g[i:])
+          EOF
+          run /tmp/guarded.sql
+          run tests/sql/source-updater-regression.sql
+          run tests/sql/lab-regression.sql
+          run tests/sql/swfa-rating-regression.sql
+
+  live:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Only at Sydney noon on Sunday or 6 pm on Saturday
+        id: when
+        run: |
+          day=$(TZ=Australia/Sydney date +%u); hour=$(TZ=Australia/Sydney date +%H)
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || { [ "$day" = 7 ] && [ "$hour" = 12 ]; } || { [ "$day" = 6 ] && [ "$hour" = 18 ]; }; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Sydney is $hour:00 on day $day; this is the other daylight-saving slot, skipping."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.when.outputs.run == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.when.outputs.run == 'true'
+        with:
+          node-version: 22
+      - name: Read-only register check (names hidden, nothing saved or uploaded)
+        if: steps.when.outputs.run == 'true'
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          QUIVER_PRIVATE_DIR: ${{ runner.temp }}/source-updates
+        run: |
+          node scripts/check_source_updates.mjs upcoming
+          rm -rf "$QUIVER_PRIVATE_DIR"

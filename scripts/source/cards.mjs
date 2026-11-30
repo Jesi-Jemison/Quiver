@@ -7,7 +7,7 @@
 
 import { sha256 } from './hash.mjs';
 
-export const CARD_MAPPER_VERSION = 'quiver-card-map-1';
+export const CARD_MAPPER_VERSION = 'quiver-card-map-2';
 
 const id24 = (...parts) => sha256(['quiver-source', ...parts].join('|')).slice(0, 24);
 const num = v => (v === null || v === undefined || String(v).trim() === '' || Number.isNaN(Number(v)) ? null : Number(v));
@@ -52,6 +52,28 @@ export function mapScorecard(parsed, result, { scorecardUrl, sourceName }) {
       });
     }
   }
+  // One row per distance: target type and face size kept as separate fields, plus the
+  // source's own 10s/X counts, checked against the arrows.
+  const stages = parsed.stages.map(stage => {
+    const arrows = stage.ends.flatMap(e => e.arrows).filter(a => a.mark_type === 'scored');
+    const tens = arrows.filter(a => a.normalized_score === 10).length;
+    const xs = arrows.filter(a => String(a.source_mark).toUpperCase() === 'X').length;
+    const src = stage.source_totals;
+    if (src.tens_including_x !== null && src.tens_including_x !== tens) review.push({ code: 'stage_tens_mismatch', detail: `card ${card_id} distance ${stage.stage_index}: arrows have ${tens} tens, source says ${src.tens_including_x}` });
+    if (src.x_count !== null && src.x_count !== xs) review.push({ code: 'stage_x_mismatch', detail: `card ${card_id} distance ${stage.stage_index}: arrows have ${xs} X, source says ${src.x_count}` });
+    const calc = parsed.totals.stages.find(t => t.stage_index === stage.stage_index)?.calculated_total ?? null;
+    return {
+      stage_id: id24('stage', card_id, stage.stage_index), card_id, stage_index: stage.stage_index,
+      round_name: result.round_name, distance_m: stage.distance_m,
+      target_face_raw: stage.target.raw, target_type: stage.target.target_type, target_face_cm: stage.target.face_cm, target_face_variant: stage.target.face_variant,
+      arrows_per_end: stage.arrows_per_end, end_count: stage.ends.length,
+      source_tens_including_x: src.tens_including_x, source_x_count: src.x_count, source_total: src.total,
+      calculated_tens_including_x: tens, calculated_x_count: xs, calculated_total: calc
+    };
+  });
+  if (parsed.header?.round && result.round_name && parsed.header.round !== result.round_name) {
+    review.push({ code: 'card_round_mismatch', detail: `card ${card_id}: card says ${parsed.header.round}, result says ${result.round_name}` });
+  }
   const verified = ends.filter(e => e.verification === 'Verified');
   const verifiedArrows = verified.reduce((n, e) => n + [e.arrow_1, e.arrow_2, e.arrow_3, e.arrow_4, e.arrow_5, e.arrow_6].filter(m => m !== null).length, 0);
   const cardTotal = parsed.totals.calculated_total;
@@ -71,5 +93,5 @@ export function mapScorecard(parsed, result, { scorecardUrl, sourceName }) {
     verified_ends: verified.length,
     ends_needing_review: ends.length - verified.length
   };
-  return { card, ends, resultStats, review, validity: parsed.source_validity, captureState: parsed.capture_state };
+  return { card, ends, stages, header: parsed.header, resultStats, review, validity: parsed.source_validity, captureState: parsed.capture_state };
 }

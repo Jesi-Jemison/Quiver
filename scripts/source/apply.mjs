@@ -42,11 +42,15 @@ export function buildOperations(proposal, { now = new Date().toISOString() } = {
         expect: Object.fromEntries(Object.entries(c.diff).map(([k, v]) => [k, v.from])),
         row: { result_id: c.result_id, ...Object.fromEntries(Object.entries(c.diff).map(([k, v]) => [k, v.to])) } });
     }
+    for (const c of proposal.changes.filter(c => c.action === 'save_result_source')) {
+      ops.push({ table: 'quiver_result_source_details', key: c.row.result_id, kind: 'result_source', label: c.row.result_id, row: c.row });
+    }
     for (const c of proposal.changes.filter(c => c.action === 'update_event_counts')) {
       ops.push({ table: 'quiver_events', key: c.event_key, kind: 'event_counts', label: c.event_key, mustExist: true, expect: c.from, row: { event_key: c.event_key, ...c.to } });
     }
     for (const c of proposal.changes.filter(c => c.action === 'insert_scorecard')) {
       ops.push({ table: 'quiver_scorecards', key: c.card_id, kind: 'scorecard', label: c.card.member_name, mustBeNew: true, row: c.card });
+      for (const stage of c.stages ?? []) ops.push({ table: 'quiver_scorecard_stages', key: stage.stage_id, kind: 'scorecard_stage', label: `${c.card.member_name} distance ${stage.stage_index}`, mustBeNew: true, row: stage });
       for (const end of c.ends) ops.push({ table: 'quiver_ends', key: end.end_id, kind: 'end', label: `${c.card.member_name} end ${end.line_number}`, mustBeNew: true, row: end });
     }
     return ops;

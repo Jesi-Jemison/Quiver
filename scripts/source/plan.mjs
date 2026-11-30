@@ -114,6 +114,19 @@ const STATUS_ATTENDED = 'Attended';
 const STATUS_NO_SHOW = 'Registered, did not attend';
 const COMPARED = ['status', 'score', 'division', 'class_name', 'gender', 'round_name', 'scorecard_url'];
 
+/** Source facts that have no column in quiver_results: competition division, session, red flag. */
+function sourceDetails(resultId, row, listing) {
+  const s = row.session ?? {};
+  return { action: 'save_result_source', row: {
+    result_id: resultId, competition_division: s.competition_division ?? null, session_heading: s.heading ?? null,
+    session_event_title: s.event_title ?? null, session_round: s.round_heading ?? null,
+    practice_time: s.practice_time ?? null, competition_time: s.competition_time ?? null, dos: s.dos ?? null, judges: s.judges ?? null,
+    temperature: s.temperature ?? null, wind: s.wind ?? null, session_notes: s.notes ?? null,
+    source_table_index: row.tableIndex ?? null, source_row_index: row.rowIndex ?? null, source_cells: row.cells,
+    flagged_invalid: Boolean(row.flaggedInvalid), results_url: listing.url ?? null
+  } };
+}
+
 export const resultId = (eventKey, memberNumber, round, division) =>
   sha256(['quiver-source', 'result', eventKey, memberNumber, round ?? '', division ?? ''].join('|')).slice(0, 24);
 
@@ -136,7 +149,8 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map() 
     const mapped = mapScorecard(parsedCard, resultRow, { scorecardUrl: url, sourceName });
     review.push(...mapped.review);
     knownCards.add(url);
-    return { action: 'insert_scorecard', card_id: cardId(url), card: mapped.card, ends: mapped.ends, result_stats: mapped.resultStats };
+    return { action: 'insert_scorecard', card_id: cardId(url), card: mapped.card, ends: mapped.ends, stages: mapped.stages,
+      card_header: mapped.header, source_validity: mapped.validity, result_stats: mapped.resultStats };
   };
   const index = memberIndex(quiver);
   const { event, method, review: eventReview } = matchEvent(quiver, listing);
@@ -146,7 +160,7 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map() 
   const held = eventDate && today && eventDate >= today; // shoot not finished: zero means "not scored yet"
   const existing = quiver.results.filter(r => event && r.event_key === event.event_key);
   const matched = new Set();
-  const rows = parsed.tables.flatMap(t => t.rows.map(r => ({ ...r, layout: t.signature })));
+  const rows = parsed.tables.flatMap(t => t.rows.map(r => ({ ...r, layout: t.signature, tableIndex: t.tableIndex })));
   const scored = rows.filter(r => r.state === 'scored').length;
   const classification = classifyListing({ title: listing.title, date: eventDate, resultRows: rows.length, scoredRows: scored,
     reviewTables: parsed.reviews.filter(r => r.code === 'unknown_result_layout').length }, today);
@@ -180,10 +194,12 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map() 
       const card = addCard(proposed, row.archer);
       if (card?.result_stats) Object.assign(proposed, card.result_stats);
       changes.push({ action: 'insert_result', row: proposed });
+      changes.push(sourceDetails(proposed.result_id, row, listing));
       if (card) changes.push(card);
       continue;
     }
     matched.add(current.result_id);
+    changes.push(sourceDetails(current.result_id, row, listing));
     const card = addCard({ ...current, ...proposed, result_id: current.result_id }, row.archer);
     if (card) changes.push(card);
     const diff = {};
@@ -202,7 +218,7 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map() 
     }
   }
   // Event totals follow the page once results are published (held new archers count too).
-  const shown = changes.filter(c => c.row || c.action === 'unchanged' || c.action === 'update_result');
+  const shown = changes.filter(c => (c.row && c.action !== 'save_result_source') || c.action === 'unchanged' || c.action === 'update_result');
   const attendedNow = rows.filter(r => r.state === 'scored').length;
   if (event && !held && shown.length) {
     const next = { registered_count: shown.length, attended_count: attendedNow, no_show_count: shown.length - attendedNow };

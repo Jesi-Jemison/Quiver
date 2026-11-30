@@ -50,6 +50,7 @@ function tokens(html) {
  *  - links:  [{ href, text, position, table }]
  *  - hidden: { name: value }
  *  - selects: [{ id, name, options: [{ value, text, selected }], value }]
+ *  - texts:  [{ text, position, tag }] text outside any table (headings, labels, notes)
  * `position` is a document-order counter shared by tables and links. A cell's
  * text excludes the text of tables nested inside it; those are listed in `tables`.
  */
@@ -58,6 +59,7 @@ export function parseHtml(html) {
   const links = [];
   const hidden = {};
   const selects = [];
+  const texts = []; // text outside tables, in document order: { text, position, tag }
   const stack = []; // open tables
   let position = 0;
   let link = null;
@@ -65,6 +67,7 @@ export function parseHtml(html) {
   let option = null;
   let title = '';
   let inTitle = false;
+  const open = []; // open non-table block tags, for heading detection
 
   const cell = () => stack.at(-1)?.cell ?? null;
   const closeCell = table => {
@@ -86,6 +89,9 @@ export function parseHtml(html) {
     if (link) link.parts.push(text);
     if (option) option.parts.push(text);
     if (inTitle) title += text;
+    if (!stack.length && !inTitle && !option && clean(text)) {
+      texts.push({ text: clean(text), position: position++, tag: open.findLast(t => /^h[1-6]$|^b$|^strong$|^label$/.test(t)) ?? null });
+    }
   };
 
   for (const token of tokens(html)) {
@@ -126,10 +132,13 @@ export function parseHtml(html) {
       } else if (tag === 'title') {
         inTitle = true;
       }
+      if (/^(h[1-6]|b|strong|label)$/.test(tag)) open.push(tag);
     } else {
+      if (/^(h[1-6]|b|strong|label)$/.test(tag)) { const i = open.lastIndexOf(tag); if (i >= 0) open.splice(i, 1); }
       if (tag === 'table' && stack.length) {
         const t = stack.pop();
         closeRow(t);
+        t.node.endPosition = position++;
       } else if (tag === 'tr' && stack.length) {
         closeRow(stack.at(-1));
       } else if ((tag === 'td' || tag === 'th') && stack.length) {
@@ -150,13 +159,13 @@ export function parseHtml(html) {
       }
     }
   }
-  while (stack.length) closeRow(stack.pop());
+  while (stack.length) { const t = stack.pop(); closeRow(t); t.node.endPosition = position++; }
   if (link) { link.text = clean(link.parts.join('')); delete link.parts; if (link.href) links.push(link); }
   for (const s of selects) {
     for (const o of s.options) if (o.parts) { o.text = clean(o.parts.join('')); delete o.parts; }
     s.value = (s.options.find(o => o.selected) ?? s.options[0])?.value ?? '';
   }
-  return { title: clean(title), tables, links, hidden, selects };
+  return { title: clean(title), tables, links, hidden, selects, texts };
 }
 
 export function rowTexts(row) {

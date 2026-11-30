@@ -36,6 +36,47 @@ begin
  exception when others then if sqlerrm not like '%Data Mage access required%' then raise; end if;
  end;
 end $$;
+-- Source details, scorecard distances and the target view.
+insert into quiver_results(result_id,member_number,member_name,event_key,event_date,event_name,status,score,division,round_name) values('__updater_result','990001','Updater Fixture Archer','__updater_event','2099-01-04','Updater Fixture League','Attended',623,'Recurve','Grange');
+insert into quiver_scorecards(card_id,member_number,member_name,event_key,event_date,event_name,scorecard_url,link_method) values('__updater_card','990001','Updater Fixture Archer','__updater_event','2099-01-04','Updater Fixture League','https://archersdiary.com/ViewScoresheet.aspx?eid=x&fid=1&aid=1','scorecard URL');
+insert into quiver_ends(end_id,card_id,member_number,round_name,distance,target,end_number,line_number) values
+ ('__e1','__updater_card','990001','Grange','60m','WA 122cm',1,1),('__e2','__updater_card','990001','Grange','18m','WA 40cm (3 spot)',2,2),
+ ('__e3','__updater_card','990001','Grange','30m','122cm No X',3,3),('__e4','__updater_card','990001','Grange','30m','WA 80cm (6 ring)',4,4);
+do $$
+declare prepared jsonb; r record;
+begin
+ perform set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000001',true);
+ prepared=public.quiver_prepare_admin_change('quiver_result_source_details','save','__updater_result',
+   jsonb_build_object('result_id','__updater_result','competition_division','DIV 1','session_heading','SWFA 42 - Non League, DIV 1 - Grange - 29/11/2026','practice_time','9:00 AM','source_cells','["Fletcher, Robin"]'::jsonb));
+ perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);
+ perform public.quiver_commit_admin_change((prepared->>'request_id')::uuid,prepared->>'phrase');
+ prepared=public.quiver_prepare_admin_change('quiver_scorecard_stages','save','__stage1',
+   jsonb_build_object('stage_id','__stage1','card_id','__updater_card','stage_index',1,'distance_m',60,'target_face_raw','WA 122cm','target_type','WA','target_face_cm',122,'source_tens_including_x',2,'source_x_count',0));
+ perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);
+ perform public.quiver_commit_admin_change((prepared->>'request_id')::uuid,prepared->>'phrase');
+ if (select competition_division from public.quiver_result_source_details where result_id='__updater_result')<>'DIV 1' then raise exception 'source details not saved'; end if;
+ if (select target_face_cm from public.quiver_scorecard_stages where stage_id='__stage1')<>122 then raise exception 'stage not saved'; end if;
+ for r in select * from public.quiver_end_targets where card_id='__updater_card' order by end_id loop
+  if (r.end_id='__e1' and (r.target_type,r.target_face_cm,r.target_face_variant) is distinct from ('WA',122::numeric,null::text))
+  or (r.end_id='__e2' and (r.target_type,r.target_face_cm,r.target_face_variant) is distinct from ('WA',40::numeric,'3 spot'))
+  or (r.end_id='__e3' and (r.target_type,r.target_face_cm,r.target_face_variant) is distinct from (null::text,122::numeric,'No X'))
+  or (r.end_id='__e4' and (r.target_type,r.target_face_cm,r.target_face_variant) is distinct from ('WA',80::numeric,'6 ring'))
+  then raise exception 'target split wrong for %: % % %', r.end_id, r.target_type, r.target_face_cm, r.target_face_variant; end if;
+ end loop;
+ if (select target from public.quiver_ends where end_id='__e2')<>'WA 40cm (3 spot)' then raise exception 'original target changed'; end if;
+ -- Deleting a result with source details is blocked, never cascaded.
+ if not exists(select 1 from jsonb_array_elements(public.quiver_admin_dependencies('quiver_results','__updater_result')) d where d->>'table'='public.quiver_result_source_details') then raise exception 'dependency not reported'; end if;
+end $$;
+-- Public can read source details, stages and the view; nobody writes directly.
+set local role anon;
+do $$ begin
+ if (select count(*) from public.quiver_result_source_details where result_id='__updater_result')<>1 then raise exception 'public cannot read source details'; end if;
+ if (select count(*) from public.quiver_scorecard_stages where card_id='__updater_card')<>1 then raise exception 'public cannot read stages'; end if;
+ if (select count(*) from public.quiver_end_targets where card_id='__updater_card')<>4 then raise exception 'public cannot read target view'; end if;
+ begin insert into public.quiver_scorecard_stages(stage_id,card_id,stage_index,target_face_raw) values('x','__updater_card',2,'x'); raise exception 'anon insert allowed';
+ exception when insufficient_privilege then null; end;
+end $$;
+reset role;
 -- Direct writes and anonymous reads are blocked by RLS/grants.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000002',true);

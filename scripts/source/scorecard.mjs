@@ -9,7 +9,7 @@ const clean = value => String(value ?? '').normalize('NFKC').replace(/\s+/gu, ' 
  * mark stays 'unmapped' until it is reviewed.
  */
 export const MARK_MAP_VERSION = 'swfa-marks-1';
-export const SCORECARD_PARSER_VERSION = 'swfa-scorecard-3'; // ported unchanged from swfa-club-dashboard
+export const SCORECARD_PARSER_VERSION = 'quiver-scorecard-4'; // swfa-scorecard-3 + target face split, stage counts, card header
 export const LETTER_MARKS = Object.freeze({
   X: Object.freeze({ score: 10, meaning: 'inner_ten' }),
   M: Object.freeze({ score: 0, meaning: 'miss' })
@@ -78,6 +78,47 @@ function rowsOf(tableHtml) {
     [...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]\s*>/giu)].map(cell => cellText(cell[1])));
 }
 
+/**
+ * "WA 122cm" → { target_type: 'WA', face_cm: 122, face_variant: null }.
+ * Also "WA 40cm (3 spot)", "WA 80cm (6 ring)", "122cm No X". WA = World Archery face;
+ * the size is the face diameter. The original text is always kept as `raw`.
+ */
+export function splitTargetFace(text) {
+  const raw = clean(text);
+  const size = raw.match(/(\d+(?:\.\d+)?)\s*cm\b/i);
+  const type = raw.replace(/\(.*?\)/g, '').replace(/(\d+(?:\.\d+)?)\s*cm\b/i, '').replace(/\bno\s*x\b/i, '').trim();
+  const variant = raw.match(/\(([^)]+)\)/)?.[1] ?? raw.match(/\bno\s*x\b/i)?.[0] ?? null;
+  return { raw, target_type: type || null, face_cm: size ? Number(size[1]) : null, face_variant: variant ? clean(variant) : null };
+}
+
+/** Source summary row under each distance: "10's/X's 2 X's 0 Total: 196". */
+function stageCounts(summaryRows) {
+  const out = { tens_including_x: null, x_count: null, total: null };
+  for (const cells of summaryRows) {
+    cells.forEach((cell, i) => {
+      const next = Number(cells[i + 1]);
+      if (/^10'?s\s*\/\s*x'?s$/i.test(cell) && Number.isFinite(next)) out.tens_including_x = next;
+      else if (/^x'?s$/i.test(cell) && Number.isFinite(next)) out.x_count = next;
+      else if (/^total:?$/i.test(cell) && Number.isFinite(next)) out.total = next;
+    });
+  }
+  return out;
+}
+
+/**
+ * Card header above the first score table: archer, event, date, round, category
+ * ("Robin Fletcher / SWFA 42 - Non League / 29/11/2026 / Grange / Under 21 Female Recurve").
+ * Anchored on the last date before the score tables; null if the layout differs.
+ */
+export function scorecardHeader(html) {
+  const start = html.search(/<table\b[^>]*id=["']?ctl04_tblScoresheet/i);
+  const before = (start > 0 ? html.slice(0, start) : '').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/giu, ' ');
+  const items = before.split(/<[^>]*>/).map(t => clean(decodeEntities(t))).filter(Boolean);
+  const at = items.findLastIndex(t => /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(t));
+  if (at < 2) return null;
+  return { archer: items[at - 2], event: items[at - 1], date: items[at], round: items[at + 1] ?? null, category: items[at + 2] ?? null };
+}
+
 function parseStage(rows, stageIndex, sourceTableIndex) {
   const header = rows[0] ?? [];
   const distance = header[0]?.match(/distance\s*:\s*(\d+(?:\.\d+)?)\s*m/i);
@@ -138,10 +179,11 @@ function parseStage(rows, stageIndex, sourceTableIndex) {
     stage_index: stageIndex,
     distance_m: Number(distance[1]),
     target_face: header[1],
+    target: splitTargetFace(header[1]),
     expected_end_count: ends.length,
     arrows_per_end: arrowsPerEnd,
     source_table_index: sourceTableIndex,
-    source_totals: { summary_rows: sourceSummaryRows },
+    source_totals: { summary_rows: sourceSummaryRows, ...stageCounts(sourceSummaryRows) },
     ends
   };
 }
@@ -161,6 +203,7 @@ export function parseScorecardHtml(html) {
     capture_state: captureState,
     source_validity_status: invalidReason ? 'invalid' : 'unknown',
     source_validity: invalidReason,
+    header: scorecardHeader(html),
     stages,
     totals: scorecardTotals(stages)
   };

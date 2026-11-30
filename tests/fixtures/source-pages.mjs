@@ -56,21 +56,32 @@ ${rows.map((r, i) => `<tr>${r.map((c, j) => `<td>${j === 0 && scorecards ? `<a h
 </table>`;
 }
 
+/** The heading and session block Archer's Diary prints above each results table. */
+export const sessionHeading = (division, round, date = '29/11/2026', event = 'SWFA 42 - Non League') =>
+  `<h3>${event}${division ? `, ${division}` : ''} - ${round} - ${date}</h3>
+<div class="row"><div><b>Practice:</b> 9:00 AM</div><div><b>Competition(s):</b> 9:30 AM</div><div><b>DOS:</b> </div><div><b>Judge(s):</b> </div>
+<div><b>Temperature:</b> 24°C</div><div><b>Wind:</b> Light</div><div><b>Notes:</b> </div></div>`;
+
+const notes = '<div class="notes"><b>NOTES:</b><ul><li>Click on an archer\'s name to see that scoresheet</li><li>Scores shown in <span style="color:red">red</span> indicate the archer\'s scoresheet has an error or is invalid.</li></ul></div>';
+
 export function resultsPage(tables, title = 'SWFA League 42') {
   return `<html><head><title>${title}</title></head><body><h2>${title}</h2>${tables.join('\n')}</body></html>`;
 }
 
 /** Day-of snapshot: rows exist, no scores. */
-export const preEventResults = () => resultsPage([resultsTable(HEAD_2026, [
+export const preEventResults = () => resultsPage([sessionHeading('DIV 1', 'WA 60/900'), resultsTable(HEAD_2026, [
   ['Robin Fletcher', 'F', 'Shirewood Forest Archers', 'Open', 'Recurve', 'WA 60/900', '50m', '', '', '40m', '', '', '0', '', '', '', ''],
   ['Kit Arrowsmith', 'M', 'Shirewood Forest Archers', 'Open', 'Compound', 'WA 60/900', '50m', '', '', '40m', '', '', '', '', '', '', '']
 ])]);
 
 export const finalResults = ({ robinTotal = 512 } = {}) => resultsPage([
+  sessionHeading('DIV 1', 'WA 60/900'),
   resultsTable(HEAD_2026, [
     ['Robin Fletcher', 'F', 'Shirewood Forest Archers', 'Open', 'Recurve', 'WA 60/900', '50m', String(robinTotal - 270), '7.83', '40m', '270', '9.00', String(robinTotal), '8.53', '61', '72.1', 'A3'],
     ['Kit Arrowsmith', 'M', 'Shirewood Forest Archers', 'Open', 'Compound', 'WA 60/900', '50m', '300', '10.00', '40m', '290', '9.67', '590', '9.83', '88', '95.0', 'MB']
   ], true),
+  notes,
+  sessionHeading('DIV 2', 'Junior 30m'),
   resultsTable(HEAD_2026, [
     ['Sam Bowyer', 'M', 'Shirewood Forest Archers', 'U16', 'Barebow', 'Junior 30m', '30m', '250', '8.33', '20m', '260', '8.67', '510', '8.50', '55', '70.0', 'B2'],
     ['Alex Newbie', 'F', 'Shirewood Forest Archers', 'Open', 'Longbow', 'Junior 30m', '30m', '150', '5.00', '20m', '170', '5.67', '320', '5.33', '20', '40.0', 'n/a']

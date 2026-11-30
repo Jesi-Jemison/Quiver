@@ -99,7 +99,13 @@ test('published results become proposed quiver_results rows; unknown archers are
   const plan = planResults(parseResultsPage(finalResults()), quiver(),
     { sourceEventId: LEAGUE_RESULTS_ID, title: 'SWFA League 42', date: '2026-11-29', url: `https://archersdiary.com/ViewResults.aspx?id=${LEAGUE_RESULTS_ID}` },
     { today: '2026-11-30' });
-  assert.deepEqual(plan.counts, { insert_result: 3, scorecard_not_fetched: 2, hold_new_archer: 1, update_event_counts: 1 });
+  assert.deepEqual(plan.counts, { insert_result: 3, save_result_source: 3, scorecard_not_fetched: 2, hold_new_archer: 1, update_event_counts: 1 });
+  const div = Object.fromEntries(plan.changes.filter(c => c.action === 'save_result_source').map(c => [c.row.result_id, c.row]));
+  const robinRow = plan.changes.find(c => c.action === 'insert_result' && c.row.member_number === '100001').row;
+  assert.equal(div[robinRow.result_id].competition_division, 'DIV 1', 'competition division comes from the table heading');
+  assert.equal(div[robinRow.result_id].session_round, 'WA 60/900');
+  assert.equal(div[robinRow.result_id].practice_time, '9:00 AM');
+  assert.equal(robinRow.division, 'Recurve', 'bow type stays in division');
   assert.deepEqual(plan.changes.at(-1).to, { registered_count: 4, attended_count: 4, no_show_count: 0 });
   const robin = plan.changes.find(c => c.row?.member_number === '100001').row;
   assert.equal(robin.status, 'Attended');
@@ -114,7 +120,7 @@ test('replaying unchanged results proposes nothing; a corrected score is an upda
   const first = planResults(parseResultsPage(finalResults()), records, { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
   for (const [i, c] of first.changes.filter(c => c.action === 'insert_result').entries()) records.results.push({ result_id: `n${i}`, ...c.row });
   const replay = planResults(parseResultsPage(finalResults()), records, { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
-  assert.deepEqual(replay.counts, { unchanged: 3, scorecard_not_fetched: 2, hold_new_archer: 1, update_event_counts: 1 });
+  assert.deepEqual(replay.counts, { unchanged: 3, save_result_source: 3, scorecard_not_fetched: 2, hold_new_archer: 1, update_event_counts: 1 });
   const corrected = planResults(parseResultsPage(finalResults({ robinTotal: 520 })), records, { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
   const update = corrected.changes.find(c => c.action === 'update_result');
   assert.deepEqual(update.diff.score, { from: 512, to: 520 });
@@ -152,13 +158,15 @@ test('html reader tolerates unclosed cells and keeps nested tables separate', ()
   assert.deepEqual(page.tables[0].rows[0].cells[1].tables, [1]);
 });
 
-const scoresheet = (ends) => `<table id="ctl04_tblScoresheet"><tr><td>Distance: 18m</td><td>WA 40cm (3 spot)</td><td>Avg</td><td>Notes</td></tr>${
-  ends.map(([arrows, total, cumulative], i) => `<tr><td>${(i + 1) * 3}</td>${arrows.map(a => `<td>${a}</td>`).join('')}<td>${total}</td><td>${cumulative}</td><td>${(total / 3).toFixed(2)}</td></tr>`).join('')}</table>`;
+const scoresheet = (ends, footer = '') => `<table><tr><td>Robin Fletcher</td></tr><tr><td>SWFA 42 - Non League</td><td>29/11/2026</td></tr><tr><td>WA 60/900</td><td>Open Female Recurve</td></tr></table>
+<table id="ctl04_tblScoresheet"><tr><td>Distance: 18m</td><td>WA 40cm (3 spot)</td><td>Avg</td><td>Notes</td></tr>${
+  ends.map(([arrows, total, cumulative], i) => `<tr><td>${(i + 1) * 3}</td>${arrows.map(a => `<td>${a}</td>`).join('')}<td>${total}</td><td>${cumulative}</td><td>${(total / 3).toFixed(2)}</td></tr>`).join('')}${footer}</table>`;
 
 test('scorecards become quiver_scorecards and quiver_ends rows that keep X and M', () => {
   const url = (aid) => `https://archersdiary.com/ViewScoresheet.aspx?eid=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee&fid=1&aid=${aid}`;
   const cards = new Map([
-    [url(1), parseScorecardHtml(scoresheet([[['X', '9', 'M'], 19, 19], [['10', '10', '9'], 29, 48], [['9', '', ''], 9, 57]]))],
+    [url(1), parseScorecardHtml(scoresheet([[['X', '9', 'M'], 19, 19], [['10', '10', '9'], 29, 48], [['9', '', ''], 9, 57]],
+      "<tr><td>10's/X's</td><td>3</td><td>X's</td><td>1</td><td>Total:</td><td>57</td></tr>"))],
     [url(2), { error: 'Unrecognised score table header at table 1' }]
   ]);
   const plan = planResults(parseResultsPage(finalResults()), quiver(), { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30', cards });
@@ -173,6 +181,15 @@ test('scorecards become quiver_scorecards and quiver_ends rows that keep X and M
   assert.equal(robin.verified_arrows, 6);
   assert.equal(robin.verified_arrow_points, 48);
   assert.ok(plan.changes.some(c => c.action === 'scorecard_parse_failed'));
+  // Target type and face size are separate fields; the source's 10s/X counts are kept and checked.
+  assert.deepEqual(card.stages[0], {
+    stage_id: card.stages[0].stage_id, card_id: card.card_id, stage_index: 1, round_name: 'WA 60/900', distance_m: 18,
+    target_face_raw: 'WA 40cm (3 spot)', target_type: 'WA', target_face_cm: 40, target_face_variant: '3 spot',
+    arrows_per_end: 3, end_count: 3, source_tens_including_x: 3, source_x_count: 1, source_total: 57,
+    calculated_tens_including_x: 3, calculated_x_count: 1, calculated_total: null
+  });
+  assert.deepEqual(card.card_header, { archer: 'Robin Fletcher', event: 'SWFA 42 - Non League', date: '29/11/2026', round: 'WA 60/900', category: 'Open Female Recurve' });
+  assert.ok(!plan.review.some(r => /stage_(tens|x)_mismatch|card_round_mismatch/.test(r.code)));
   assert.ok(plan.review.some(r => r.code === 'scorecard_parse_failed'));
   // A card already in Quiver is not proposed again.
   const records = quiver();
@@ -183,7 +200,7 @@ test('scorecards become quiver_scorecards and quiver_ends rows that keep X and M
 
 // A fake of Quiver's prepare/review/commit RPCs over an in-memory table set.
 function fakeQuiver(tables) {
-  const keys = { quiver_upcoming_registrations: 'registration_id', quiver_events: 'event_key', quiver_results: 'result_id', quiver_scorecards: 'card_id', quiver_ends: 'end_id' };
+  const keys = { quiver_upcoming_registrations: 'registration_id', quiver_events: 'event_key', quiver_results: 'result_id', quiver_scorecards: 'card_id', quiver_ends: 'end_id', quiver_scorecard_stages: 'stage_id', quiver_result_source_details: 'result_id' };
   const requests = new Map();
   const calls = [];
   const rpc = async (name, args) => {
@@ -242,15 +259,36 @@ test('applying results inserts once; a replay skips rows already present', async
   const cards = new Map([[url1, parseScorecardHtml(scoresheet([[['X', '9', 'M'], 19, 19]]))]]);
   const plan = planResults(parseResultsPage(finalResults()), quiver(), { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30', cards });
   const ops = buildOperations(plan);
-  assert.deepEqual([...new Set(ops.map(o => o.table))], ['quiver_results', 'quiver_events', 'quiver_scorecards', 'quiver_ends']);
+  assert.deepEqual([...new Set(ops.map(o => o.table))], ['quiver_results', 'quiver_result_source_details', 'quiver_events', 'quiver_scorecards', 'quiver_scorecard_stages', 'quiver_ends']);
   assert.ok(!ops.some(o => o.row.member_name === 'Alex Newbie'), 'held new archer is not applied');
   const tables = { quiver_events: quiver().events.map(e => ({ ...e })) };
   const { rpc } = fakeQuiver(tables);
   const first = await applyOperations(ops, rpc);
   assert.equal(first.done.length, ops.length);
   assert.equal(tables.quiver_events.find(e => e.event_key === 'k42').attended_count, 4);
-  const inserts = ops.filter(o => o.kind !== 'event_counts');
+  const inserts = ops.filter(o => o.mustBeNew);
   const replay = await applyOperations(inserts, rpc);
   assert.equal(replay.done.length, 0);
   assert.equal(replay.skipped.length, inserts.length);
+  assert.equal(tables.quiver_result_source_details.length, 3);
+});
+
+test('target faces split into type, size and variant; session headings give competition division', async () => {
+  const { splitTargetFace } = await import('../scripts/source/scorecard.mjs');
+  const { parseSessionHeading } = await import('../scripts/source/results.mjs');
+  assert.deepEqual(splitTargetFace('WA 122cm'), { raw: 'WA 122cm', target_type: 'WA', face_cm: 122, face_variant: null });
+  assert.deepEqual(splitTargetFace('WA 80cm (6 ring)'), { raw: 'WA 80cm (6 ring)', target_type: 'WA', face_cm: 80, face_variant: '6 ring' });
+  assert.deepEqual(splitTargetFace('122cm No X'), { raw: '122cm No X', target_type: null, face_cm: 122, face_variant: 'No X' });
+  const s = parseSessionHeading([{ text: 'SWFA 42 - Non League, DIV 2 - Darwin - 29/11/2026' }, { text: 'Practice:' }, { text: '9:00 AM' }, { text: 'Wind:' }]);
+  assert.equal(s.event_title, 'SWFA 42 - Non League');
+  assert.equal(s.competition_division, 'DIV 2');
+  assert.equal(s.round_heading, 'Darwin');
+  assert.equal(s.practice_time, '9:00 AM');
+  assert.equal(s.wind, null);
+  assert.equal(parseSessionHeading([{ text: 'SWFA League 12 - Short Canberra - 01/02/2023' }]).competition_division, null);
+});
+
+test('a results table without a session heading is flagged, not guessed', () => {
+  const parsed = parseResultsPage(handicapResults());
+  assert.ok(parsed.reviews.some(r => r.code === 'session_heading_missing'));
 });

@@ -9,7 +9,41 @@
 
 import { clean, dataRows, headerRow, parseHtml, rowTexts } from './html.mjs';
 
-export const RESULTS_PARSER_VERSION = 'quiver-results-1';
+export const RESULTS_PARSER_VERSION = 'quiver-results-2';
+
+const LABELS = ['Practice', 'Competition(s)', 'Competition', 'DOS', 'Judge(s)', 'Judges', 'Temperature', 'Wind', 'Notes'];
+const LABEL_KEYS = { practice: 'practice_time', 'competition(s)': 'competition_time', competition: 'competition_time', dos: 'dos',
+  'judge(s)': 'judges', judges: 'judges', temperature: 'temperature', wind: 'wind', notes: 'notes' };
+
+/**
+ * Each results table sits under a heading such as
+ *   "SWFA 42 - Non League, DIV 1 - Grange - 29/11/2026"
+ * = event title, competition division (after the last comma), round, date — followed by
+ * Practice / Competition(s) / DOS / Judge(s) / Temperature / Wind / Notes.
+ * The competition division (DIV 1) is NOT the bow "Division" column (Recurve, Compound…).
+ */
+export function parseSessionHeading(texts) {
+  const index = texts.findLastIndex(t => /\s-\s\d{1,2}\/\d{1,2}\/\d{2,4}$/.test(t.text));
+  if (index < 0) return null;
+  const heading = texts[index].text;
+  const parts = heading.split(/\s+-\s+/);
+  const date = parts.pop();
+  const round = parts.length > 1 ? parts.pop() : null;
+  const rest = parts.join(' - ');
+  const comma = rest.lastIndexOf(',');
+  const session = {
+    heading, event_title: comma > 0 ? rest.slice(0, comma).trim() : rest.trim(),
+    competition_division: comma > 0 ? rest.slice(comma + 1).trim() || null : null,
+    round_heading: round, date_text: date
+  };
+  const after = texts.slice(index + 1).map(t => t.text).join(' ');
+  const pattern = new RegExp(`(${LABELS.map(l => l.replace(/[()]/g, '\\$&')).join('|')}):\\s*(.*?)(?=\\s*(?:${LABELS.map(l => l.replace(/[()]/g, '\\$&')).join('|')}):|$)`, 'g');
+  for (const m of after.matchAll(pattern)) {
+    const key = LABEL_KEYS[m[1].toLowerCase()];
+    if (key && session[key] === undefined) session[key] = m[2].trim() || null;
+  }
+  return session;
+}
 
 const IDENTITY = {
   archer: /^(archer|name|archer name|participant)$/,
@@ -147,6 +181,7 @@ export function parseResultsPage(html, { sourceUrl = 'https://archersdiary.com/V
   const page = parseHtml(html);
   const tables = [];
   const reviews = [];
+  let previousEnd = -1;
   for (const table of page.tables) {
     const header = headerRow(table) ?? table.rows[0];
     if (!header) continue;
@@ -170,10 +205,23 @@ export function parseResultsPage(html, { sourceUrl = 'https://archersdiary.com/V
         return;
       }
       const parsed = readRow(classified.layout, cells, row.cells.flatMap(c => c.links.map(l => l.href)), sourceUrl);
+      // Archer's Diary shows scores in red when the scoresheet has an error or is invalid.
+      parsed.flaggedInvalid = row.cells.some(c => /\bred\b|#f00\b|#ff0000|invalid|error/i.test(`${c.attrs.class ?? ''} ${c.attrs.style ?? ''} ${c.attrs.color ?? ''}`)) ||
+        /\bred\b|invalid|error/i.test(`${row.attrs.class ?? ''} ${row.attrs.style ?? ''}`);
       if (!parsed.archer) return; // spacer / subtotal rows
       rows.push({ rowIndex: i, cells, ...parsed });
     });
-    tables.push({ tableIndex: table.index, signature: classified.signature, headers, rows });
+    const session = parseSessionHeading(page.texts.filter(t => t.position > previousEnd && t.position < table.position));
+    previousEnd = table.endPosition ?? table.position;
+    if (!session) reviews.push({ code: 'session_heading_missing', tableIndex: table.index, detail: 'no "Event, DIV - Round - date" heading above this table' });
+    else {
+      const rounds = [...new Set(rows.map(r => r.round).filter(Boolean))];
+      if (session.round_heading && rounds.length && !rounds.includes(session.round_heading)) {
+        reviews.push({ code: 'session_round_mismatch', tableIndex: table.index, detail: `heading says ${session.round_heading}, rows say ${rounds.join(', ')}` });
+      }
+    }
+    for (const row of rows) row.session = session;
+    tables.push({ tableIndex: table.index, signature: classified.signature, headers, session, rows });
   }
   return { parserVersion: RESULTS_PARSER_VERSION, title: page.title, tables, reviews };
 }

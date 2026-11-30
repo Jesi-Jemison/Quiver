@@ -53,7 +53,7 @@ async function readPrevious() {
 
 function printReview(review) {
   console.log(`Needs review: ${review.length}`);
-  for (const r of review) console.log(`  ${r.code}: ${show ? r.detail : r.detail.replace(/^[^—(]+/, '(name hidden) ')}`);
+  for (const r of review) console.log(`  ${r.code}: ${show ? r.detail : '(details kept in the private proposal)'}`);
 }
 
 async function upcoming() {

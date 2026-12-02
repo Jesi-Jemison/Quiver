@@ -92,3 +92,11 @@ Close an item only with code/migration references, meaningful tests, coverage an
 - Source stage panel preserves ordered distance, face type/size/variant and repeated distances. Latest event is 34 result dimensions and 102 stages. Reviewed League control retains original source evidence.
 - Validation: 100 Node tests and all six PostgreSQL 16 SQL suites passed with the full migration chain. Hosted bot checks verified Data Mage role, 20 + 6 source pages, anonymous private-read denial and a reviewed Follow source Non League save.
 - Recalculation remains queued: zero derived versions are published. No new PB, rank, streak, export or rating publication is claimed. Historical evidence audit and scoring preview load only on request.
+
+## Dependency readiness release - 3 December 2026
+
+The first persisted framework is implemented: private code-owned metric/check registries, versioned annual readiness evaluations, deduplicated issues and routed jobs, source-change scan invalidation, a bounded signed-in scan worker and a staff Data Coverage panel. Opening the panel as Data Mage evaluates the selected year; Organisers can read status. Raw source updates queue affected years automatically. Scans do not import facts or publish sporting metrics.
+
+Initial checks cover original %GMB presence, captured header DIV and observed structured stage dimensions. Missing approved rating/ranking/milestone publication and a verified calendar create development/manual-review jobs. Readiness is not a calculated metric. These annual checks are deliberately conservative; they do not certify per-result arrow completeness, award eligibility, all historical source discovery, or every future calculator. Per-event/member dependency adapters and independently published calculators remain the next integration work.
+
+Validation: 104 Node tests; seven PostgreSQL suites against the complete migration chain. Regression fixtures cover anonymous denial, idempotent scans/jobs, source-change invalidation, worker refresh, ranking isolation and valid zero versus missing evidence.

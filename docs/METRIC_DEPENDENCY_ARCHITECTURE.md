@@ -76,3 +76,9 @@ Keep publications independently versioned per system/scope. Publish internally c
 5. Require each subsequent calculator to declare dependencies and emit the same explained result contract; make export/UI adapters use it consistently.
 
 Acceptance tests must prove: a ranking-policy edit leaves native values, rating snapshots and unrelated milestone evidence unchanged; missing target size blocks only dependent difficulty factors; missing calendar events blocks annual attendance certification; insufficient rolling history displays no invented zero; repeated failures create one repair job; backfill repairs and re-evaluates affected outputs; stale jobs cannot publish; fixed snapshots reproduce the same values; private evidence does not leak. Include both valid calculated zero and missing-value fixtures.
+
+## Implemented first adapter
+
+`scripts/metric-dependencies.mjs` supplies pure declared-check evaluation and cycle/invalidation tests. `202612030002_quiver_metric_dependencies.sql` persists code-owned annual source-readiness checks and issues with role-gated RPCs, an independent evidence revision and coalesced scan/repair queues. `coverage-dependencies.js` presents those checks within Data Coverage. `scripts/check_metric_dependencies.mjs` drains up to three pending annual scans with a real Data Mage token.
+
+The database adapter evaluates authoritative source counts rather than trusting browser-supplied facts. Its registry is deployed through migrations. It exposes readiness, not an SWFA Rating or earned achievement. Generic definition/policy publication, arbitrary event/member/window adapters, repair execution, full calculator integration and calculation publications are not yet implemented. Development/calendar checks remain explicitly blocked until those components are built and validated. Stage-presence coverage is not full card or archive completeness.

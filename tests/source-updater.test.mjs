@@ -345,3 +345,21 @@ test('a results table without a session heading is flagged, not guessed', () => 
   const parsed = parseResultsPage(handicapResults());
   assert.ok(parsed.reviews.some(r => r.code === 'session_heading_missing'));
 });
+
+test('event attendance counts a person once across positive and zero-score rounds', () => {
+  const parsed=parseResultsPage(finalResults());
+  const original=parsed.tables[0].rows[0];
+  parsed.tables[0].rows.push({...original,round:'Second round',total:0,actual:null,state:'zero_or_entered',scorecardUrl:null});
+  const plan=planResults(parsed,quiver(),{sourceEventId:LEAGUE_RESULTS_ID,date:'2026-11-29'},{today:'2026-12-03'});
+  assert.deepEqual(plan.changes.find(c=>c.action==='update_event_counts').to,{registered_count:4,attended_count:4,no_show_count:0});
+});
+
+test('an explicit incomplete scoresheet warning excludes rating eligibility while retaining the published score', () => {
+  const url='https://archersdiary.com/ViewScoresheet.aspx?eid=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee&fid=1&aid=1';
+  const card=parseScorecardHtml(scoresheet([[['X','9','M'],19,19]]));
+  card.source_validity='Incomplete Scoresheet';
+  const plan=planResults(parseResultsPage(finalResults()),quiver(),{sourceEventId:LEAGUE_RESULTS_ID,date:'2026-11-29'},{today:'2026-12-03',cards:new Map([[url,card]])});
+  const result=plan.changes.find(c=>c.action==='insert_result'&&c.row.member_number==='100001').row;
+  assert.equal(result.score,512);
+  assert.equal(plan.changes.find(c=>c.action==='save_result_source'&&c.row.result_id===result.result_id).row.flagged_invalid,true);
+});

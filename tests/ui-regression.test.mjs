@@ -207,3 +207,9 @@ test("configuration loading retains preview isolation and sends only user JWTs a
  assert.equal(h.run('databaseHeaders().authorization'),undefined);assert.equal(h.run('databaseHeaders().apikey'),'sb_publishable_fixture');
  h.run('state.session={access_token:"user-jwt"}');assert.equal(h.run('databaseHeaders().authorization'),'Bearer user-jwt');
 });
+
+test('an archive event with no imported results says awaiting results',()=>{
+  const h=harness();h.run('state.data.events[0].registered_count=0;state.data.events[0].attended_count=0;state.data.results=[];');
+  const html=h.run('eventListCard(state.data.events[0],false)');
+  assert.match(html,/Awaiting results/);assert.doesNotMatch(html,/Results recorded|>Results<\/button>/);
+});

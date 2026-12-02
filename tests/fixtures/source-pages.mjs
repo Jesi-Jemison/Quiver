@@ -98,3 +98,29 @@ export const unknownLayoutResults = () => resultsPage([resultsTable(
   ['Archer', 'Division', 'Round', 'Dist 1', 'Score', 'Bonus', 'Total'],
   [['Robin Fletcher', 'Recurve', 'Novelty', '20m', '200', '5', '205']]
 )], 'Novelty shoot');
+
+/**
+ * EventResults.aspx: Country → RGB → Organiser → Year filters, then "Date | Event Name".
+ * Defaults match the real page (Archery Australia / AA High Performance / current year).
+ * `byYear` maps a year to its Shirewood events: [{ id, date: 'dd/mm/yyyy', title }].
+ */
+export function eventResultsList({ rgb = 'Archery Australia', organiser = 'AA High Performance', year = '2026', byYear = {} } = {}) {
+  const opt = (value, text, sel) => `<option ${sel ? 'selected="selected" ' : ''}value="${value}">${text}</option>`;
+  const rgbs = ['Archery Australia', 'Archery ACT', 'Archery NSW', 'Archery Victoria'];
+  const orgs = rgb === 'Archery NSW' ? ['Archery NSW', 'Hilltop Archers', 'Shirewood Forest Archers'] : ['AA High Performance', 'Archery Australia'];
+  const org = orgs.includes(organiser) ? organiser : orgs[0];
+  const events = org === 'Shirewood Forest Archers' ? byYear[year] ?? [] : [{ id: 'cb1e9d69-fdd6-4e72-9e40-d82d24cb5e36', date: '02/09/2026', title: 'HP Camp - Main' }];
+  return `<!DOCTYPE html><html><head><title>Event Results</title></head><body>
+<form method="post" action="./EventResults.aspx" id="aspnetForm">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="vs-${rgb.length}-${org.length}-${year}" />
+<input type="hidden" name="__EVENTVALIDATION" value="ev" />
+<select name="ctl00$mainContent$ddlCountry" id="ctl00_mainContent_ddlCountry">${opt(1, 'Australia', true)}</select>
+<select name="ctl00$mainContent$ddlRGB" id="ctl00_mainContent_ddlRGB">${rgbs.map((r, i) => opt(10 + i, r, r === rgb)).join('')}</select>
+<select name="ctl00$mainContent$ddlOrganiser" id="ctl00_mainContent_ddlOrganiser">${orgs.map((o, i) => opt(100 + i, o, o === org)).join('')}</select>
+<select name="ctl00$mainContent$ddlYear" id="ctl00_mainContent_ddlYear">${['2022', '2023', '2024', '2025', '2026', '2027'].map(y => opt(y, y, y === year)).join('')}</select>
+<input type="checkbox" name="ctl00$mainContent$chkFuture" id="ctl00_mainContent_chkFuture" /><label for="ctl00_mainContent_chkFuture">Show future events?</label>
+<table id="ctl00_mainContent_gvResults"><tr><th>Date</th><th>Event Name</th></tr>
+${events.map(e => `<tr><td>${e.date}</td><td><a href="https://archersdiary.com/ViewResults.aspx?id=0${e.id}">${e.title}</a></td></tr>`).join('\n')}
+</table></form>
+<p>Please enable JavaScript and cookies. Disclaimer · Privacy · Cookies.</p></body></html>`;
+}

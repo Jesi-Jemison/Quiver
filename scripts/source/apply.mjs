@@ -43,7 +43,10 @@ export function buildOperations(proposal, { now = new Date().toISOString() } = {
     return ops;
   }
   if (proposal.kind === 'results') {
-    // New archers first, so their results (and notices) can point at them.
+    // New event and archers first, so results (and notices) can point at them.
+    for (const c of proposal.changes.filter(c => c.action === 'insert_event')) {
+      ops.push({ table: 'quiver_events', key: c.row.event_key, kind: 'event', label: c.row.event_name, mustBeNew: true, row: c.row });
+    }
     for (const c of proposal.changes.filter(c => c.action === 'insert_member')) {
       ops.push({ table: 'quiver_members', key: c.member.member_number, kind: 'member', label: c.member.name, mustBeNew: true, row: c.member });
     }

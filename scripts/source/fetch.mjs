@@ -108,6 +108,15 @@ export async function fetchUpcoming(session) {
   return applyFilters(session, `${HOST}/UpcomingEvents.aspx`, UPCOMING_FILTERS);
 }
 
+// EventResults.aspx calls the club filter "Organiser" and adds a Year filter.
+export const RESULTS_LIST_FILTERS = year => [
+  [/ddlCountry/i, CLUB.country], [/ddlState|ddlRGB/i, CLUB.state], [/ddlClub|ddlOrgani[sz]er/i, CLUB.club], [/ddlYear/i, String(year)]
+];
+
+export async function fetchEventResultsList(session, year) {
+  return applyFilters(session, `${HOST}/EventResults.aspx`, RESULTS_LIST_FILTERS(year));
+}
+
 export async function fetchResultsPage(session, url) {
   const u = new URL(url, HOST);
   if (u.origin !== HOST || !/^\/ViewResults\.aspx$/i.test(u.pathname)) throw new Error(`Not a results URL: ${url}`);

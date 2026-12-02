@@ -6,6 +6,7 @@
 //   node scripts/check_source_updates.mjs upcoming [--html FILE] [--quiver FILE] [--show-names]
 //   node scripts/check_source_updates.mjs results --url RESULTS_URL [--quiver FILE] [--show-names]
 //   node scripts/check_source_updates.mjs results --html FILE --event-id ID --date YYYY-MM-DD [--title T]
+//   node scripts/check_source_updates.mjs latest [--quiver FILE] [--no-scorecards]   (finds the newest results itself)
 //
 // Needs Node 20+ and nothing else. SUPABASE_URL and SUPABASE_ANON_KEY (the public
 // key the website uses) let it read current Quiver records; --quiver FILE reads a
@@ -21,7 +22,7 @@ import { planResults, planUpcoming } from './source/plan.mjs';
 import { loadQuiver } from './source/quiver-data.mjs';
 import { parseResultsPage } from './source/results.mjs';
 import { parseUpcomingEvents } from './source/upcoming.mjs';
-import { parseScorecardHtml } from './source/scorecard.mjs';
+import { checkLatest, fetchMissingCards } from './source/latest.mjs';
 
 const PRIVATE = resolve(process.env.QUIVER_PRIVATE_DIR ?? '.private-data/source-updates');
 const { positionals: [command], values } = parseArgs({
@@ -98,17 +99,15 @@ async function results() {
   // Fetch only the scoresheets Quiver doesn't already have, then plan again with them.
   const wanted = plan.changes.filter(c => c.action === 'scorecard_not_fetched').map(c => c.scorecard_url);
   if (wanted.length && url && !values['no-scorecards']) {
-    const cards = new Map();
-    for (const cardUrl of wanted) {
-      const u = new URL(cardUrl);
-      if (u.origin !== HOST || !/^\/ViewScoresheet\.aspx$/i.test(u.pathname)) { cards.set(cardUrl, { error: 'not an Archer\'s Diary scoresheet URL' }); continue; }
-      try { cards.set(cardUrl, parseScorecardHtml(await session.request(u.href, { referer: url }))); }
-      catch (error) { cards.set(cardUrl, { error: error.message }); }
-    }
-    plan = planResults(parsed, records, listing, { today, cards });
+    plan = planResults(parsed, records, listing, { today, cards: await fetchMissingCards(session, plan, url) });
   }
   plan.source = { page: values.html ?? url, sha256: sha256(html), requests: session.captures.length, captures: session.captures };
   const path = await save(`results-${(id ?? 'unknown').slice(0, 9)}-${Date.now()}.json`, plan);
+  printPlan(plan);
+  console.log(`\nProposal saved (private): ${path}\nNothing was written to Quiver.`);
+}
+
+function printPlan(plan) {
   console.log(`${plan.title} (${plan.date ?? 'date unknown'}) → Quiver event ${plan.quiver_event_key ?? 'not found'} (${plan.event_match})`);
   console.log(`Status: ${plan.kind_status.kind}/${plan.kind_status.status} — ${plan.kind_status.reason}`);
   console.log(`Layouts: ${plan.layouts.join('; ') || 'none'}`);
@@ -118,10 +117,23 @@ async function results() {
   console.log(`Data-quality notices for Data Mages: ${plan.data_quality.length}`);
   for (const c of plan.changes.filter(c => c.action === 'update_result')) console.log(`  update #${c.member_number}: ${Object.entries(c.diff).map(([k, v]) => `${k} ${v.from} → ${v.to}`).join(', ')}`);
   printReview(plan.review);
-  console.log(`\nProposal saved (private): ${path}\nNothing was written to Quiver.`);
 }
 
-const commands = { upcoming, results };
+async function latest() {
+  const session = new Session({ captureDir: join(PRIVATE, 'captures') });
+  const report = await checkLatest({ session, records: await quiverRecords(), today, scorecards: !values['no-scorecards'] });
+  console.log(`Results list (${report.years.join(', ')}): ${report.listed} shoots with results; checking the ${report.chosen.length} newest up to ${today}.`);
+  const stamp = Date.now();
+  for (const plan of report.checks) {
+    console.log(`\n[${plan.role === 'newest' ? 'NEWEST — full check' : 'recheck for corrections'}]`);
+    printPlan(plan);
+    plan.saved_as = await save(`results-${plan.role}-${plan.date ?? 'undated'}-${stamp}.json`, plan);
+  }
+  const path = await save(`latest-${stamp}.json`, { ...report, checks: report.checks.map(p => ({ role: p.role, title: p.title, date: p.date, counts: p.counts, saved_as: p.saved_as })) });
+  console.log(`\nProposals saved (private): ${report.checks.map(p => p.saved_as).join(', ')}\nSummary: ${path}\nApply one with: node scripts/apply_source_updates.mjs <proposal> (dry run first). Nothing was written to Quiver.`);
+}
+
+const commands = { upcoming, results, latest };
 if (!commands[command]) {
   console.error('Usage: node scripts/check_source_updates.mjs upcoming|results [options] (see the top of this file)');
   process.exit(2);

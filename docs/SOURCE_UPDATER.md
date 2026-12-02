@@ -16,7 +16,10 @@ export SUPABASE_URL=...  SUPABASE_ANON_KEY=...
 # Who has registered for upcoming shoots (League 42, 43, Xmas Fun Shoot…)
 node scripts/check_source_updates.mjs upcoming
 
-# What a published results page would add or change
+# Find the newest results itself (no URL needed): the 3 newest shoots, newest in full
+node scripts/check_source_updates.mjs latest
+
+# What one published results page would add or change
 node scripts/check_source_updates.mjs results --url "https://archersdiary.com/ViewResults.aspx?id=0a0f7cc2e-b39a-455d-8689-f1acbe6b9cdd"
 ```
 
@@ -83,7 +86,7 @@ I checked it on a disposable local PostgreSQL 16 cluster. The full migration cha
 
 **Tested:**
 
-- 19 Node tests on synthetic pages: parsing, matching, planning, scorecards, and applying through a fake of the review RPCs.
+- 23 Node tests on synthetic pages: parsing, matching, planning, scorecards, and applying through a fake of the review RPCs.
 - The full migration chain plus four database regressions on a disposable PostgreSQL 16, also alongside PR #21's lab migration.
 - A dry run against the real Quiver records.
 - The target split, checked against every face name in production.
@@ -97,6 +100,10 @@ The first real test is a check on League 42's real results page, followed by a d
 
 `.github/workflows/source-updater.yml` runs the tests on every pull request. On Saturday at 6 pm and Sunday at noon (Sydney), it does a read-only register check with names hidden and nothing uploaded. Actions minutes are free on public repositories. The live job needs the repository variables `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the public anon key, never the service-role key).
 
+## Finding the newest results (`latest`)
+
+It opens `EventResults.aspx`, sets Country → Archery NSW → Shirewood Forest Archers → this year by postback, and refuses to continue unless the page confirms Shirewood. It takes the three newest shoots dated up to today (in early January it also reads last year). The **newest** is checked in full: scoresheets are fetched, and an event Quiver has never seen is added (same key scheme as the workbook import) with a notice. The other two are re-checked for late corrections only. Each gets its own private proposal; nothing is written until you apply one. Tested against a fake of the site's filter form. **The real page's field names are not confirmed**, so the first live run is the real test.
+
 ## Overlap with PR #21
 
 PR #21 ("private import and club lab pilot") adds `quiver_lab_event_reviews` with league / non-league / unreviewed flags, and a private ingest queue. Both PRs apply cleanly together (tested locally), and this migration is numbered `202611300002` so the versions don't clash. Before merging both, decide which one owns League / Non League. This PR's `quiver_event_source_details.shoot_type` could feed PR #21's review, or the other way round.
@@ -104,5 +111,5 @@ PR #21 ("private import and club lab pilot") adds `quiver_lab_event_reviews` wit
 ## Still to do
 
 1. **Website.** Show registrations, provisional members and shoot type to Data Mages. Public display waits on the club's decision.
-2. **Find the latest results page automatically.** The check needs `--url` today, so the scheduled job only reads the register.
+2. **Schedule `latest`.** The command exists; the workflow still only runs the register check until it has been run once against the real site.
 3. **Merging a provisional member** into an existing one is still a manual Database edit.

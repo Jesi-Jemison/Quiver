@@ -26,10 +26,10 @@ test('ranking policy invalidation does not touch ratings or unrelated milestones
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 test('coverage UI evaluates as Data Mage, reads as staff, and never publishes metrics', async()=>{
- const window={}; vm.runInNewContext(readFileSync(new URL('../coverage-dependencies.js',import.meta.url),'utf8'),{window,Date});
+ const window={}; vm.runInNewContext(readFileSync(new URL('../coverage-dependencies.js',import.meta.url),'utf8'),{window,Date,document:{createElement(){return {addEventListener(){}};}}});
  for(const isDataMage of [true,false]){
   const calls=[],control={addEventListener(){}};
-  const target={isConnected:true,innerHTML:'',querySelector(){return control;}};
+  const target={append(){},isConnected:true,innerHTML:'',querySelector(){return control;}};
   await window.QuiverDependencies.render({target,isDataMage,year:2026,esc:String,rpc:async(name)=>{calls.push(name);return {metrics:[],issues:[]};}});
   assert.deepEqual(calls,isDataMage?['quiver_evaluate_dependencies','quiver_dependency_status']:['quiver_dependency_status']);
   assert.match(target.innerHTML,/No evidence evaluation/);

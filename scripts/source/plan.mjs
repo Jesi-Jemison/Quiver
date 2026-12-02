@@ -113,8 +113,17 @@ export function planUpcoming(parsed, quiver, { today, previous = null } = {}) {
   const events = [];
   const review = parsed.issues.map(i => ({ code: i.code, detail: i.detail, sourceEventId: i.sourceEventId ?? null }));
   for (const listing of parsed.events) {
-    const { event, method, review: needsReview } = matchEvent(quiver, listing);
+    let { event, method, review: needsReview } = matchEvent(quiver, listing);
     const classification = classifyListing({ title: listing.title, date: listing.date, entrants: listing.entrants.length }, today);
+    let newEvent = null;
+    if (!event && method === 'not_in_quiver' && classification.kind === 'shoot' && listing.entrants.length && listing.date && listing.title) {
+      // Someone has registered for a shoot Quiver doesn't have yet: add it so the register can be saved.
+      const eventId = `0${listing.sourceEventId}`;
+      newEvent = { event_key: newEventKey(listing.date, listing.title, eventId), event_date: listing.date, event_name: listing.title,
+        event_id: eventId, results_url: null, registered_count: 0, attended_count: 0, no_show_count: 0 };
+      event = newEvent;
+      method = 'created_from_register';
+    }
     const entrants = listing.entrants.map(e => ({ source_name: e.name, name: displayName(e.name), ozbow: e.ozbow ?? null, entry_detail: e.entry_detail ?? null, flight: e.flight ?? null, competition_division: e.competition_division ?? null,
       ...matchArcher(index, quiver.members, e.name) }));
     const before = previous?.events.find(p => p.source_event_id === listing.sourceEventId);
@@ -131,8 +140,9 @@ export function planUpcoming(parsed, quiver, { today, previous = null } = {}) {
         joined: entrants.filter(e => !beforeNames.has(nameKey(e.source_name))).map(e => e.name),
         left: before.entrants.filter(e => !nowNames.has(nameKey(e.source_name))).map(e => e.name)
       } : null,
-      proposed: []
+      proposed: newEvent ? [{ action: 'insert_event', row: newEvent }] : []
     };
+    if (newEvent) review.push({ code: 'event_created', detail: `${listing.title} (${listing.date}) was not in Quiver; added from the Archer's Diary register`, sourceEventId: listing.sourceEventId });
     if (needsReview && classification.kind === 'shoot' && entrants.length) {
       review.push({ code: `event_${method}`, detail: `${listing.title} (${listing.date}) — check which Quiver event this is`, sourceEventId: listing.sourceEventId });
     }

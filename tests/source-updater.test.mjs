@@ -12,7 +12,7 @@ import { applyOperations, buildOperations, registrationId } from '../scripts/sou
 import { chooseLatest, parseEventResultsList } from '../scripts/source/listing.mjs';
 import { checkLatest } from '../scripts/source/latest.mjs';
 import {
-  eventResultsList, resultsPage, sessionHeading, SUNDAY_ENTRANTS, finalResults, handicapResults, LEAGUE_ID, LEAGUE_RESULTS_ID, preEventResults, sundayUpcoming, realShapeUpcoming, unknownLayoutResults, upcomingPage
+  fakeDiary, scoresheet, eventResultsList, resultsPage, sessionHeading, SUNDAY_ENTRANTS, finalResults, handicapResults, LEAGUE_ID, LEAGUE_RESULTS_ID, preEventResults, sundayUpcoming, realShapeUpcoming, unknownLayoutResults, upcomingPage
 } from './fixtures/source-pages.mjs';
 const SUNDAY_THREE = [['30', 'Fletcher, Robin'], ['20', 'Arrowsmith, Kit'], ['15', 'Bowyer, Sam']];
 
@@ -184,9 +184,7 @@ test('html reader tolerates unclosed cells and keeps nested tables separate', ()
   assert.deepEqual(page.tables[0].rows[0].cells[1].tables, [1]);
 });
 
-const scoresheet = (ends, footer = '') => `<table><tr><td>Robin Fletcher</td></tr><tr><td>SWFA 42 - Non League</td><td>29/11/2026</td></tr><tr><td>WA 60/900</td><td>Open Female Recurve</td></tr></table>
-<table id="ctl04_tblScoresheet"><tr><td>Distance: 18m</td><td>WA 40cm (3 spot)</td><td>Avg</td><td>Notes</td></tr>${
-  ends.map(([arrows, total, cumulative], i) => `<tr><td>${(i + 1) * 3}</td>${arrows.map(a => `<td>${a}</td>`).join('')}<td>${total}</td><td>${cumulative}</td><td>${(total / 3).toFixed(2)}</td></tr>`).join('')}${footer}</table>`;
+
 
 test('scorecards become quiver_scorecards and quiver_ends rows that keep X and M', () => {
   const url = (aid) => `https://archersdiary.com/ViewScoresheet.aspx?eid=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee&fid=1&aid=${aid}`;
@@ -267,9 +265,15 @@ test('applying an upcoming proposal saves registrations and the event count, and
   assert.equal(tables.quiver_upcoming_registrations.length, 4);
   assert.equal(tables.quiver_events.find(e => e.event_key === 'k42').registered_count, 4);
   assert.ok(calls.indexOf('quiver_review_admin_change') < calls.indexOf('quiver_commit_admin_change'));
-  // Re-applying the same (now stale) proposal stops at the count instead of overwriting it.
+  // Re-applying the same proposal changes nothing: every row is already up to date.
   const again = await applyOperations(ops, rpc);
-  assert.match(again.stopped.reason, /registered_count is now 4, the proposal expected 0/);
+  assert.equal(again.stopped, null);
+  assert.equal(again.done.length, 0);
+  // A stale proposal (the count moved since the check) still stops instead of overwriting.
+  tables.quiver_events.find(e => e.event_key === 'k42').registered_count = 9;
+  const stale = await applyOperations(ops.filter(o => o.kind === 'event_count'), rpc);
+  assert.match(stale.stopped.reason, /registered_count is now 9, the proposal expected 0/);
+  tables.quiver_events.find(e => e.event_key === 'k42').registered_count = 4;
   // Someone dropping off is recorded as withdrawn, not deleted.
   const later = planUpcoming(parseUpcomingEvents(sundayUpcoming(SUNDAY_THREE)), { ...quiver(), events: tables.quiver_events }, { today: '2026-11-29', previous: plan });
   later.source = { sha256: 'b'.repeat(64) };
@@ -358,27 +362,6 @@ const SHIREWOOD_2026 = [
   { id: L40, date: '15/11/2026', title: 'SWFA League 40' }
 ];
 
-// A fake archersdiary.com: the list page follows the posted filter values, like the real form.
-function fakeDiary(byYear, { olderPage = () => resultsPage([sessionHeading('DIV 1', 'WA 60/900', '22/11/2026', 'SWFA League 41')]) } = {}) {
-  const requests = [];
-  const fetchImpl = async (url, init) => {
-    const u = new URL(url);
-    const form = init.body ? Object.fromEntries(new URLSearchParams(init.body)) : null;
-    requests.push({ path: u.pathname, target: form?.__EVENTTARGET ?? null, id: u.searchParams.get('id') });
-    let body;
-    if (/EventResults/i.test(u.pathname)) {
-      const pick = (name, values) => values[form?.[`ctl00$mainContent$${name}`]];
-      body = eventResultsList({
-        rgb: pick('ddlRGB', { 10: 'Archery Australia', 11: 'Archery ACT', 12: 'Archery NSW', 13: 'Archery Victoria' }) ?? 'Archery Australia',
-        organiser: pick('ddlOrganiser', { 100: form?.['ctl00$mainContent$ddlRGB'] === '12' ? 'Archery NSW' : 'AA High Performance', 101: 'Hilltop Archers', 102: 'Shirewood Forest Archers' }) ?? 'AA High Performance',
-        year: form?.['ctl00$mainContent$ddlYear'] ?? '2026', byYear
-      });
-    } else if (/ViewResults/i.test(u.pathname)) body = u.searchParams.get('id') === LEAGUE_RESULTS_ID ? finalResults() : olderPage(u.searchParams.get('id'));
-    else if (/ViewScoresheet/i.test(u.pathname)) body = scoresheet([[['X', '9', 'M'], 19, 19]]) + ' '.repeat(500);
-    return new Response(body.padEnd(600), { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
-  };
-  return { session: new Session({ fetchImpl, delayMs: 0 }), requests };
-}
 
 test('results list: dated rows with ViewResults links, newest first; future shoots are skipped', () => {
   const list = parseEventResultsList(eventResultsList({ rgb: 'Archery NSW', organiser: 'Shirewood Forest Archers', byYear: { 2026: SHIREWOOD_2026 } }));
@@ -457,4 +440,22 @@ test('register as the real page shows it: flight and competition division per en
   assert.equal(reg.length, 4);
   assert.equal(reg[2].row.competition_division, 'DIV 3');
   assert.equal(reg[2].row.flight, 3);
+});
+
+test('someone registers for a shoot Quiver has never heard of: the event is added, then the register', () => {
+  const parsed = parseUpcomingEvents(realShapeUpcoming());
+  const plan = planUpcoming(parsed, quiver(), { today: '2026-12-03' });
+  plan.source = { sha256: 'b'.repeat(64) };
+  const ev = plan.events[0];
+  assert.equal(ev.event_match, 'created_from_register');
+  const created = ev.proposed.find(p => p.action === 'insert_event').row;
+  assert.equal(created.event_id, '0f6666666-2222-4333-8444-555555555555');
+  assert.equal(created.event_date, '2026-12-06');
+  const ops = buildOperations(plan);
+  assert.deepEqual(ops.slice(0, 2).map(o => o.table), ['quiver_events', 'quiver_upcoming_registrations'], 'event first, then who registered');
+  assert.ok(ops.every(o => o.kind !== 'registration' || o.row.event_key === created.event_key));
+  assert.equal(plan.events[1].event_match, 'not_in_quiver', 'an empty future event is not created');
+  // The same event id found again later is matched, not created twice.
+  const later = quiver(); later.events.push({ ...created });
+  assert.equal(planUpcoming(parsed, later, { today: '2026-12-04' }).events[0].event_match, 'archers_diary_id');
 });

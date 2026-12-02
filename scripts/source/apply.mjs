@@ -23,6 +23,9 @@ export function buildOperations(proposal, { now = new Date().toISOString() } = {
   if (proposal.kind === 'upcoming') {
     for (const event of proposal.events) {
       if (!event.quiver_event_key || event.kind !== 'shoot') continue;
+      for (const c of event.proposed.filter(p => p.action === 'insert_event')) {
+        ops.push({ table: 'quiver_events', key: c.row.event_key, kind: 'event', label: c.row.event_name, mustBeNew: true, row: c.row });
+      }
       for (const e of event.entrants) {
         const key = registrationId(event.quiver_event_key, e.source_name);
         ops.push({ table: 'quiver_upcoming_registrations', key, kind: 'registration', label: e.name,
@@ -91,6 +94,12 @@ export async function applyOperations(ops, rpc, { onProgress = () => {} } = {}) 
     if (op.keepManual && !op.mustBeNew && shootTypeOverridden(before)) {
       const { shoot_type, shoot_type_source, ...row } = op.row;
       prepared = await rpc('quiver_prepare_admin_change', { p_table: op.table, p_operation: 'save', p_key: op.key, p_row: row });
+    }
+    // Nothing to change: every field we would write already has that value (bookkeeping fields aside).
+    const BOOKKEEPING = new Set(['last_seen', 'updater_version', 'source_sha256']);
+    const jsonSame = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    if (before && !op.mustBeNew && Object.entries(op.row).every(([k, v]) => BOOKKEEPING.has(k) || same(before[k], v) || jsonSame(before[k], v))) {
+      skipped.push({ ...op, reason: 'already up to date' }); continue;
     }
     if (op.mustBeNew && before) { skipped.push({ ...op, reason: 'already in Quiver' }); continue; }
     if (op.skipIfMissing && !before) { skipped.push({ ...op, reason: 'nothing to withdraw' }); continue; }

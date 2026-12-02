@@ -104,12 +104,30 @@ The first real test is a check on League 42's real results page, followed by a d
 
 It opens `EventResults.aspx`, sets Country → Archery NSW → Shirewood Forest Archers → this year by postback, and refuses to continue unless the page confirms Shirewood. It takes the three newest shoots dated up to today (in early January it also reads last year). The **newest** is checked in full: scoresheets are fetched, and an event Quiver has never seen is added (same key scheme as the workbook import) with a notice. The other two are re-checked for late corrections only. Each gets its own private proposal; nothing is written until you apply one. Tested against a fake of the site's filter form. **The real page's field names are not confirmed**, so the first live run is the real test.
 
-## Overlap with PR #21
+## Automatic schedule
 
-PR #21 ("private import and club lab pilot") adds `quiver_lab_event_reviews` with league / non-league / unreviewed flags, and a private ingest queue. Both PRs apply cleanly together (tested locally), and this migration is numbered `202611300002` so the versions don't clash. Before merging both, decide which one owns League / Non League. This PR's `quiver_event_source_details.shoot_type` could feed PR #21's review, or the other way round.
+`scripts/run_source_cycle.mjs` is the whole job: it reads the register on UpcomingEvents.aspx and the three newest results from EventResults.aspx, then (with `--apply`) writes only **additive** changes through the reviewed Data Mage workflow:
+
+- A shoot that has entrants but isn't in Quiver yet is added, then its register is saved (flight and competition division per entrant).
+- New results, scorecards and ends are inserted. New archers become provisional members with a notice.
+- A changed score on an existing result is **never overwritten**. It becomes a notice for a Data Mage.
+- Rows already up to date are skipped, so a repeat run writes nothing.
+- A run that would change more than 3,000 rows writes nothing and stops.
+- Any stale value, failed sign-in or unexpected page stops the run with a clear reason. A source failure is never treated as "no results".
+
+`.github/workflows/source-import.yml` runs it at Sat 18:00, Sun 12:00, Sun 18:00 and Mon 09:00 Sydney. It signs in as a dedicated Data Mage account (repository secrets `QUIVER_BOT_EMAIL` and `QUIVER_BOT_PASSWORD`), so every change is audited under that account. Without those secrets it only checks. Logs hold counts only, never names.
+
+**Minutes:** each run is about a minute. It uses the runner's own Node, checks out only `scripts/`, and installs and caches nothing. A public repo uses GitHub-hosted runners free. A private repo's 2,000 free minutes cover roughly 60 runs a month, and this uses about 35. Each slot lists two UTC hours for daylight saving, and the wrong-hour run exits in seconds (billed as one minute).
+
+## How it was tested
+
+- 99 Node tests, including the real register layout ("Flight: 1 - DIV 1 - …") and creating an event from the register.
+- `tests/e2e-cycle.mjs`: the real cycle against a real PostgreSQL with every migration, calling the real reviewed-admin functions as a Data Mage. Only the Archer's Diary site is faked. Checked: a check writes nothing; apply writes 32 rows (event, register, members, results, scorecards, ends, notices); a second run writes 0; a changed score becomes a notice; the size limit refuses.
+- All five SQL regressions, which also run alongside the merged lab and SWFA Rating migrations.
+
+**Still unproven:** real Archer's Diary pages (the site can't be reached from the build environment). CI runs from GitHub's network, so the first scheduled or manual check is the live test.
 
 ## Still to do
 
 1. **Website.** Show registrations, provisional members and shoot type to Data Mages. Public display waits on the club's decision.
-2. **Schedule `latest`.** The command exists; the workflow still only runs the register check until it has been run once against the real site.
-3. **Merging a provisional member** into an existing one is still a manual Database edit.
+2. **Merging a provisional member** into an existing one is still a manual Database edit.

@@ -10,6 +10,7 @@ $scripts+=Join-Path $PSScriptRoot 'guarded-admin-regression.sql'
 $scripts+=Join-Path $PSScriptRoot 'lab-regression.sql'
 $scripts+=Join-Path $PSScriptRoot 'source-updater-regression.sql'
 $scripts+=Join-Path $PSScriptRoot 'swfa-rating-regression.sql'
+$scripts+=Join-Path $PSScriptRoot 'access-source-regression.sql'
 foreach($script in $scripts){
  # Standalone -j uses a blank line as a statement delimiter, even inside a
  # dollar-quoted function. Remove blank lines while retaining line comments.

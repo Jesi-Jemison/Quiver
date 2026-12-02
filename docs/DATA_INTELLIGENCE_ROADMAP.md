@@ -8,12 +8,12 @@ Audited 3 December 2026 against main `cfc05305e24576990ad6e2eeb04a4685160a3764` 
 
 - One production main, with Claude's source updater and the scoring workspace merged. Public repo and hosted Actions work.
 - Imported through 29 November: 4,991 results, 4,976 cards and 75,108 ends. Latest event: 34 result rows, 33 distinct archers, 30 attended; source title SWFA 42 - Non League.
-- All 34 latest source competition divisions are stored: DIV 1 = 11 rows; DIV 2 = 7; DIV 3 = 16. The ordinary event view only reads manual mappings, of which there are zero.
+- All 34 latest source competition divisions are stored: DIV 1 = 11 rows; DIV 2 = 7; DIV 3 = 16. Slices A/B now join the safe source projection, retaining manual mapping precedence and explicit conflicts.
 - Latest import has 102 ordered stages with observed 20/40/60m WA 122cm faces. One incomplete card is retained and excluded from SWFA Rating eligibility.
 - Only 34/4,991 results have source %GMB; only 20 have a source Classification label. These are coverage counts, not issued-award counts.
 - 26 unmatched-source issues, zero stored cards missing event/member parents and zero reviewed source assignments.
 - 615 recalculation jobs queued; zero published derived versions. PB/ranking/streak implementations and evidence coverage also remain incomplete.
-- Weightings exists as a staff preview under Club scoring. No coefficients or published SWFA Rating have been activated.
+- Weightings remains a staff preview, now surfaced as SWFA Rating / Weightings with an icon and Data Mage shortcut. No coefficients or published SWFA Rating have been activated.
 - 60 distinct observed round-name strings, not yet a validated round master.
 
 ## Ordered backlog
@@ -22,14 +22,14 @@ P0 restores usable access and trustworthy display. P1 completes requested core w
 
 | ID | Priority | Requirement | Status / gap | Slice |
 | --- | --- | --- | --- | --- |
-| Q00 | P0 | Paginated Data intelligence, search/filters, indexed matching and accurate timeout/retry errors | Live timeout blocks existing forms; blanket missing-migrations message is wrong | A/H |
-| Q01 | P0 | Source header DIV per result, separate Bow Type, safe public projection, manual precedence/conflicts | Latest source data exists but event UI does not join it | B |
-| Q02 | P0 | Visible SWFA Rating / Weightings nav, icon, mobile/collapsed access and Data Mage shortcut | Preview currently labelled Club scoring; collapsed text-only item has no icon | A |
+| Q00 | P0 | Paginated Data intelligence, search/filters, indexed matching and accurate timeout/retry errors | Implemented: indexed 20-row source pages, search/date filters, independent sections and accurate retry errors; authenticated first page 410ms | A/H |
+| Q01 | P0 | Source header DIV per result, separate Bow Type, safe public projection, manual precedence/conflicts | Implemented safe projection and event/member join; 34 latest DIVs verified; historical enrichment remains Q11 | B |
+| Q02 | P0 | Visible SWFA Rating / Weightings nav, icon, mobile/collapsed access and Data Mage shortcut | Implemented labelled icon navigation and Data Mage shortcut; publication remains Q19 | A |
 | Q03 | P0 | Calculation worker, version/status, superseded jobs and current atomic publication | Queue exists, nothing published | A/E/H |
-| Q04 | P1 | Search, disable and delete a login account in Data Mage, retaining archer history | New; no Auth-account deletion action/endpoint | C |
+| Q04 | Closed | One-off duplicate login removal, retaining archer history | Completed and audited 3 December; owner removed reusable account deletion from scope | One-off |
 | Q05 | P1 | Separate archer record delete/merge, dependency preview and reassignment | Existing member-history delete is not Q04; needs discoverability and live QA | C |
-| Q06 | P1 | Filter unmatched sources/records, look up member/event/date, assign, save, reopen and reverse | Backend/forms exist but timeout blocks usability; zero saved assignments | A/C |
-| Q07 | P1 | Simple event League / Non League / Needs review editor and override-safe reimport | Canonical source field exists; dedicated event control missing | B |
+| Q06 | P1 | Filter unmatched sources/records, look up member/event/date, assign, save, reopen and reverse | Search/date pagination and searchable member/event pickers restored; zero source assignments intentionally changed in this release; full correction/reversal acceptance remains C | A/C |
+| Q07 | P1 | Simple event League / Non League / Needs review editor and override-safe reimport | Implemented reviewed event control, source/effective labels and persistent manual flag; same-as-source overrides survive reimport | B |
 | Q08 | P1 | Master CSV lists: members, events, results, rounds and target faces | End-user export centre missing | D |
 | Q09 | P1 | All-time/date-range master XLSX and per-event CSV/XLSX with complete pagination | Missing; preserve separate grains, source fields and calculation metadata | D |
 | Q10 | P1 | Downloadable observed/validated round and face master lists | Raw names/stages exist; catalogue UX missing | B/D |
@@ -43,7 +43,7 @@ P0 restores usable access and trustworthy display. P1 completes requested core w
 | Q18 | P1 | Shoot-on-shoot and Most improved at a shoot; rolling 3/6/12/18/24-month average improvement | Preview utilities exist; published boards/evidence missing | G |
 | Q19 | P1 | Guided age/class, Gender, Bow Type, DIV, round, distance and face weightings; review/version/publish separate SWFA Rating | Draft multiplier preview only; activation and full UX open | G |
 | Q20 | P2 | Annual attendance/placing points, configured degradation, minimum 50% attendance for records and year-locked standings | Requirements/preview only; separate from source Rating and NRL | G/H |
-| Q21 | P1 | Quiver confirmation subject/body/sender, signup inbox/junk/Supabase guidance, resend and expired-link UX | Generic copy; SMTP and template settings need review | A/C |
+| Q21 | P1 | Quiver confirmation subject/body/sender, signup inbox/junk/Supabase guidance, resend and expired-link UX | Signup now names Quiver and explains inbox/junk/spam and Supabase sender; SMTP/templates/resend/expiry remain open | A/C |
 | Q22 | P1 | Latest-three completed events on demand/Sunday; private proposal, reviewed apply, recalc/publication | Read-only hosted checks work; full production sync missing | H |
 | Q23 | P1 | Historical and full-2026 reconciliation, bounded backfill/recovery and per-field coverage | Latest event verified; archive-wide QA unfinished | H |
 | Q24 | P2 | Home/chart/icon/mobile/calendar/milestone presentation and persisted-save QA | Earlier patches need live acceptance and remaining fixes | Across slices |
@@ -82,3 +82,10 @@ The full plan records proposed defaults for tie handling, percentile cohort mini
 ## Completion standard
 
 Close an item only with code/migration references, meaningful tests, coverage and a verified live workflow. A real import/correction must update affected pages; exports must match stored rows; a current complete derived version must publish; role restrictions and account-history preservation must work. The [full implementation plan](QUIVER_FULL_IMPLEMENTATION_PLAN.md) defines execution order and acceptance.
+
+## Slices A/B implementation - 3 December 2026
+
+- Migration: `202612030001_quiver_access_and_source_views.sql`, applied to production. Private source tables stay private; public fields are an explicitly scoped sporting projection.
+- Source stage panel preserves ordered distance, face type/size/variant and repeated distances. Latest event is 34 result dimensions and 102 stages. Reviewed League control retains original source evidence.
+- Validation: 100 Node tests and all six PostgreSQL 16 SQL suites passed with the full migration chain. Hosted bot checks verified Data Mage role, 20 + 6 source pages, anonymous private-read denial and a reviewed Follow source Non League save.
+- Recalculation remains queued: zero derived versions are published. No new PB, rank, streak, export or rating publication is claimed. Historical evidence audit and scoring preview load only on request.

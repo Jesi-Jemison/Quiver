@@ -14,3 +14,5 @@ foreach($migration in Get-ChildItem -LiteralPath "$project\supabase\migrations" 
 if($LASTEXITCODE){throw 'Regression failed'}
 & "$PgBin\psql.exe" -X -v ON_ERROR_STOP=1 -f "$PSScriptRoot\source-updater-regression.sql"
 if($LASTEXITCODE){throw 'Regression failed'}
+& "$PgBin\psql.exe" -X -v ON_ERROR_STOP=1 -f "$PSScriptRoot\access-source-regression.sql"
+if($LASTEXITCODE){throw 'Access/source regression failed'}

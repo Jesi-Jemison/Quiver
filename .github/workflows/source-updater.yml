@@ -73,6 +73,7 @@ jobs:
           run tests/sql/source-updater-regression.sql
           run tests/sql/lab-regression.sql
           run tests/sql/swfa-rating-regression.sql
+          run tests/sql/access-source-regression.sql
 
   live:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

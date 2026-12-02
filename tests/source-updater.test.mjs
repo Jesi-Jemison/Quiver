@@ -363,3 +363,13 @@ test('an explicit incomplete scoresheet warning excludes rating eligibility whil
   assert.equal(result.score,512);
   assert.equal(plan.changes.find(c=>c.action==='save_result_source'&&c.row.result_id===result.result_id).row.flagged_invalid,true);
 });
+
+test('an explicit League override survives a later source change even if it initially matched the source',async()=>{
+ const records=quiver();const plan=planResults(parseResultsPage(finalResults()),records,{sourceEventId:LEAGUE_RESULTS_ID,date:'2026-11-29'},{today:'2026-12-03'});
+ const ops=buildOperations(plan).filter(o=>o.kind==='event_source');
+ const tables={quiver_event_source_details:[{event_key:'k42',shoot_type:'league',source_shoot_type:'league',shoot_type_source:'Data Mage',manual_override:true,manual_reason:'Explicit fixture decision'}]};
+ await applyOperations(ops,fakeQuiver(tables).rpc);
+ assert.equal(tables.quiver_event_source_details[0].shoot_type,'league');
+ assert.equal(tables.quiver_event_source_details[0].source_shoot_type,'non_league');
+ assert.equal(tables.quiver_event_source_details[0].manual_override,true);
+});

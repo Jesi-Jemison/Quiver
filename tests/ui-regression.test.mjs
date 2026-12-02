@@ -14,6 +14,29 @@ function harness(){
   return {ctx,doc,elements,run:(code)=>vm.runInContext(code,ctx)};
 }
 
+test('source header division is a fallback beneath explicit reviewed overrides',()=>{
+ const h=harness();h.run('state.data.results[0].result_id="r1";state.sourceFacts={rows:{r1:{competition_division:"DIV 3"}}};state.classificationProjection={competition:[]};');
+ assert.equal(h.run('competitionDivisionFor(state.data.results[0])'),'DIV 3');
+ h.run('state.classificationProjection.competition=[{event_key:"test-event",round_name:"Test round",competition_division:"DIV 2",effective_from:"2020-01-01"}];');
+ assert.equal(h.run('competitionDivisionFor(state.data.results[0])'),'DIV 2');
+ h.run('state.classificationProjection.competition.push({...state.classificationProjection.competition[0],competition_division:"DIV 1"});');
+ assert.equal(h.run('competitionDivisionFor(state.data.results[0])'),'Conflicting assignments');
+});
+test('event target details preserve repeated-distance faces and restrict League editing',()=>{
+ const h=harness();h.run('state.sourceFacts={events:{"test-event":{shoot_type:"non_league",source_shoot_type:"non_league"}},stages:{a:{event_key:"test-event",member_name:"Test Archer",card_id:"c",stage_index:1,distance_m:20,target_face_raw:"WA 122cm",end_count:5},b:{event_key:"test-event",member_name:"Test Archer",card_id:"c",stage_index:2,distance_m:20,target_face_raw:"WA 80cm",end_count:5}}};');
+ const html=h.run('eventSourcePanel("test-event")');assert.match(html,/WA 122cm/);assert.match(html,/WA 80cm/);assert.doesNotMatch(html,/event-league-form/);
+ h.run('state.isDataMage=true;state.session={user:{id:"fixture"}};state.data.localMode=false;');
+ assert.match(h.run('eventSourcePanel("test-event")'),/Review event type change/);
+});
+test('Data intelligence opens bounded independent sections without loading whole historical tables',async()=>{
+ const h=harness();vm.runInContext(fs.readFileSync(new URL('../intelligence-workspace.js',import.meta.url),'utf8'),h.ctx);
+ h.run('state.isDataMage=true;state.session={user:{id:"fixture"}};state.data.localMode=false;');
+ const calls=[];h.ctx.testRpc=async(name,args)=>{calls.push([name,args.p_section]);if(args.p_section==='sources')throw Error('canceling statement due to statement timeout');return {jobs:[],classifications:[],bow_mappings:[],scoring:[],job_counts:{queued:615},published_versions:0};};
+ h.ctx.testLoad=()=>{throw Error('Whole-table read during initial load');};
+ await h.run('QuiverWorkspace.render({state,content,esc,number,dateLabel,rpc:testRpc,loadTable:testLoad,notify:()=>{}})');
+ const html=h.elements.get('#content').innerHTML;assert.equal(calls.length,3);assert.match(html,/Narrow the filters/);assert.match(html,/615 queued jobs/);assert.doesNotMatch(html,/migrations must be applied/);
+});
+
 test("club lab rejects members and blocks preview writes before network access",async()=>{
  const h=harness();let calls=0;h.ctx.fetch=async()=>{calls++;return {ok:true,json:async()=>({rows:[],total:0,next_offset:null})};};
  await assert.rejects(h.run('labRpc("quiver_lab_read",{})'),/sign-in required/);

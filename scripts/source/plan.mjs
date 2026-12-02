@@ -35,7 +35,7 @@ export function newMemberNumber(name, used) {
 }
 
 /** A Data Mage changed shoot_type away from what the source said: keep their choice. */
-export const shootTypeOverridden = saved => Boolean(saved?.shoot_type) && saved.shoot_type !== saved.source_shoot_type;
+export const shootTypeOverridden = saved => Boolean(saved?.manual_override || saved?.shoot_type_source === 'Data Mage' || (saved?.shoot_type && saved.shoot_type !== saved.source_shoot_type));
 
 const ISSUE_LABELS = {
   new_archer: 'New archer from Archer\'s Diary', archer_ambiguous: 'Archer name matches several members',

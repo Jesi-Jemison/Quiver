@@ -8,6 +8,7 @@ if($ApplyMigrations){$scripts+=Join-Path $PSScriptRoot 'bootstrap-local.sql';$sc
 $scripts+=Join-Path $PSScriptRoot 'intelligence-regression.sql'
 $scripts+=Join-Path $PSScriptRoot 'guarded-admin-regression.sql'
 $scripts+=Join-Path $PSScriptRoot 'source-updater-regression.sql'
+$scripts+=Join-Path $PSScriptRoot 'lab-regression.sql'
 foreach($script in $scripts){
  # Standalone -j uses a blank line as a statement delimiter, even inside a
  # dollar-quoted function. Remove blank lines while retaining line comments.

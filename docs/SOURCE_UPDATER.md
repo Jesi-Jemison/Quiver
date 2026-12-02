@@ -115,9 +115,9 @@ It opens `EventResults.aspx`, sets Country → Archery NSW → Shirewood Forest 
 - A run that would change more than 3,000 rows writes nothing and stops.
 - Any stale value, failed sign-in or unexpected page stops the run with a clear reason. A source failure is never treated as "no results".
 
-`.github/workflows/source-import.yml` runs it at Sat 18:00, Sun 12:00, Sun 18:00 and Mon 09:00 Sydney. It signs in as a dedicated Data Mage account (repository secrets `QUIVER_BOT_EMAIL` and `QUIVER_BOT_PASSWORD`), so every change is audited under that account. Without those secrets it only checks. Logs hold counts only, never names.
+`.github/workflows/source-import.yml` runs it at Thu, Fri and Sat 20:00, Sun 12:00 and Mon 18:00 Sydney. It signs in as a dedicated Data Mage account (repository secrets `QUIVER_BOT_EMAIL` and `QUIVER_BOT_PASSWORD`), so every change is audited under that account. Without those secrets it only checks. Logs hold counts only, never names.
 
-**Minutes:** each run is about a minute. It uses the runner's own Node, checks out only `scripts/`, and installs and caches nothing. A public repo uses GitHub-hosted runners free. A private repo's 2,000 free minutes cover roughly 60 runs a month, and this uses about 35. Each slot lists two UTC hours for daylight saving, and the wrong-hour run exits in seconds (billed as one minute).
+**Minutes:** each run is about a minute. It uses the runner's own Node, checks out only `scripts/`, and installs and caches nothing. A public repo uses GitHub-hosted runners free. A private repo's 2,000 free minutes are far more than the roughly 45 a month this uses. Each slot lists two UTC hours for daylight saving, and the wrong-hour run exits in seconds (billed as one minute).
 
 ## How it was tested
 

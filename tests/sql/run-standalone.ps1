@@ -1,4 +1,4 @@
-param([string]$PgBin='C:\Program Files\PostgreSQL\18\bin',[Parameter(Mandatory=$true)][string]$Cluster,[switch]$ApplyMigrations)
+param([string]$PgBin='C:\Program Files\PostgreSQL\16\bin',[Parameter(Mandatory=$true)][string]$Cluster,[switch]$ApplyMigrations)
 $ErrorActionPreference='Stop'
 $project=Split-Path (Split-Path $PSScriptRoot)
 if(-not (Test-Path (Join-Path $Cluster 'PG_VERSION'))){throw 'Initialize a disposable local PostgreSQL cluster first.'}
@@ -7,8 +7,9 @@ $scripts=@()
 if($ApplyMigrations){$scripts+=Join-Path $PSScriptRoot 'bootstrap-local.sql';$scripts+=Join-Path $PSScriptRoot 'bootstrap-source-fixture.sql';$scripts+=(Get-ChildItem "$project\supabase\migrations\*.sql" | Sort-Object Name).FullName}
 $scripts+=Join-Path $PSScriptRoot 'intelligence-regression.sql'
 $scripts+=Join-Path $PSScriptRoot 'guarded-admin-regression.sql'
-$scripts+=Join-Path $PSScriptRoot 'source-updater-regression.sql'
 $scripts+=Join-Path $PSScriptRoot 'lab-regression.sql'
+$scripts+=Join-Path $PSScriptRoot 'source-updater-regression.sql'
+$scripts+=Join-Path $PSScriptRoot 'swfa-rating-regression.sql'
 foreach($script in $scripts){
  # Standalone -j uses a blank line as a statement delimiter, even inside a
  # dollar-quoted function. Remove blank lines while retaining line comments.

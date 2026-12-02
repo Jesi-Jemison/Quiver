@@ -108,21 +108,20 @@ begin
  exception when check_violation then null;
  end;
 end $$;
--- Public can read source details, stages and the view; nobody writes directly.
+-- Raw source evidence is private; anonymous reads must be rejected.
 set local role anon;
-do $$ begin
- if (select count(*) from public.quiver_result_source_details where result_id='__updater_result')<>1 then raise exception 'public cannot read source details'; end if;
- if (select count(*) from public.quiver_scorecard_stages where card_id='__updater_card')<>1 then raise exception 'public cannot read stages'; end if;
- if (select count(*) from public.quiver_end_targets where card_id='__updater_card')<>4 then raise exception 'public cannot read target view'; end if;
- if (select shoot_type from public.quiver_event_source_details where event_key='__updater_event')<>'league' then raise exception 'public cannot read shoot type'; end if;
- begin insert into public.quiver_scorecard_stages(stage_id,card_id,stage_index,target_face_raw) values('x','__updater_card',2,'x'); raise exception 'anon insert allowed';
- exception when insufficient_privilege then null; end;
+do $$ declare t text; begin
+ foreach t in array array['quiver_result_source_details','quiver_scorecard_stages','quiver_event_source_details','quiver_end_targets'] loop
+  begin execute format('select 1 from public.%I limit 1',t); raise exception 'anonymous source read allowed: %',t;
+  exception when insufficient_privilege then null; end;
+ end loop;
 end $$;
 reset role;
 -- Direct writes and anonymous reads are blocked by RLS/grants.
 set local role authenticated;
 select set_config('request.jwt.claim.sub','30000000-0000-0000-0000-000000000002',true);
 do $$ begin
+ if (select count(*) from public.quiver_result_source_details)<>0 or (select count(*) from public.quiver_scorecard_stages)<>0 or (select count(*) from public.quiver_event_source_details)<>0 then raise exception 'non-mage can read raw source';end if;
  if (select count(*) from public.quiver_upcoming_registrations)<>0 then raise exception 'non-mage can read registrations'; end if;
  if (select count(*) from public.quiver_data_quality where issue_id='src-fixture')<>0 then raise exception 'non-mage can read data-quality notices'; end if;
  begin insert into public.quiver_upcoming_registrations(registration_id,event_key,source_name,source_sha256,updater_version) values('x','__updater_event','x',repeat('a',64),'x'); raise exception 'direct insert allowed';

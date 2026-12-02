@@ -9,6 +9,11 @@ on:
   pull_request:
     paths: ['scripts/**', 'tests/**', 'supabase/migrations/**', '.github/workflows/source-updater.yml']
   workflow_dispatch:
+    inputs:
+      results_url:
+        description: 'Optional Archer’s Diary results URL. Blank checks upcoming registrations.'
+        required: false
+        type: string
   schedule:
     # Both UTC hours are listed so Sydney time is right with or without daylight saving;
     # the live job runs only in the hour that is actually 12:00 (Sun) or 18:00 (Sat) in Sydney.
@@ -47,8 +52,7 @@ jobs:
           node-version: 22
       - name: Source updater tests
         run: node --test tests/source-updater.test.mjs
-      - name: Whole Node suite (informational; two dashboard tests already fail on main)
-        continue-on-error: true
+      - name: Whole Node suite
         run: node --test tests/*.test.mjs
       - name: Migrations and database regressions
         run: |
@@ -67,6 +71,8 @@ jobs:
           EOF
           run /tmp/guarded.sql
           run tests/sql/source-updater-regression.sql
+          run tests/sql/lab-regression.sql
+          run tests/sql/swfa-rating-regression.sql
 
   live:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -88,12 +94,17 @@ jobs:
         if: steps.when.outputs.run == 'true'
         with:
           node-version: 22
-      - name: Read-only register check (names hidden, nothing saved or uploaded)
+      - name: Read-only source check (names hidden, no public artifacts)
         if: steps.when.outputs.run == 'true'
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
           QUIVER_PRIVATE_DIR: ${{ runner.temp }}/source-updates
+          RESULTS_URL: ${{ inputs.results_url }}
         run: |
-          node scripts/check_source_updates.mjs upcoming
-          rm -rf "$QUIVER_PRIVATE_DIR"
+          trap 'rm -rf "$QUIVER_PRIVATE_DIR"' EXIT
+          if [ -n "$RESULTS_URL" ]; then
+            node scripts/check_hosted_source.mjs results --url "$RESULTS_URL"
+          else
+            node scripts/check_hosted_source.mjs upcoming
+          fi

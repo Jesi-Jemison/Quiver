@@ -31,8 +31,8 @@ function snapshot(){
 const state={session:{user:{id:'synthetic-demo'}},currentRole:'organizer',view:'lab-performance',data:{localMode:false,meta:{snapshot_through:'2026-11-22'}}};
 let content,esc,notify;
 async function rpc(name,p){
- if(name==='quiver_lab_read'){
-  const datasets={results,events,cards,quality,runs,policies};let rows=datasets[p.p_kind]||[];
+ if(name==='quiver_lab_read'||name==='quiver_swfa_rating_inputs'){
+  const datasets={results,events,cards,quality,runs,policies};let rows=datasets[name==='quiver_swfa_rating_inputs'?'results':p.p_kind]||[];
   if(p.p_from)rows=rows.filter(r=>!r.event_date||r.event_date>=p.p_from);
   if(p.p_to)rows=rows.filter(r=>!r.event_date||r.event_date<=p.p_to);
   return{rows:structuredClone(rows.slice(p.p_offset,p.p_offset+250)),total:rows.length,next_offset:p.p_offset+250<rows.length?p.p_offset+250:null};
@@ -60,4 +60,3 @@ globalThis.QuiverLabDemo={
  async render(ctx){content=ctx.content;esc=ctx.esc;notify=ctx.notify;state.view=ctx.view;await globalThis.QuiverLabWorkspace.render({state,content,esc,rpc,notify});}
 };
 })();
-

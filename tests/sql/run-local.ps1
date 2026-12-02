@@ -1,4 +1,4 @@
-param([string]$PgBin='C:\Program Files\PostgreSQL\18\bin',[int]$Port=55439)
+param([string]$PgBin='C:\Program Files\PostgreSQL\16\bin',[int]$Port=55439)
 $ErrorActionPreference='Stop'
 $env:PGHOST='127.0.0.1';$env:PGPORT=[string]$Port;$env:PGUSER='quiver_test';$env:PGDATABASE='postgres'
 $project=Split-Path (Split-Path $PSScriptRoot)

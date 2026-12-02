@@ -50,6 +50,9 @@ P0 restores usable access and trustworthy display. P1 completes requested core w
 | Q25 | P1 | Member filters/cards/sorts, recent profile and all-time baseline, claims/avatars | Existing implementation needs live acceptance and outstanding fixes | Across slices |
 | Q26 | P1 | Role checks for new admin/export/calculation flows, private evidence and account data, hosted signed-in saves | Foundations exist; each new flow needs success/denial tests | Every slice |
 | Q27 | P2 | Optional dated Archer's Diary national-ranking snapshots with exact identity/category matching | Not imported; separate from local ranks; confirm scope before enabling | Deferred optional |
+| Q28 | P0 next | Five independent metric systems and reusable completeness dependencies, Coverage issues and routed remediation | Accepted architectural direction; implement before new calculation engines; see [architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) | Foundation before E/F/G |
+
+The five systems are Native Archer's Diary metrics, SWFA Rating, **Shirewood Ranking**, Milestones and Data Coverage. Shirewood Ranking owns annual competitive/participation points; its settings must not alter performance ratings or unrelated milestone evidence. Every future metric declares evidence, completeness and sample dependencies and automatically routes missing dependencies to deduplicated Coverage/infill/re-scrape/reconciliation/development work. The [architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) defines version isolation, explicit missing-versus-zero states, provenance, invalidation and acceptance gates. This framework is planned next, not deployed by slices A/B.
 
 ## Calculation requirements
 

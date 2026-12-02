@@ -22,6 +22,8 @@ The requested duplicate organiser login was removed as an audited one-off operat
 
 ## 2. Delivery order and acceptance gates
 
+Slices A/B were implemented and released through PR #24 on 3 December: paginated staff review, visible Weightings, safe source DIV/stage display and reviewed League controls. Hosted authenticated checks and production UI confirmed the queue, navigation, duplicate-account absence and latest 102 stages. Calculation publication remains unfinished. Next, implement the [five-system dependency architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) as the shared foundation for E/F/G: Native Archer's Diary metrics, SWFA Rating, Shirewood Ranking, Milestones and Data Coverage retain independent versions and policies. Every metric must surface missing/insufficient evidence and automatically route repair work; ranking settings must not rewrite unrelated ratings or milestones.
+
 Each slice uses a short feature branch from current main, a reviewable PR, relevant tests, migration checks on disposable PostgreSQL 16 and a live smoke test after release. Keep one production main. Do not mark a feature complete solely because its SQL or a fixture test exists.
 
 | Slice | Deliverable | Dependencies | Done when |

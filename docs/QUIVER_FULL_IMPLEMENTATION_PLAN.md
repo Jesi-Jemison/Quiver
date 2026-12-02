@@ -18,7 +18,7 @@ Updated 3 December 2026. Product requirements from the owner's screenshots and f
 | Existing member deletion is not account deletion | A member-history delete workflow exists; the Data Mage roles panel has no Auth-account delete endpoint/action | Removing an email login needs a separate server-side Auth administration flow |
 | Rounds need a catalogue | 60 distinct recorded round-name strings | Preserve raw names, then build an observed/validated, versioned round master |
 
-The requested duplicate organiser login exists and has no linked archer. Its identity stays out of this public repository. The main Data Mage login has an existing archer link. Account deletion must not delete that archer or their shooting history.
+The requested duplicate organiser login was removed as an audited one-off operation on 3 December. No archer, result, scorecard or end was deleted; both Data Mage accounts remain. The owner explicitly removed reusable login-account deletion from scope. Account identities stay out of this public repository.
 
 ## 2. Delivery order and acceptance gates
 
@@ -28,7 +28,7 @@ Each slice uses a short feature branch from current main, a reviewable PR, relev
 | --- | --- | --- | --- |
 | A | Restore usable Data Mage, matching and Weightings entry points | None | Staff can find Weightings on desktop/mobile/collapsed sidebar; matching queue opens without loading all history; timeouts are explained accurately |
 | B | Join source dimensions and expose League controls | A | All 34 latest results show their correct DIV; stage face/distance and original source fields remain intact; overrides survive reimports |
-| C | Account management and reconciliation forms | A, B | Duplicate login can be reviewed/removed independently of the archer; an unmatched source can be searched, assigned, saved, reopened and reversed |
+| C | Reconciliation forms and signup/email completion | A, B | An unmatched source can be searched, assigned, saved, reopened and reversed; email confirmation is recognisably Quiver |
 | D | Master CSV, event CSV and Excel export centre | B | Complete paginated exports match database counts and filters; a workbook retains separate data grains without multiplied scores |
 | E | One calculation engine, ranks, PBs and percentage points | B; sufficient reconciled source history | Published results match independently checked examples; ties, small cohorts and exclusions are visible |
 | F | Attendance denominations, weekly streaks and annual attendance | E; complete held-event schedule for annual awards | Exact requested thresholds work, one event counts once and missing calendars do not become false awards |
@@ -41,12 +41,7 @@ A-D can be delivered before every historic metric is complete. Exported and disp
 
 ### Login account management
 
-- Add searchable Account management to Data Mage, with email, account state, role, creation/confirmation status and linked archer.
-- Provide Disable access and Delete account as distinct actions. Preview role, claim, profile, storage and audit dependencies. Use the existing reviewed-action pattern and an exact typed account identifier for deletion.
-- Run Auth administration on a server endpoint after verifying the caller's current Data Mage role. Use the supported Supabase Auth Admin API. Never put a privileged key in browser code, CSVs, Git or public Actions logs; never implement account deletion as only deleting a profile row.
-- Prevent deleting the last active Data Mage or accidentally removing the current administrative login. Deny disabled accounts privileged operations server-side, including while an older access token still exists.
-- Retain the archer number, results, scorecards and earned-history evidence when deleting only a login. Handle private avatar ownership and claim links explicitly. Keep an audit record with only the identity details needed for administration.
-- Keep Delete archer record separate. Block it while dependent records exist unless an explicit reassignment/merge resolves them; no hidden cascade of sporting history.
+The duplicate-login request is complete as a one-off. Do not build reusable login deletion/disable/search administration for this request. Existing sporting-record delete/merge remains a separate workflow with dependency checks and reviewed changes. Never silently cascade sporting history when removing a login.
 
 ### Reconciliation
 

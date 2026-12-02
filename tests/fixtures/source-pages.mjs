@@ -15,9 +15,9 @@ const selects = club => `
     : '<option selected="selected" value="10">Canberra Archery Club</option><option value="11">Tuggeranong Archery Club</option>'}
 </select>`;
 
-function eventRow({ id, title, date, closes = '', count, entrants }) {
+function eventRow({ id, title, date, closes = '', count, entrants, textLabels = false }) {
   const register = entrants.length
-    ? `<table class="reg">${entrants.map(([oz, name]) => `<tr><td><img src="oz.png" alt="OzBow ${oz}"></td><td>${name}</td></tr>`).join('')}</table>`
+    ? `<table class="reg">${entrants.map(([oz, name]) => `<tr><td>${textLabels ? oz : `<img src="oz.png" alt="OzBow ${oz}">`}</td><td>${name}</td></tr>`).join('')}</table>`
     : '<table class="reg"><tr><td colspan="2">No registered archers...</td></tr></table>';
   return `<tr><td><a href="EventEnrol.aspx?id=${id}">${title}</a></td><td>${date}</td><td>${closes}</td><td>Club event</td>
     <td>${count}${register}</td></tr>`;
@@ -124,3 +124,11 @@ ${events.map(e => `<tr><td>${e.date}</td><td><a href="https://archersdiary.com/V
 </table></form>
 <p>Please enable JavaScript and cookies. Disclaimer · Privacy · Cookies.</p></body></html>`;
 }
+
+/** The register as the real page shows it (screenshot 3 Dec 2026): flight + competition division text, no counts. Fictional names. */
+export const realShapeUpcoming = () => upcomingPage([
+  { id: 'f6666666-2222-4333-8444-555555555555', title: 'SWFA 43 - Non League', date: '06/12/2026', count: '', textLabels: true, entrants: [
+    ['Flight: 1 - DIV 1 - Shire - Shire', 'Fletcher, Robin'], ['Flight: 1 - DIV 1 - Shire - Shire', 'Arrowsmith, Kit'],
+    ['Flight: 3 - DIV 3 - Junior Shire - Junior Shire', 'Bowyer, Sam'], ['Flight: 3 - DIV 3 - Junior Shire - Junior Shire', 'Quill, Jordan']] },
+  { id: 'a7777777-2222-4333-8444-555555555555', title: 'SWFA 2026 Xmas Fun Shoot', date: '20/12/2026', count: '', entrants: [] }
+]);

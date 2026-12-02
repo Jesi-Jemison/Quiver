@@ -27,7 +27,7 @@ export function buildOperations(proposal, { now = new Date().toISOString() } = {
         const key = registrationId(event.quiver_event_key, e.source_name);
         ops.push({ table: 'quiver_upcoming_registrations', key, kind: 'registration', label: e.name,
           row: { registration_id: key, event_key: event.quiver_event_key, source_name: e.source_name, member_number: e.member_number,
-            ozbow: e.ozbow, status: 'registered', last_seen: now, source_sha256: proposal.source.sha256, updater_version: updater } });
+            ozbow: e.ozbow ?? null, entry_detail: e.entry_detail ?? null, flight: e.flight ?? null, competition_division: e.competition_division ?? null, status: 'registered', last_seen: now, source_sha256: proposal.source.sha256, updater_version: updater } });
       }
       for (const name of event.since_last_check?.left ?? []) {
         const key = registrationId(event.quiver_event_key, name);

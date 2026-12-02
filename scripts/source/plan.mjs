@@ -115,7 +115,7 @@ export function planUpcoming(parsed, quiver, { today, previous = null } = {}) {
   for (const listing of parsed.events) {
     const { event, method, review: needsReview } = matchEvent(quiver, listing);
     const classification = classifyListing({ title: listing.title, date: listing.date, entrants: listing.entrants.length }, today);
-    const entrants = listing.entrants.map(e => ({ source_name: e.name, name: displayName(e.name), ozbow: e.ozbow,
+    const entrants = listing.entrants.map(e => ({ source_name: e.name, name: displayName(e.name), ozbow: e.ozbow ?? null, entry_detail: e.entry_detail ?? null, flight: e.flight ?? null, competition_division: e.competition_division ?? null,
       ...matchArcher(index, quiver.members, e.name) }));
     const before = previous?.events.find(p => p.source_event_id === listing.sourceEventId);
     const beforeNames = new Set(before?.entrants.map(e => nameKey(e.source_name)) ?? []);

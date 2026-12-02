@@ -1,13 +1,14 @@
 // Parser for archersdiary.com/UpcomingEvents.aspx (after the club filter is applied).
 // Each event has a register link (EventEnrol.aspx?id=<guid>), a date, an optional
-// closing date, notes, and a "Registered Archers" list of [OzBow value, "Surname, Given"].
-// Register lists carry names only — no gender, class or division.
+// closing date, notes, and a "Registered Archers" list of [what they entered, "Surname, Given"]. The first column is a flight and
+// competition division ("Flight: 1 - DIV 1 - Shire - Shire") or an OzBow/round code.
+// There's no gender or bow type until results are published.
 
 import { clean, dataRows, headerRow, parseHtml, rowTexts } from './html.mjs';
 import { parseDate } from './dates.mjs';
 import { eventGuid } from './hash.mjs';
 
-export const UPCOMING_PARSER_VERSION = 'quiver-upcoming-1';
+export const UPCOMING_PARSER_VERSION = 'quiver-upcoming-2';
 
 const ENROL = /EventEnrol\.aspx\?(?:[^"'#]*&)?id=(0?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
 const OZBOW = /^(?:oz\s*bow\s*)?(\d{1,3})(?:\s*m)?$/i;
@@ -19,6 +20,24 @@ function enrolId(href) {
   return eventGuid(href.match(ENROL)?.[1]);
 }
 
+/**
+ * The first column of a register row. Seen on the real page:
+ *   "Flight: 1 - DIV 1 - Shire - Shire"   (flight, competition division, then the round/class text)
+ *   "OzBow 25", "AA 40/720", "WA 70/720"   (what they entered)
+ * The text is kept whole; flight and division are read out of it when present.
+ */
+export function parseEntryLabel(text) {
+  const label = clean(text);
+  if (!label) return null;
+  const oz = label.match(OZBOW);
+  return {
+    entry_detail: label,
+    ozbow: oz ? Number(oz[1]) : null,
+    flight: Number(label.match(/\bflight:?\s*(\d+)/i)?.[1]) || null,
+    competition_division: label.match(/\bDIV\s*(\d+)\b/i)?.[0].toUpperCase().replace(/\s+/, ' ') ?? null
+  };
+}
+
 function registerRows(table) {
   const rows = dataRows(table);
   if (!rows.length) return null;
@@ -27,9 +46,10 @@ function registerRows(table) {
   for (const row of rows) {
     const texts = rowTexts(row);
     if (texts.length !== 2) return null;
-    const oz = texts[0].match(OZBOW);
-    if (!oz || !texts[1]) return null;
-    entrants.push({ ozbow: Number(oz[1]), name: texts[1] });
+    const entry = parseEntryLabel(texts[0]);
+    // A register row is "<what they entered> | Surname, Given"; anything else isn't a register.
+    if (!entry || !texts[1] || !/,/.test(texts[1])) return null;
+    entrants.push({ ...entry, name: texts[1] });
   }
   return entrants;
 }

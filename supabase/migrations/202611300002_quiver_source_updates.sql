@@ -24,6 +24,9 @@ create table if not exists public.quiver_upcoming_registrations (
   source_name text not null,                 -- exactly as Archer's Diary shows it ("Surname, Given")
   member_number character(6) references public.quiver_members(member_number),
   ozbow integer,
+  entry_detail text,                         -- first column of the register row, e.g. 'Flight: 1 - DIV 1 - Shire - Shire'
+  flight integer,
+  competition_division text,                 -- e.g. 'DIV 1'
   status text not null default 'registered' check (status in ('registered','withdrawn')),
   first_seen timestamptz not null default now(),
   last_seen timestamptz not null default now(),

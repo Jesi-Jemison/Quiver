@@ -12,7 +12,7 @@ import { applyOperations, buildOperations, registrationId } from '../scripts/sou
 import { chooseLatest, parseEventResultsList } from '../scripts/source/listing.mjs';
 import { checkLatest } from '../scripts/source/latest.mjs';
 import {
-  eventResultsList, resultsPage, sessionHeading, SUNDAY_ENTRANTS, finalResults, handicapResults, LEAGUE_ID, LEAGUE_RESULTS_ID, preEventResults, sundayUpcoming, unknownLayoutResults, upcomingPage
+  eventResultsList, resultsPage, sessionHeading, SUNDAY_ENTRANTS, finalResults, handicapResults, LEAGUE_ID, LEAGUE_RESULTS_ID, preEventResults, sundayUpcoming, realShapeUpcoming, unknownLayoutResults, upcomingPage
 } from './fixtures/source-pages.mjs';
 const SUNDAY_THREE = [['30', 'Fletcher, Robin'], ['20', 'Arrowsmith, Kit'], ['15', 'Bowyer, Sam']];
 
@@ -434,4 +434,27 @@ test('latest check: early January also reads last year; a wrong organiser stops 
   const broken = async () => new Response(eventResultsList().padEnd(600), { status: 200, headers: { 'content-type': 'text/html' } });
   await assert.rejects(checkLatest({ session: new Session({ fetchImpl: broken, delayMs: 0 }), records: quiver(), today: '2026-11-30' }),
     /Option "Shirewood Forest Archers" not offered|not Shirewood Forest Archers/);
+});
+
+test('register as the real page shows it: flight and competition division per entrant, shoot type from the title', () => {
+  const parsed = parseUpcomingEvents(realShapeUpcoming());
+  assert.equal(parsed.selectedClub, 'Shirewood Forest Archers');
+  const [non, xmas] = parsed.events;
+  assert.equal(non.entrants.length, 4);
+  assert.deepEqual(non.entrants.map(e => [e.flight, e.competition_division]), [[1, 'DIV 1'], [1, 'DIV 1'], [3, 'DIV 3'], [3, 'DIV 3']]);
+  assert.equal(non.entrants[0].entry_detail, 'Flight: 1 - DIV 1 - Shire - Shire');
+  assert.equal(non.entrants[0].ozbow, null);
+  assert.equal(xmas.entrants.length, 0, '"No registered archers..." is an empty register, not an error');
+  assert.deepEqual(parsed.issues, []);
+  const records = quiver();
+  records.events.push({ event_key: 'k43', event_date: '2026-12-06', event_name: 'SWFA 43 - Non League', event_id: 'f6666666-2222-4333-8444-555555555555', registered_count: 0, attended_count: 0, no_show_count: 0 });
+  const plan = planUpcoming(parsed, records, { today: '2026-12-03' }); plan.source = { sha256: 'a'.repeat(64) };
+  const ev = plan.events[0];
+  assert.equal(ev.quiver_event_key, 'k43');
+  assert.equal(ev.proposed.find(p => p.action === 'save_event_source').row.shoot_type, 'non_league');
+  const ops = buildOperations(plan);
+  const reg = ops.filter(o => o.kind === 'registration');
+  assert.equal(reg.length, 4);
+  assert.equal(reg[2].row.competition_division, 'DIV 3');
+  assert.equal(reg[2].row.flight, 3);
 });

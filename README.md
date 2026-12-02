@@ -1,6 +1,8 @@
 # Quiver
 
-Public SWFA results and scorecard dashboard with optional Archer accounts and organiser-only editing. This is a separate codebase for a workbook-based snapshot through **22 November 2026**. It does not replace the existing Quiver site or connect to its live tables by default.
+Quiver is the production SWFA club dashboard at https://swfa.jesicat.online, deployed from main. Imported result coverage is through **29 November 2026**. Members, Organisers and Data Mages have distinct access; consequential data administration remains Data Mage-only.
+
+Start with the [current roadmap](docs/DATA_INTELLIGENCE_ROADMAP.md) and [full implementation plan](docs/QUIVER_FULL_IMPLEMENTATION_PLAN.md). Historical implementation notes do not prove that each workflow works end to end. The latest event is imported; automatic source publication and complete milestone/ranking calculations remain open work.
 
 The first build includes:
 
@@ -11,11 +13,11 @@ The first build includes:
 - Milestone catalogue and evidence, plus year-by-year source coverage and review queue.
 - Public event and scorecard browsing without a sign-in.
 - Optional account signup with a reviewed request to link a member record as “My Archer”.
-- Organiser database workspace to inspect, create, edit and delete records.
+- Data Mage database workspace with reviewed changes and dependency checks. Organisers cannot edit Database.
 
 ## Data and privacy
 
-The workbook and generated member exports are deliberately excluded from Git. The stable six-digit numbers are generated dashboard identifiers, **not official SWFA membership numbers**. The site reads public dashboard tables from `public.quiver_*`; only allowlisted organisers can change club records. Signup is optional, and Archer profile links require organiser approval. Existing `swfa.*` records are left untouched by the migrations and import scripts.
+The workbook and generated member exports are deliberately excluded from Git. The stable six-digit numbers are generated dashboard identifiers, **not official SWFA membership numbers**. The site reads public dashboard tables from `public.quiver_*`; role-checked administrative workflows control changes to club records. Signup is optional, and Archer profile links require organiser approval. Existing `swfa.*` records are left untouched by the migrations and import scripts.
 
 The workbook is a snapshot, not a live feed. Public tables include member names, event results, scorecard arrows, and linked source URLs. Organiser-only source review notes and data-quality details stay private. Profiles and aggregates remain provisional until the club has checked source matching and milestone rules.
 

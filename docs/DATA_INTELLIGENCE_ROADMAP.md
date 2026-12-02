@@ -1,99 +1,84 @@
-# Quiver Data Intelligence
+# Quiver roadmap
 
-30 November continuation: [private import and club lab pilot, verified baseline and remaining gates](IMPORT_LAB_PILOT.md). The new branch is a review-only pilot. It does not activate a source importer, league policy or official award engine.
+Audited 3 December 2026 against main `cfc05305e24576990ad6e2eeb04a4685160a3764` and production. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
 
-Implementation status: 28 November 2026. Built on `codex/data-intelligence-implementation-20261128`; review only, no production rollout. See [implementation, validation and remaining gates](DATA_INTELLIGENCE_IMPLEMENTATION.md).
+**Code present is not the same as a working live feature.** Earlier checked lists described branch implementation and overstated product completion. Their original text is retained as [historical notes](archive/DATA_INTELLIGENCE_ROADMAP_20261130.md). This page supersedes their completion and rollout claims.
 
-The roadmap update itself is already in main via PR #18. Checked items below describe branch implementation, not deployed production behaviour.
+## Verified baseline
 
-## Verified starting point
+- One production main, with Claude's source updater and the scoring workspace merged. Public repo and hosted Actions work.
+- Imported through 29 November: 4,991 results, 4,976 cards and 75,108 ends. Latest event: 34 result rows, 33 distinct archers, 30 attended; source title SWFA 42 - Non League.
+- All 34 latest source competition divisions are stored: DIV 1 = 11 rows; DIV 2 = 7; DIV 3 = 16. The ordinary event view only reads manual mappings, of which there are zero.
+- Latest import has 102 ordered stages with observed 20/40/60m WA 122cm faces. One incomplete card is retained and excluded from SWFA Rating eligibility.
+- Only 34/4,991 results have source %GMB; only 20 have a source Classification label. These are coverage counts, not issued-award counts.
+- 26 unmatched-source issues, zero stored cards missing event/member parents and zero reviewed source assignments.
+- 615 recalculation jobs queued; zero published derived versions. PB/ranking/streak implementations and evidence coverage also remain incomplete.
+- Weightings exists as a staff preview under Club scoring. No coefficients or published SWFA Rating have been activated.
+- 60 distinct observed round-name strings, not yet a validated round master.
 
-Read-only audit on 27 November 2026:
+## Ordered backlog
 
-- 4,942 dashboard scorecards are already linked to both a dashboard event and member. Stored dashboard scorecards do not have missing parent relationships.
-- The private data-quality queue contains 26 unmatched source scorecard issues and 817 end-review issues. These are source/review candidates, not permission to create duplicate dashboard records.
-- 120 catalogue rules exist; 39 have stored evidence rows. Zero displayed members can mean a missing calculation, genuinely unearned threshold, insufficient source coverage or incomplete competition definitions.
-- Future source shoots existed only in the legacy dataset. Three confirmed records have now been restored without modifying that dataset.
+P0 restores usable access and trustworthy display. P1 completes requested core workflows. P2 covers extended standings and remaining presentation QA. Partial means some plumbing exists, not that the complete requested feature works. Slice references correspond to the full implementation plan.
 
-## Phase 1: Reconciliation
+| ID | Priority | Requirement | Status / gap | Slice |
+| --- | --- | --- | --- | --- |
+| Q00 | P0 | Paginated Data intelligence, search/filters, indexed matching and accurate timeout/retry errors | Live timeout blocks existing forms; blanket missing-migrations message is wrong | A/H |
+| Q01 | P0 | Source header DIV per result, separate Bow Type, safe public projection, manual precedence/conflicts | Latest source data exists but event UI does not join it | B |
+| Q02 | P0 | Visible SWFA Rating / Weightings nav, icon, mobile/collapsed access and Data Mage shortcut | Preview currently labelled Club scoring; collapsed text-only item has no icon | A |
+| Q03 | P0 | Calculation worker, version/status, superseded jobs and current atomic publication | Queue exists, nothing published | A/E/H |
+| Q04 | P1 | Search, disable and delete a login account in Data Mage, retaining archer history | New; no Auth-account deletion action/endpoint | C |
+| Q05 | P1 | Separate archer record delete/merge, dependency preview and reassignment | Existing member-history delete is not Q04; needs discoverability and live QA | C |
+| Q06 | P1 | Filter unmatched sources/records, look up member/event/date, assign, save, reopen and reverse | Backend/forms exist but timeout blocks usability; zero saved assignments | A/C |
+| Q07 | P1 | Simple event League / Non League / Needs review editor and override-safe reimport | Canonical source field exists; dedicated event control missing | B |
+| Q08 | P1 | Master CSV lists: members, events, results, rounds and target faces | End-user export centre missing | D |
+| Q09 | P1 | All-time/date-range master XLSX and per-event CSV/XLSX with complete pagination | Missing; preserve separate grains, source fields and calculation metadata | D |
+| Q10 | P1 | Downloadable observed/validated round and face master lists | Raw names/stages exist; catalogue UX missing | B/D |
+| Q11 | P1 | Backfill source Rating, %GMB, header DIV and ordered stage distance/face/type/size/variant | Latest event captured; older 4,957 results need enrichment and coverage audit | B/H |
+| Q12 | P1 | Source White/Gold/Master Bowman labels plus separate event awards, claims and issue evidence | 20 source labels stored; issued-award capture/workflow missing | B/H |
+| Q13 | P1 | Day ranks by comparable Class, club DIV, Gender and Bow Type, combined grouping and ties | Not evaluated; alphabetical source order is not rank | E |
+| Q14 | P1 | PB, end/half-round PB, percentile/podium and 5/10/20 percentage-point milestones | Catalogue entries largely exist without finished calculations | E |
+| Q15 | P1 | First club shoot, 5/10/25/50/100/200/300/400/500/600/700/800/1000 | Change threshold set, add stable IDs, preserve old evidence | F |
+| Q16 | P1 | 4/10/20-week streaks, distinct weeks and calendar/cancellation policy | Existing thresholds/definitions do not meet request | F |
+| Q17 | P1 | 90% annual attendance with held-event denominator and year-end award | New; requires verified calendar coverage | F |
+| Q18 | P1 | Shoot-on-shoot and Most improved at a shoot; rolling 3/6/12/18/24-month average improvement | Preview utilities exist; published boards/evidence missing | G |
+| Q19 | P1 | Guided age/class, Gender, Bow Type, DIV, round, distance and face weightings; review/version/publish separate SWFA Rating | Draft multiplier preview only; activation and full UX open | G |
+| Q20 | P2 | Annual attendance/placing points, configured degradation, minimum 50% attendance for records and year-locked standings | Requirements/preview only; separate from source Rating and NRL | G/H |
+| Q21 | P1 | Quiver confirmation subject/body/sender, signup inbox/junk/Supabase guidance, resend and expired-link UX | Generic copy; SMTP and template settings need review | A/C |
+| Q22 | P1 | Latest-three completed events on demand/Sunday; private proposal, reviewed apply, recalc/publication | Read-only hosted checks work; full production sync missing | H |
+| Q23 | P1 | Historical and full-2026 reconciliation, bounded backfill/recovery and per-field coverage | Latest event verified; archive-wide QA unfinished | H |
+| Q24 | P2 | Home/chart/icon/mobile/calendar/milestone presentation and persisted-save QA | Earlier patches need live acceptance and remaining fixes | Across slices |
+| Q25 | P1 | Member filters/cards/sorts, recent profile and all-time baseline, claims/avatars | Existing implementation needs live acceptance and outstanding fixes | Across slices |
+| Q26 | P1 | Role checks for new admin/export/calculation flows, private evidence and account data, hosted signed-in saves | Foundations exist; each new flow needs success/denial tests | Every slice |
+| Q27 | P2 | Optional dated Archer's Diary national-ranking snapshots with exact identity/category matching | Not imported; separate from local ranks; confirm scope before enabling | Deferred optional |
 
-- [x] Distinguish stored parent relationships from unmatched source review issues.
-- [x] Build private candidate queue from source issues and scorecard provenance.
-- [x] Prefer exact canonical source event URL and member source alias matches.
-- [x] Store candidate event/member, matching rationale, confidence, source fingerprint and algorithm version.
-- [x] Ambiguous names, collisions and contradictory source IDs require manual review. Never generate a second member solely to make a match succeed.
-- [x] Dry-run report and unique-source constraints before transactional verified writes; record before/after and permit rollback.
+## Calculation requirements
 
-Acceptance: zero orphan references, zero duplicate source fingerprints, every write has source evidence and explicit verified status. Existing result and arrow values unchanged.
+- Lifetime shoots: one distinct attended club event, not one card/round. Positive result required; zero-score registration is not attendance. Preserve the separate five-official-League-shoot marker.
+- Exact denominations: **1, 5, 10, 25, 50, 100, 200, 300, 400, 500, 600, 700, 800, 1,000**. Retire the unrequested 250 threshold without reusing its historical ID.
+- Weekly streaks: **4, 10, 20** unique Sydney weeks. Version the calendar/cancellation definition; unknown schedule completeness cannot certify an award.
+- Annual attendance: **>=90% of qualifying held events in that calendar year**. Current year shows progress; full-year badge finalises at year close. Keep **>=50% annual record eligibility** as a different rule.
+- Ranks: compatible event/session + observed format/stages + Bow Type + club DIV + Class + Gender; valid complete totals descending, ties preserved. Display cohort size, chosen metric and exclusions.
+- PBs: later strict improvement over earlier comparable best. First score establishes baseline; no look-ahead, duplicated awards on replay or comparisons across unlike formats.
+- Percentage-point gains: a difference between named percentages, not relative percentage growth. Missing historical source %GMB stays missing.
+- Improvement: previous comparable shoot for shoot-on-shoot; latest W-month weighted mean versus preceding W-month mean for rolling 3/6/12/18/24. Keep current result versus prior rolling baseline a separate view. Preserve earlier requested 1/36/48/60-month secondary analyses.
+- Source Classification, issued awards, national standings, local ranks, annual club points and SWFA Rating are distinct metrics/records.
+- Every rule reports Calculated, Insufficient evidence, Rule pending or Recalculation pending appropriately. An unfinished calculator must not look like an earned-count zero.
 
-## Phase 2: Statistical completeness
+The full plan records proposed defaults for tie handling, percentile cohort minima, baseline sample sizes, newcomer/calendar treatment and stage weighting. These need versioned club policy, not invented coefficients or claims of official award rules.
 
-- [x] Deduplicate member counts and calculate straightforward attendance/verified-summary thresholds at runtime.
-- [x] Audit all 120 rules with implementation status, required inputs, qualifying count, source coverage and reason for zero.
-- [ ] Partially implemented: reconciled ten-point precision and configuration-gated comparable-round PB/improvement calculations. Gold/X-format, complete-end/half-round, official ranking and seasonal-standing rules remain gated on validated definitions, eligibility/tie handling or complete source evidence. See the decision table in DATA_INTELLIGENCE_IMPLEMENTATION.md. No coefficients or ambiguous awards are invented.
-- [x] Reconcile expanded arrows against result summaries before recomputing member/event means. Never average averages without their arrow-count denominator.
-- [x] Owner confirmed QBR was a wording error for %GMB. Preserve source %GMB; do not add a second metric.
-- [x] Version calculations and provide a dry-run change report before persisting derived statistics.
+## Earlier backlog still requiring live acceptance
 
-Acceptance: tests include M, X, blanks, partial ends, zero-score registrations, duplicate rounds and mixed divisions. No unknown arrows converted to misses.
+- [ ] Home: target ring labels/colours, M/X arithmetic, active-chart counts, **horizontal** common-bow chart, hover/focus/tap totals, shared filters, custom-only date fields and default unpinned filters.
+- [ ] Members: all-time default, correct active-only checkbox, mobile card default, stable typing, first/last-name sorting, no directory Round filter, membership length, historical last-seen-relative recent window, explain Unspecified Bow and apply requested attendance/bow exclusions consistently.
+- [ ] Profiles: member/filtered-club/all-time comparison, explicitly defined cohort, all-time line independent of date filters, claims/avatar persistence and Register/Sign in/Upcoming controls.
+- [ ] Events/scorecards: back navigation; scorecard actions on results only; no upcoming/empty Results action; responsive grouping/cards; modal preserves origin; valid arrows only; hidden blank boxes; larger target and centred X; accessible source links.
+- [ ] Milestones: icon upload persistence, badge dimensions/contrast, unique earners/dates, last-12-month counts, downloadable evidence and honest calculation/coverage states.
+- [ ] Calendar: original upcoming discovery, notices/cancellations, mobile scaling and future-event ordering.
+- [ ] Access/design: Organiser cannot edit Database; restricted tabs stay role-gated; transparent consistent icons, dark headings, navigation and compact layouts.
+- [ ] Historical QA: 26 unmatched-source issues, end-review issues, gaps including 2021, complete 2026 audit through November and compatibility with legacy import contracts.
+- [ ] Automation: approved Sunday latest-three check and bounded nightly/recovery work, no duplicate schedules and no dry run described as publication.
+- [ ] Resolve earlier conflicting Member sidebar-count requests before changing current no-count behaviour. Treat optional public sharing of uploaded photos separately from default avatars.
 
-## Phase 3: Configurable scoring and weighting
+## Completion standard
 
-- [x] Data Mage configuration for round maximum, distance, division, class, bow type, scoring opportunities and target face.
-- [x] Versioned effective dates, provenance, explanation and enabled/disabled state per configuration.
-- [x] Preserve raw scores; compute separately named weighted metrics and expose their denominator/weight version.
-- [x] Preview effects on representative comparable performances before activation. No invented default difficulty coefficients.
-
-Acceptance: a disabled/missing weight never changes original scores or masquerades as a validated comparison. Editing a rule uses reviewed administrative safeguards.
-
-## Phase 4: Classification intelligence
-
-- [x] Standardised, versioned division-to-bow mapping with source references.
-- [x] Reliable automatic assignment only where evidence is unambiguous. A round alone does not determine equipment or competition division.
-- [x] Conflict queue for aliases, mixed equipment, missing age/class and conflicting source fields.
-- [x] Data Mage override with reason, original values, corrected values and effective dates.
-
-## Phase 5: Automated recalculation
-
-- [x] Dependency queue from corrected/imported results to member/event summaries, milestones, weighted comparisons and coverage.
-- [x] Idempotent jobs keyed by source version and calculation version, retry/recovery logs and dry-run mode.
-- [x] Transactional publication of a complete derived version; avoid exposing half-rebuilt statistics.
-- [x] Local/manual execution path while GitHub Actions minutes are unavailable.
-
-## Phase 0: Member and scorecard data operations
-
-These are concrete workflow requirements for the next implementation branch. Keep all writes behind the reviewed Data Mage workflow already established in the UI release.
-
-- [x] Provide a Data Mage workspace action to delete a member. Preview the member identity and all dependent rows, require typed confirmation plus the existing two-step review, and block deletion until relationships have been reassigned or explicitly resolved. Never cascade-delete scorecards, results or events.
-- [x] Surface unmatched scorecard candidates with original source links and evidence. Let a Data Mage assign the correct event, event date and member, review the proposed link set, then persist verified foreign-key relationships and source provenance transactionally. Preserve source values; prevent duplicate assignment and replay; provide rollback/audit history.
-- [x] Distinguish the source `division` field from the dashboard's bow type. Display member division as **Bow Type** where it is sourced from equipment classification.
-- [x] Add an audited Data Mage event workflow to assign/correct the competition division associated with each round. Preserve original round/division values, store the corrected round-to-division mapping with reason, actor, timestamp and effective date, then link results and scorecards without rewriting original score values. Do not infer a division from round alone where source rules are ambiguous.
-- [x] Add membership length to the member view, calculated from first seen through last seen. Document inclusive/exclusive day or year display and handle same-day records explicitly.
-- [x] Anchor the recent shooting profile's rolling 12-month window to that member's **last seen date**, not today or the global snapshot date. Label the window end date so the metrics can be interpreted.
-- [x] Add an all-time comparison baseline to member/profile arrow-score comparisons. Calculate it over the selected comparable population and show it even when the selected year, class or bow type has no within-period comparison. Keep the cohort and arrow denominator explicit; don't average pre-aggregated averages.
-- [x] Replace broad directory filters in member/profile comparison with an **All Members** choice and the relevant available bow-type, year and class choices. Define whether options represent the selected archer's history or all comparable members; retain the all-time baseline independently from the selected period.
-- [x] Redesign the recent shooting profile cards for responsive readability. Avoid narrow cards that wrap values such as division names across many lines; use an adaptive grid, adequate minimum card width and consistent label/value hierarchy.
-- [x] Improve dark-mode heading contrast (white or high-contrast theme token) and normalize Register, Sign In and Upcoming Events action buttons to consistent height, padding and alignment. Keep icon sizing, labels, focus, hover and mobile stacking consistent.
-
-Acceptance: verified fixture tests cover ambiguous matches, date/timezone boundaries, mixed divisions, duplicate source fingerprints, zero/blank arrows, missing year/class comparables and members whose last-seen date is historical. The UI always shows provenance and review state before database writes.
-
-No historical import, automatic match write, scoring coefficient or classification override is activated by the UI release.
-
-## Additional dashboard and persistence work
-
-- [x] Year plus From/To controls, explicit Custom state, all-control reset and consistent snapshot-bounded date selection.
-- [x] Hover/focus/tap totals for all bar/column chart helpers; keep totals available to screen readers without a visible collapsible table below the chart.
-- [x] Keep scorecard actions on member results cards only; event cards show no scorecard action, and upcoming events show no Results button. Use the Archer's Diary target mark for original source links.
-- [x] Fix milestone upload identifier, immutable image paths and persisted-row verification; audit presentation changes.
-- [x] Block production data writes from Vercel previews.
-
-## Ranking and rules research
-
-- [x] Review AA Shooting Rules Version 7.2 (July 2026), the supplied scoring guide, judge/officiating materials and checklists, athlete categorisation framework and selection document. Record the ranking distinction, rule-to-data implications and recommended club performance boards in [Archery ranking and rules review](ARCHERY_RANKING_AND_RULES_REVIEW.md).
-- [x] Keep Archery Australia rating outputs distinct from QUIVER's local statistics; do not reverse-engineer the AA formula or treat panel categorisation as a leaderboard.
-
-## Rollout gates
-
-- [ ] Apply the new migrations to a separate hosted review database for authenticated hosted-save testing. Local isolated migration/workflow tests are supplied and run first. Production has not been modified.
-- [ ] Club validation of unresolved milestone definitions, source coverage and any future coefficients. The owner requested validated repository definitions only.
-- [ ] User approval of preview and PR before merge or production rollout.
+Close an item only with code/migration references, meaningful tests, coverage and a verified live workflow. A real import/correction must update affected pages; exports must match stored rows; a current complete derived version must publish; role restrictions and account-history preservation must work. The [full implementation plan](QUIVER_FULL_IMPLEMENTATION_PLAN.md) defines execution order and acceptance.

@@ -1,5 +1,7 @@
 # Data intelligence implementation
 
+> Current status: the [3 December roadmap](DATA_INTELLIGENCE_ROADMAP.md) and [full implementation plan](QUIVER_FULL_IMPLEMENTATION_PLAN.md) supersede historical rollout/completion claims below. Source updater and scoring code are merged into production; usable matching, source projections, historical enrichment and published calculation workflows still have open work.
+
 Implemented in PR #19 and deployed to production on 28 November 2026 (Sydney time). The four schema migrations below are recorded in the Quiver Supabase production history. No scorecard import, source assignment, coefficient or derived-value publication was run against production.
 
 ## Reviewable behaviour

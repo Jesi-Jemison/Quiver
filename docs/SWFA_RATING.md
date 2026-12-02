@@ -1,5 +1,7 @@
 # SWFA Rating
 
+> Current status: the [3 December roadmap](DATA_INTELLIGENCE_ROADMAP.md) and [full implementation plan](QUIVER_FULL_IMPLEMENTATION_PLAN.md) supersede historical rollout/completion claims below. Source updater and scoring code are merged into production; usable matching, source projections, historical enrichment and published calculation workflows still have open work.
+
 The club weighting output is a new derived field, **SWFA Rating** (`swfa_rating`). It does not update the recorded score, the Archer's Diary rating, %GMB, classification or source arrows.
 
 In the current preview, the user explicitly selects the starting metric, assigns weightings and chooses how overlapping rules combine. No starting metric, coefficient or official classification policy is silently activated. The preview formula is selected source value multiplied by the resolved club factor. Confirmation of the final club formula and publication policy remains separate from naming the new field.

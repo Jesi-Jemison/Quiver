@@ -1,5 +1,7 @@
 # Import and club lab pilot
 
+> Current status: the [3 December roadmap](DATA_INTELLIGENCE_ROADMAP.md) and [full implementation plan](QUIVER_FULL_IMPLEMENTATION_PLAN.md) supersede historical rollout/completion claims below. Source updater and scoring code are merged into production; usable matching, source projections, historical enrichment and published calculation workflows still have open work.
+
 This branch implements an additive private pilot, not the entire implementation prompt. It preserves the current dashboard and existing Data Mage write authority. No migration, import, schedule, production deployment or external claim was activated during this work.
 
 ## Verified baseline

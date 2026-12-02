@@ -312,6 +312,15 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map(),
       review.push({ code: 'result_missing_from_source', detail: `${r.member_name} (${r.result_id}) is in Quiver but not on the source page` });
     }
   }
+  // The scoresheet can carry an explicit validity warning even when the results HTML omits its red style.
+  for (const card of changes.filter(c => c.action === 'insert_scorecard' && /incomplete|invalid|error/i.test(c.source_validity ?? ''))) {
+    const result = changes.find(c => c.action === 'insert_result' && c.row.scorecard_url === card.card.scorecard_url)?.row ?? existing.find(r => r.scorecard_url === card.card.scorecard_url);
+    const details = changes.find(c => c.action === 'save_result_source' && c.row.result_id === result?.result_id);
+    if (details && !details.row.flagged_invalid) {
+      details.row.flagged_invalid = true;
+      review.push({code:'flagged_invalid',member_name:card.card.member_name,scorecard_url:card.card.scorecard_url,detail:`Scoresheet explicitly marked: ${card.source_validity}`});
+    }
+  }
   // Event-level source facts: League / Non League from the headings (a Data Mage can override shoot_type).
   if (event && parsed.tables.length) {
     const sessions = parsed.tables.map(t => t.session).filter(Boolean);
@@ -330,9 +339,17 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map(),
   }
   // Event totals follow the page once results are published (held new archers count too).
   const shown = changes.filter(c => (c.row && !['save_result_source', 'save_event_source', 'insert_event'].includes(c.action)) || c.action === 'unchanged' || c.action === 'update_result');
-  const attendedNow = rows.filter(r => r.state === 'scored').length;
+  // One person may be listed in several rounds. A zero in another round is not a second registration or a no-show.
+  const people = new Map();
+  for (const row of rows) {
+    if (row.state !== 'scored' && (row.total ?? row.actual) !== 0) continue;
+    const match = matchArcher(index, quiver.members, row.archer);
+    const key = match.member_number ?? created.get(nameKey(row.archer)) ?? nameKey(row.archer);
+    people.set(key, Boolean(people.get(key)) || row.state === 'scored');
+  }
+  const attendedNow = [...people.values()].filter(Boolean).length;
   if (event && !held && shown.length) {
-    const next = { registered_count: shown.length, attended_count: attendedNow, no_show_count: shown.length - attendedNow };
+    const next = { registered_count: people.size, attended_count: attendedNow, no_show_count: people.size - attendedNow };
     const from = { registered_count: event.registered_count ?? 0, attended_count: event.attended_count ?? 0, no_show_count: event.no_show_count ?? 0 };
     if (Object.keys(next).some(k => Number(from[k]) !== next[k])) changes.push({ action: 'update_event_counts', event_key: event.event_key, from, to: next });
   }

@@ -250,7 +250,8 @@ function eventCardIconKey() {
   return `<div class="event-icon-key"><span>${participationIcon("registered")} Registered</span><span>${participationIcon("attended")} Attended</span><span>${archersDiaryMark()} Archer’s Diary source</span></div>`;
 }
 function eventListCard(event,upcoming=false) {
-  return `<article class="shoot-card" data-action="event" data-event="${esc(event.event_key)}"><div class="shoot-card-top"><span class="event-date-label">${dateLabel(event.event_date)}</span>${badge(upcoming?"Upcoming":"Results recorded")}</div><h3>${esc(event.event_name)}</h3>${eventParticipation(event,upcoming,true)}<div class="shoot-card-actions">${upcoming?"":`<button type="button" class="source-link stored-link" data-action="event" data-event="${esc(event.event_key)}">Results</button>`}${archersDiaryIcon(event.results_url,upcoming?"Open event on Archer's Diary":"Open original results on Archer's Diary")}</div></article>`;
+  const hasResults=Number(event.attended_count)>0||state.data.results.some(r=>r.event_key===event.event_key);
+  return `<article class="shoot-card" data-action="event" data-event="${esc(event.event_key)}"><div class="shoot-card-top"><span class="event-date-label">${dateLabel(event.event_date)}</span>${badge(upcoming?"Upcoming":hasResults?"Results recorded":"Awaiting results")}</div><h3>${esc(event.event_name)}</h3>${eventParticipation(event,upcoming,true)}<div class="shoot-card-actions">${upcoming||!hasResults?"":`<button type="button" class="source-link stored-link" data-action="event" data-event="${esc(event.event_key)}">Results</button>`}${archersDiaryIcon(event.results_url,upcoming?"Open event on Archer's Diary":"Open original results on Archer's Diary")}</div></article>`;
 }
 function activeCountAt(results, date) {
   const end = String(date || "").slice(0,10);

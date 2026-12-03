@@ -412,3 +412,7 @@ test('historic Change column is captured explicitly without shifting Rating or G
 });
 
 test('combined workbook URL cells are split without discarding original URL identity',async()=>{const {scorecardUrls}=await import('../scripts/source/cards.mjs');const a='https://archersdiary.com/ViewScoresheet.aspx?eid=x&fid=1&aid=1',b='https://archersdiary.com/ViewScoresheet.aspx?eid=x&fid=2&aid=2';assert.deepEqual(scorecardUrls({scorecard_url:a+' | '+b,scorecard_urls:[a+' | '+b]}),[a,b]);});
+
+test('a historic diameter-only face preserves unknown type and No X without assuming WA',()=>{const p=parseScorecardHtml(scoresheet([[['10','9','8'],27,27]]).replace('WA 40cm (3 spot)','122cm No X'));assert.equal(p.stages[0].target.target_type,null);assert.equal(p.stages[0].target.face_cm,122);assert.equal(p.stages[0].target.face_variant,'No X');});
+
+test('an empty ranking-details modal is not an archer result table',()=>{const p=parseResultsPage('<table><tr><th>Date</th><th>Event Name</th><th>Score</th><th>Rating</th></tr></table>');assert.equal(p.tables.length,0);assert.equal(p.reviews.length,0);});

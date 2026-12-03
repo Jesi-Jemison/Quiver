@@ -8,10 +8,12 @@ insert into quiver_scorecards(card_id,member_number,member_name,event_key,event_
 insert into storage.objects(bucket_id,name) values('quiver-source-archive','captures/'||repeat('a',64)||'.html');
 set local role authenticated;
 select set_config('request.jwt.claim.sub','70000000-0000-0000-0000-000000000001',true);
-do $$ declare payload jsonb;begin
+do $$ declare payload jsonb;before_v bigint;begin
  payload:=jsonb_build_array(jsonb_build_object('result_id','__enrich_result','expected_score',0,'expected_round','Newcastle','expected_bow',null,'scorecard_url','https://archersdiary.com/ViewScoresheet.aspx?aid=1&eid=enrich','gmb_percent',0,'rating','99','classification','White','details',jsonb_build_object('result_id','__enrich_result','competition_division','DIV 3','flagged_invalid',false)));
  perform quiver_enrich_source_event('__enrich_event',repeat('a',64),payload);
+ select source_version into before_v from quiver_calculation_state where singleton;
  perform quiver_enrich_source_event('__enrich_event',repeat('a',64),payload);
+ if (select source_version from quiver_calculation_state where singleton)<>before_v then raise exception 'Idempotent replay queued redundant calculations';end if;
  begin perform quiver_enrich_source_event('__enrich_event',repeat('b',64),payload);raise exception 'Unarchived source allowed';exception when raise_exception then if sqlerrm='Unarchived source allowed' then raise;end if;end;
  perform quiver_enrich_card_stages('__enrich_card',repeat('a',64),'[{"stage_id":"__enrich_stage","card_id":"__enrich_card","stage_index":1,"distance_m":20,"target_face_raw":"WA 122cm","target_type":"WA","target_face_cm":122}]');
 end $$;

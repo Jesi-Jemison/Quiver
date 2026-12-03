@@ -178,7 +178,7 @@ function readRow(layout, cells, links, sourceUrl) {
 /** Does this table look like a results table at all (person + score headers)? */
 function looksLikeResults(headers) {
   const text = headers.map(key).join(' ');
-  return /(archer|name|participant)/.test(text) && /(score|total|dist)/.test(text);
+  return headers.some(h=>IDENTITY.archer.test(key(h))) && /(score|total|dist)/.test(text);
 }
 
 /**

@@ -120,3 +120,8 @@ Validation: 116 Node tests and eight SQL suites against the complete migration c
 Final source acceptance: all 4,976 stored cards have 12,485 observed stages; all 4,991 existing results have %GMB, header Division and actual-score context. Original 75,108 ends remain unchanged. Six 2016 cards supply diameter and No X but omit face type; preserve the unknown type and route to recorder verification rather than repeatedly scraping or assuming WA. All 217 member award lookups were checked; historical club evidence resolves 203 identities, with 14 still requiring an exact native identity. A Data Mage review CSV exposes those remaining cases. Source record rows with an absent label remain nullable, preserving the published date/score without inventing a round.
 
 [Final source enrichment acceptance](SOURCE_ENRICHMENT_ACCEPTANCE_20261203.md) records verified counts, original-data preservation, and the explicit remaining source omissions/identity checks.
+
+
+## Continuation checkpoint - 3 December 2026, 19:30 Sydney
+
+PR #27's captured-heading proposal/reviewed-apply implementation is merged at `0ad66d8c69efc05aae460324c580d3ac572a7b9a` and Vercel reports the matching production deployment READY. The focused aggregation suite passed 7/7 in a clean checkout; the merged workflow previously passed 123 Node tests. This is code/deployment evidence only. The proposal has not yet been generated/applied against production, so source event coverage must not be described as updated. The current run lacked secure Supabase/Data Mage variables. Continue with the documented reviewed apply workflow when an authorized secure execution environment is available. Member grouping, per-round result detail and all-item exports remain open below.

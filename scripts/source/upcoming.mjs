@@ -160,6 +160,12 @@ export function describeUpcomingStructure(html) {
         sample: register ? null : first.slice(0, 8).map(s => s.slice(0, 80)),
         link_hrefs: [...new Set(r.flatMap(x => x.cells.flatMap(c => c.links.map(l => shape(l.href)))))].slice(0, 4) };
     }).slice(0, 40),
-    headings: page.texts.filter(x => x.tag).slice(0, 15).map(x => x.text.slice(0, 80))
+    headings: page.texts.filter(x => x.tag).slice(0, 15).map(x => x.text.slice(0, 80)),
+    // Document order of the event area: text outside tables, enrol links and table positions.
+    sequence: [
+      ...page.texts.filter(x => x.text).map(x => ({ at: x.position, text: x.text.slice(0, 90), tag: x.tag })),
+      ...page.links.filter(l => ENROL.test(l.href)).map(l => ({ at: l.position, link: shape(l.href), text: l.text.slice(0, 90) })),
+      ...page.tables.map(t => ({ at: t.position, table: t.id || t.index }))
+    ].sort((a, b) => a.at - b.at).filter(x => x.table || x.link || x.at > (page.tables[0]?.position ?? 0) - 40).slice(0, 80)
   };
 }

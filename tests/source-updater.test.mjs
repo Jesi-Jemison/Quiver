@@ -9,8 +9,10 @@ import { parseUpcomingEvents } from '../scripts/source/upcoming.mjs';
 import { newMemberNumber, planResults, planUpcoming } from '../scripts/source/plan.mjs';
 import { parseScorecardHtml } from '../scripts/source/scorecard.mjs';
 import { applyOperations, buildOperations, registrationId } from '../scripts/source/apply.mjs';
+import { chooseLatest, parseEventResultsList } from '../scripts/source/listing.mjs';
+import { checkLatest } from '../scripts/source/latest.mjs';
 import {
-  SUNDAY_ENTRANTS, finalResults, handicapResults, LEAGUE_ID, LEAGUE_RESULTS_ID, preEventResults, sundayUpcoming, unknownLayoutResults, upcomingPage
+  fakeDiary, scoresheet, eventResultsList, resultsPage, sessionHeading, SUNDAY_ENTRANTS, finalResults, handicapResults, LEAGUE_ID, LEAGUE_RESULTS_ID, preEventResults, sundayUpcoming, realShapeUpcoming, unknownLayoutResults, upcomingPage
 } from './fixtures/source-pages.mjs';
 const SUNDAY_THREE = [['30', 'Fletcher, Robin'], ['20', 'Arrowsmith, Kit'], ['15', 'Bowyer, Sam']];
 
@@ -182,9 +184,7 @@ test('html reader tolerates unclosed cells and keeps nested tables separate', ()
   assert.deepEqual(page.tables[0].rows[0].cells[1].tables, [1]);
 });
 
-const scoresheet = (ends, footer = '') => `<table><tr><td>Robin Fletcher</td></tr><tr><td>SWFA 42 - Non League</td><td>29/11/2026</td></tr><tr><td>WA 60/900</td><td>Open Female Recurve</td></tr></table>
-<table id="ctl04_tblScoresheet"><tr><td>Distance: 18m</td><td>WA 40cm (3 spot)</td><td>Avg</td><td>Notes</td></tr>${
-  ends.map(([arrows, total, cumulative], i) => `<tr><td>${(i + 1) * 3}</td>${arrows.map(a => `<td>${a}</td>`).join('')}<td>${total}</td><td>${cumulative}</td><td>${(total / 3).toFixed(2)}</td></tr>`).join('')}${footer}</table>`;
+
 
 test('scorecards become quiver_scorecards and quiver_ends rows that keep X and M', () => {
   const url = (aid) => `https://archersdiary.com/ViewScoresheet.aspx?eid=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee&fid=1&aid=${aid}`;
@@ -265,9 +265,15 @@ test('applying an upcoming proposal saves registrations and the event count, and
   assert.equal(tables.quiver_upcoming_registrations.length, 4);
   assert.equal(tables.quiver_events.find(e => e.event_key === 'k42').registered_count, 4);
   assert.ok(calls.indexOf('quiver_review_admin_change') < calls.indexOf('quiver_commit_admin_change'));
-  // Re-applying the same (now stale) proposal stops at the count instead of overwriting it.
+  // Re-applying the same proposal changes nothing: every row is already up to date.
   const again = await applyOperations(ops, rpc);
-  assert.match(again.stopped.reason, /registered_count is now 4, the proposal expected 0/);
+  assert.equal(again.stopped, null);
+  assert.equal(again.done.length, 0);
+  // A stale proposal (the count moved since the check) still stops instead of overwriting.
+  tables.quiver_events.find(e => e.event_key === 'k42').registered_count = 9;
+  const stale = await applyOperations(ops.filter(o => o.kind === 'event_count'), rpc);
+  assert.match(stale.stopped.reason, /registered_count is now 9, the proposal expected 0/);
+  tables.quiver_events.find(e => e.event_key === 'k42').registered_count = 4;
   // Someone dropping off is recorded as withdrawn, not deleted.
   const later = planUpcoming(parseUpcomingEvents(sundayUpcoming(SUNDAY_THREE)), { ...quiver(), events: tables.quiver_events }, { today: '2026-11-29', previous: plan });
   later.source = { sha256: 'b'.repeat(64) };
@@ -344,6 +350,114 @@ test('target faces split into type, size and variant; session headings give comp
 test('a results table without a session heading is flagged, not guessed', () => {
   const parsed = parseResultsPage(handicapResults());
   assert.ok(parsed.reviews.some(r => r.code === 'session_heading_missing'));
+});
+
+// ---- Finding the newest results by itself (EventResults.aspx) ----
+const L41 = 'b2222222-2222-4333-8444-555555555555';
+const L40 = 'd4444444-2222-4333-8444-555555555555';
+const SHIREWOOD_2026 = [
+  { id: 'c3333333-2222-4333-8444-555555555555', date: '13/12/2026', title: 'SWFA League 43' }, // future: listed only if "show future" is ticked
+  { id: LEAGUE_ID, date: '29/11/2026', title: 'SWFA 42 - Non League' },
+  { id: L41, date: '22/11/2026', title: 'SWFA League 41' },
+  { id: L40, date: '15/11/2026', title: 'SWFA League 40' }
+];
+
+
+test('results list: dated rows with ViewResults links, newest first; future shoots are skipped', () => {
+  const list = parseEventResultsList(eventResultsList({ rgb: 'Archery NSW', organiser: 'Shirewood Forest Archers', byYear: { 2026: SHIREWOOD_2026 } }));
+  assert.equal(list.selectedOrganiser, 'Shirewood Forest Archers');
+  assert.equal(list.selectedYear, '2026');
+  assert.deepEqual(list.events.map(e => e.date), ['2026-12-13', '2026-11-29', '2026-11-22', '2026-11-15']);
+  assert.equal(list.events[1].sourceEventId, LEAGUE_ID);
+  assert.equal(list.events[1].url, `https://archersdiary.com/ViewResults.aspx?id=${LEAGUE_RESULTS_ID}`);
+  assert.deepEqual(chooseLatest(list.events, { today: '2026-11-30' }).map(e => e.title), ['SWFA 42 - Non League', 'SWFA League 41', 'SWFA League 40']);
+});
+
+test('latest check: filters to Shirewood by postback, fully checks the newest and re-checks two', async () => {
+  const { session, requests } = fakeDiary({ 2026: SHIREWOOD_2026 });
+  const report = await checkLatest({ session, records: quiver(), today: '2026-11-30' });
+  // GET, then RGB and Organiser postbacks (country and year are already right).
+  assert.deepEqual(requests.filter(r => /EventResults/.test(r.path)).map(r => r.target), [null, 'ctl00$mainContent$ddlRGB', 'ctl00$mainContent$ddlOrganiser']);
+  assert.deepEqual(report.checks.map(p => [p.role, p.date]), [['newest', '2026-11-29'], ['recheck', '2026-11-22'], ['recheck', '2026-11-15']]);
+  const newest = report.checks[0];
+  assert.equal(newest.quiver_event_key, 'k42');
+  assert.equal(newest.counts.insert_result, 4);
+  assert.equal(newest.counts.insert_scorecard, 2, 'scoresheets fetched for the newest shoot');
+  assert.equal(requests.filter(r => /ViewScoresheet/.test(r.path)).length, 2);
+  // Older shoots are re-checked without fetching scoresheets, and never create events.
+  assert.equal(report.checks[2].event_match, 'not_in_quiver');
+  assert.ok(!report.checks[2].changes.some(c => c.action === 'insert_event'));
+  assert.ok(report.checks[2].review.some(r => r.code === 'event_not_in_quiver'));
+});
+
+test('latest check: a newest shoot Quiver has never seen is added as an event, with a notice', async () => {
+  const records = quiver();
+  records.events = records.events.filter(e => e.event_key !== 'k42');
+  const { session } = fakeDiary({ 2026: SHIREWOOD_2026 });
+  const report = await checkLatest({ session, records, today: '2026-11-30', scorecards: false });
+  const newest = report.checks[0];
+  const created = newest.changes.find(c => c.action === 'insert_event').row;
+  assert.equal(created.event_id, LEAGUE_RESULTS_ID);
+  assert.equal(created.event_date, '2026-11-29');
+  assert.match(created.event_key, /^[0-9a-f]{24}$/);
+  assert.ok(newest.changes.filter(c => c.action === 'insert_result').every(c => c.row.event_key === created.event_key));
+  assert.ok(newest.data_quality.some(n => n.issue === 'Event added from Archer\'s Diary'));
+  const ops = buildOperations(newest);
+  assert.equal(ops[0].table, 'quiver_events', 'the event is saved before its results');
+  assert.equal(ops.find(o => o.kind === 'event_counts')?.row.attended_count, 4);
+});
+
+test('latest check: early January also reads last year; a wrong organiser stops everything', async () => {
+  const { session, requests } = fakeDiary({ 2027: [{ id: 'e5555555-2222-4333-8444-555555555555', date: '03/01/2027', title: 'SWFA League 1' }], 2026: SHIREWOOD_2026 });
+  // The fake's default year is 2026, so reading 2027 is a Year postback.
+  const report = await checkLatest({ session, records: quiver(), today: '2027-01-04', scorecards: false });
+  assert.deepEqual(report.years, ['2027', '2026']);
+  assert.deepEqual(report.chosen.map(e => e.date), ['2027-01-03', '2026-12-13', '2026-11-29']);
+  assert.ok(requests.some(r => r.target === 'ctl00$mainContent$ddlYear'));
+  const broken = async () => new Response(eventResultsList().padEnd(600), { status: 200, headers: { 'content-type': 'text/html' } });
+  await assert.rejects(checkLatest({ session: new Session({ fetchImpl: broken, delayMs: 0 }), records: quiver(), today: '2026-11-30' }),
+    /Option "Shirewood Forest Archers" not offered|not Shirewood Forest Archers/);
+});
+
+test('register as the real page shows it: flight and competition division per entrant, shoot type from the title', () => {
+  const parsed = parseUpcomingEvents(realShapeUpcoming());
+  assert.equal(parsed.selectedClub, 'Shirewood Forest Archers');
+  const [non, xmas] = parsed.events;
+  assert.equal(non.entrants.length, 4);
+  assert.deepEqual(non.entrants.map(e => [e.flight, e.competition_division]), [[1, 'DIV 1'], [1, 'DIV 1'], [3, 'DIV 3'], [3, 'DIV 3']]);
+  assert.equal(non.entrants[0].entry_detail, 'Flight: 1 - DIV 1 - Shire - Shire');
+  assert.equal(non.entrants[0].ozbow, null);
+  assert.equal(xmas.entrants.length, 0, '"No registered archers..." is an empty register, not an error');
+  assert.deepEqual(parsed.issues, []);
+  const records = quiver();
+  records.events.push({ event_key: 'k43', event_date: '2026-12-06', event_name: 'SWFA 43 - Non League', event_id: 'f6666666-2222-4333-8444-555555555555', registered_count: 0, attended_count: 0, no_show_count: 0 });
+  const plan = planUpcoming(parsed, records, { today: '2026-12-03' }); plan.source = { sha256: 'a'.repeat(64) };
+  const ev = plan.events[0];
+  assert.equal(ev.quiver_event_key, 'k43');
+  assert.equal(ev.proposed.find(p => p.action === 'save_event_source').row.shoot_type, 'non_league');
+  const ops = buildOperations(plan);
+  const reg = ops.filter(o => o.kind === 'registration');
+  assert.equal(reg.length, 4);
+  assert.equal(reg[2].row.competition_division, 'DIV 3');
+  assert.equal(reg[2].row.flight, 3);
+});
+
+test('someone registers for a shoot Quiver has never heard of: the event is added, then the register', () => {
+  const parsed = parseUpcomingEvents(realShapeUpcoming());
+  const plan = planUpcoming(parsed, quiver(), { today: '2026-12-03' });
+  plan.source = { sha256: 'b'.repeat(64) };
+  const ev = plan.events[0];
+  assert.equal(ev.event_match, 'created_from_register');
+  const created = ev.proposed.find(p => p.action === 'insert_event').row;
+  assert.equal(created.event_id, '0f6666666-2222-4333-8444-555555555555');
+  assert.equal(created.event_date, '2026-12-06');
+  const ops = buildOperations(plan);
+  assert.deepEqual(ops.slice(0, 2).map(o => o.table), ['quiver_events', 'quiver_upcoming_registrations'], 'event first, then who registered');
+  assert.ok(ops.every(o => o.kind !== 'registration' || o.row.event_key === created.event_key));
+  assert.equal(plan.events[1].event_match, 'not_in_quiver', 'an empty future event is not created');
+  // The same event id found again later is matched, not created twice.
+  const later = quiver(); later.events.push({ ...created });
+  assert.equal(planUpcoming(parsed, later, { today: '2026-12-04' }).events[0].event_match, 'archers_diary_id');
 });
 
 test('event attendance counts a person once across positive and zero-score rounds', () => {

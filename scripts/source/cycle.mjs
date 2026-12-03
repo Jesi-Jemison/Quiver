@@ -12,7 +12,7 @@ import { checkLatest } from './latest.mjs';
 import { sha256 } from './hash.mjs';
 import { CLUB } from './fetch.mjs';
 import { planUpcoming } from './plan.mjs';
-import { parseUpcomingEvents } from './upcoming.mjs';
+import { describeUpcomingStructure, parseUpcomingEvents } from './upcoming.mjs';
 
 export const CYCLE_VERSION = 'quiver-cycle-1';
 export const MAX_CHANGES = 3000;
@@ -39,6 +39,7 @@ export async function runCycle({ session, records, today, rpc = null, apply = fa
   const registerHtml = await fetchUpcoming(session);
   const register = parseUpcomingEvents(registerHtml);
   if (register.selectedClub !== CLUB.club) throw new Error(`Register is showing "${register.selectedClub ?? 'no club'}", not ${CLUB.club}; nothing recorded.`);
+  if (!register.events.length) report.register_structure = describeUpcomingStructure(registerHtml);
   const upcoming = planUpcoming(register, records, { today });
   upcoming.source = { page: 'UpcomingEvents.aspx', sha256: sha256(registerHtml) };
   // 2. The newest results.

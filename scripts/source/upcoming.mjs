@@ -143,3 +143,23 @@ export function parseUpcomingEvents(html, { sourceUrl = 'https://archersdiary.co
   const selectedClub = club?.options.find(o => o.value === club.value)?.text ?? null;
   return { parserVersion: UPCOMING_PARSER_VERSION, selectedClub, events: ordered, issues };
 }
+
+/** Names-free description of the page layout, for diagnosing a page the parser can't read. */
+export function describeUpcomingStructure(html) {
+  const page = parseHtml(html);
+  const shape = u => u.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<guid>');
+  const rows = t => dataRows(t);
+  return {
+    links: [...new Set(page.links.map(l => shape(l.href)))].slice(0, 30),
+    tables: page.tables.map(t => {
+      const r = rows(t), first = r[0] ? rowTexts(r[0]) : [];
+      const register = r.length && r.every(x => x.cells.length === 2);
+      return { index: t.index, id: t.id, parent: t.parent, rows: r.length, cells_per_row: [...new Set(r.map(x => x.cells.length))],
+        header: headerRow(t) ? rowTexts(headerRow(t)).slice(0, 8) : null,
+        // Register-shaped tables hold archer names: shape only. Others hold public event text.
+        sample: register ? null : first.slice(0, 8).map(s => s.slice(0, 80)),
+        link_hrefs: [...new Set(r.flatMap(x => x.cells.flatMap(c => c.links.map(l => shape(l.href)))))].slice(0, 4) };
+    }).slice(0, 40),
+    headings: page.texts.filter(x => x.tag).slice(0, 15).map(x => x.text.slice(0, 80))
+  };
+}

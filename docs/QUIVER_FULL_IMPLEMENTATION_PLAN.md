@@ -1,28 +1,28 @@
 # Quiver full implementation plan
 
-Updated 3 December 2026. Product requirements from the owner's screenshots and feedback, checked against main `cfc05305e24576990ad6e2eeb04a4685160a3764` and the live database. This is a plan, not a claim that the features below have shipped. The live status and ordered backlog are in [the roadmap](DATA_INTELLIGENCE_ROADMAP.md).
+Updated 3 December 2026. Product requirements from the owner's screenshots and feedback, checked against production main `37a6ec1068dfa8897b7c2a35d4996abb4a6f7ce4` (PR #26) and the live database. This is a plan, not a claim that the features below have shipped. The live status and ordered backlog are in [the roadmap](DATA_INTELLIGENCE_ROADMAP.md).
 
 ## 1. What the audit establishes
 
 | Finding | Evidence | Consequence |
 | --- | --- | --- |
 | Latest event is imported | 4,991 total results; 34 from 29 November; 34 associated scorecards, 102 stages and 510 ends | The previous empty-event import problem is resolved |
-| Source division is captured but disconnected from the event view | DIV 1: 11 results; DIV 2: 7; DIV 3: 16 in `quiver_result_source_details`; zero manual classification versions | `competitionDivisionFor` only reads manual mappings, so it renders Not assigned |
-| Historic enrichment is missing | Only 34 of 4,991 results have `%GMB`; only 20 have a source Classification label; all 102 structured stage rows are from the latest import | A UI change cannot fill older missing source evidence; a controlled backfill is needed |
-| The weighting builder exists | `lab-rules`, `weightings-workspace.js`, `quiver_swfa_rating_inputs`; sidebar says Club scoring | Rename and surface it. Its text-only button disappears visually in a collapsed icon sidebar |
+| Source division display is connected | Safe source projection joins event/member views; all 4,991 existing results have header DIV | Manual mappings retain precedence; do not regress Bow Type / club DIV separation |
+| Existing-record enrichment is complete | 4,991 result source facts, 3,726 Classification labels, 4,976 staged cards, 12,485 stages, 2,563 native history entries | Six source-omitted types and 14 award identities remain manual review; missing historical event discovery is separate |
+| The weighting builder is visible | SWFA Rating / Weightings navigation, icon and Data Mage shortcut live | Guided policy UX and reviewed publication remain unfinished |
 | Drafts are previews | Zero policy drafts; no coefficients or production rating output activated | Do not describe the draft builder as a published rating engine |
-| Recalculation is not operational | 615 jobs queued; zero published derived versions | Queue creation alone does not calculate or publish milestones |
+| Sporting calculation publication is not operational | Initial readiness worker and dependency issue routing live; zero sporting derived versions published at release | Implement independently versioned sporting calculators and atomic publication; scans are not calculations |
 | Many badge rules are placeholders | PB, percentage-point and rank rules are marked Not evaluated | Zero currently confuses unavailable calculation with genuinely unearned awards |
-| Data intelligence is fragile | One queue RPC plus five whole-table reads must all succeed; generic catch blames missing migrations even for a timeout | Paginate, separate sections and show accurate failures |
+| Data intelligence pagination is restored | Indexed 20-row pages, independent sections, search/date filters and accurate retry errors live | Complete real assignment/reversal acceptance; preserve query performance |
 | Queue candidates differ from orphaned records | 26 unmatched-source issues; zero stored scorecards missing event/member parents; zero reviewed source assignments | Reconcile the source issue, existing results and stored card before inserting anything |
 | Existing member deletion is not account deletion | A member-history delete workflow exists; the Data Mage roles panel has no Auth-account delete endpoint/action | Removing an email login needs a separate server-side Auth administration flow |
-| Rounds need a catalogue | 60 distinct recorded round-name strings | Preserve raw names, then build an observed/validated, versioned round master |
+| Observed catalogues are downloadable | 60 raw round names and 27 target/distance combinations in Data Coverage | Validate official definitions and aliases without rewriting observed source data |
 
 The requested duplicate organiser login was removed as an audited one-off operation on 3 December. No archer, result, scorecard or end was deleted; both Data Mage accounts remain. The owner explicitly removed reusable login-account deletion from scope. Account identities stay out of this public repository.
 
 ## 2. Delivery order and acceptance gates
 
-Slices A/B were implemented and released through PR #24 on 3 December: paginated staff review, visible Weightings, safe source DIV/stage display and reviewed League controls. Hosted authenticated checks and production UI confirmed the queue, navigation, duplicate-account absence and latest 102 stages. Calculation publication remains unfinished. Next, implement the [five-system dependency architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) as the shared foundation for E/F/G: Native Archer's Diary metrics, SWFA Rating, Shirewood Ranking, Milestones and Data Coverage retain independent versions and policies. Every metric must surface missing/insufficient evidence and automatically route repair work; ranking settings must not rewrite unrelated ratings or milestones.
+Slices A/B were implemented and released through PR #24 on 3 December: paginated staff review, visible Weightings, safe source DIV/stage display and reviewed League controls. Hosted authenticated checks and production UI confirmed the queue, navigation, duplicate-account absence and latest 102 stages. Calculation publication remains unfinished. The initial persisted readiness framework and PR #26 source enrichment are now live. Extend the [five-system dependency architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) as the shared foundation for E/F/G: Native Archer's Diary metrics, SWFA Rating, Shirewood Ranking, Milestones and Data Coverage retain independent versions and policies. Every metric must surface missing/insufficient evidence and automatically route repair work; ranking settings must not rewrite unrelated ratings or milestones.
 
 Each slice uses a short feature branch from current main, a reviewable PR, relevant tests, migration checks on disposable PostgreSQL 16 and a live smoke test after release. Keep one production main. Do not mark a feature complete solely because its SQL or a fixture test exists.
 

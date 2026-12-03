@@ -1,6 +1,6 @@
 # Quiver roadmap
 
-Audited 3 December 2026 against main `cfc05305e24576990ad6e2eeb04a4685160a3764` and production. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
+Audited 3 December 2026 against production main `37a6ec1068dfa8897b7c2a35d4996abb4a6f7ce4` (PR #26) and production. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
 
 **Code present is not the same as a working live feature.** Earlier checked lists described branch implementation and overstated product completion. Their original text is retained as [historical notes](archive/DATA_INTELLIGENCE_ROADMAP_20261130.md). This page supersedes their completion and rollout claims.
 
@@ -10,11 +10,15 @@ Audited 3 December 2026 against main `cfc05305e24576990ad6e2eeb04a4685160a3764` 
 - Imported through 29 November: 4,991 results, 4,976 cards and 75,108 ends. Latest event: 34 result rows, 33 distinct archers, 30 attended; source title SWFA 42 - Non League.
 - All 34 latest source competition divisions are stored: DIV 1 = 11 rows; DIV 2 = 7; DIV 3 = 16. Slices A/B now join the safe source projection, retaining manual mapping precedence and explicit conflicts.
 - Latest import has 102 ordered stages with observed 20/40/60m WA 122cm faces. One incomplete card is retained and excluded from SWFA Rating eligibility.
-- Only 34/4,991 results have source %GMB; only 20 have a source Classification label. These are coverage counts, not issued-award counts.
+- All 4,991 existing results have source %GMB, header Division and actual-score context; 3,726 source Classification labels. All 4,976 cards have 12,485 stages. Original 75,108 ends unchanged. Six cards omit target type in the source.
 - 26 unmatched-source issues, zero stored cards missing event/member parents and zero reviewed source assignments.
-- 615 recalculation jobs queued; zero published derived versions. PB/ranking/streak implementations and evidence coverage also remain incomplete.
+- Recalculation/development work remains queued; zero sporting derived versions published at release. Queue counts change with scans. PB/rank/streak engines remain incomplete.
 - Weightings remains a staff preview, now surfaced as SWFA Rating / Weightings with an icon and Data Mage shortcut. No coefficients or published SWFA Rating have been activated.
 - 60 distinct observed round-name strings, not yet a validated round master.
+
+## Current execution handover
+
+[Current handover and next executable work](HANDOVER.md) records release evidence, blockers, safe recovery, task order and tonight's two scheduled sessions. Existing-record enrichment is complete; end-to-end calculations and full exports are not.
 
 ## Ordered backlog
 
@@ -23,7 +27,7 @@ P0 restores usable access and trustworthy display. P1 completes requested core w
 | ID | Priority | Requirement | Status / gap | Slice |
 | --- | --- | --- | --- | --- |
 | Q00 | P0 | Paginated Data intelligence, search/filters, indexed matching and accurate timeout/retry errors | Implemented: indexed 20-row source pages, search/date filters, independent sections and accurate retry errors; authenticated first page 410ms | A/H |
-| Q01 | P0 | Source header DIV per result, separate Bow Type, safe public projection, manual precedence/conflicts | Implemented safe projection and event/member join; 34 latest DIVs verified; historical enrichment remains Q11 | B |
+| Q01 | P0 | Source header DIV per result, separate Bow Type, safe public projection, manual precedence/conflicts | Implemented safe projection and event/member join; all 4,991 existing result DIVs captured; source projection implemented | B |
 | Q02 | P0 | Visible SWFA Rating / Weightings nav, icon, mobile/collapsed access and Data Mage shortcut | Implemented labelled icon navigation and Data Mage shortcut; publication remains Q19 | A |
 | Q03 | P0 | Calculation worker, version/status, superseded jobs and current atomic publication | Queue exists, nothing published | A/E/H |
 | Q04 | Closed | One-off duplicate login removal, retaining archer history | Completed and audited 3 December; owner removed reusable account deletion from scope | One-off |
@@ -32,9 +36,9 @@ P0 restores usable access and trustworthy display. P1 completes requested core w
 | Q07 | P1 | Simple event League / Non League / Needs review editor and override-safe reimport | Implemented reviewed event control, source/effective labels and persistent manual flag; same-as-source overrides survive reimport | B |
 | Q08 | P1 | Master CSV lists: members, events, results, rounds and target faces | End-user export centre missing | D |
 | Q09 | P1 | All-time/date-range master XLSX and per-event CSV/XLSX with complete pagination | Missing; preserve separate grains, source fields and calculation metadata | D |
-| Q10 | P1 | Downloadable observed/validated round and face master lists | Raw names/stages exist; catalogue UX missing | B/D |
-| Q11 | P1 | Backfill source Rating, %GMB, header DIV and ordered stage distance/face/type/size/variant | Latest event captured; older 4,957 results need enrichment and coverage audit | B/H |
-| Q12 | P1 | Source White/Gold/Master Bowman labels plus separate event awards, claims and issue evidence | 20 source labels stored; issued-award capture/workflow missing | B/H |
+| Q10 | P1 | Downloadable observed/validated round and face master lists | Observed round and target/distance CSVs live in Data Coverage; official validation/alias master remains open | B/D |
+| Q11 | P1 | Backfill source Rating, %GMB, header DIV and ordered stage distance/face/type/size/variant | Existing corpus captured and live: 4,991 results, 4,976 cards, 12,485 stages; six source-omitted target types need manual review; missing-event discovery separate | B/H |
+| Q12 | P1 | Source White/Gold/Master Bowman labels plus separate event awards, claims and issue evidence | 3,726 source Classification labels; 2,563 separate native history entries from 203 verified identities; 14 identity reviews open; club claims/issue workflow remains | B/H |
 | Q13 | P1 | Day ranks by comparable Class, club DIV, Gender and Bow Type, combined grouping and ties | Not evaluated; alphabetical source order is not rank | E |
 | Q14 | P1 | PB, end/half-round PB, percentile/podium and 5/10/20 percentage-point milestones | Catalogue entries largely exist without finished calculations | E |
 | Q15 | P1 | First club shoot, 5/10/25/50/100/200/300/400/500/600/700/800/1000 | Change threshold set, add stable IDs, preserve old evidence | F |
@@ -50,9 +54,9 @@ P0 restores usable access and trustworthy display. P1 completes requested core w
 | Q25 | P1 | Member filters/cards/sorts, recent profile and all-time baseline, claims/avatars | Existing implementation needs live acceptance and outstanding fixes | Across slices |
 | Q26 | P1 | Role checks for new admin/export/calculation flows, private evidence and account data, hosted signed-in saves | Foundations exist; each new flow needs success/denial tests | Every slice |
 | Q27 | P2 | Optional dated Archer's Diary national-ranking snapshots with exact identity/category matching | Not imported; separate from local ranks; confirm scope before enabling | Deferred optional |
-| Q28 | P0 next | Five independent metric systems and reusable completeness dependencies, Coverage issues and routed remediation | Accepted architectural direction; implement before new calculation engines; see [architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) | Foundation before E/F/G |
+| Q28 | P0 next | Five independent metric systems and reusable completeness dependencies, Coverage issues and routed remediation | Initial persisted readiness/issue-routing framework live; per-event/member dependencies and calculator publication integration remain; see [architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) | Foundation before E/F/G |
 
-The five systems are Native Archer's Diary metrics, SWFA Rating, **Shirewood Ranking**, Milestones and Data Coverage. Shirewood Ranking owns annual competitive/participation points; its settings must not alter performance ratings or unrelated milestone evidence. Every future metric declares evidence, completeness and sample dependencies and automatically routes missing dependencies to deduplicated Coverage/infill/re-scrape/reconciliation/development work. The [architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) defines version isolation, explicit missing-versus-zero states, provenance, invalidation and acceptance gates. This framework is planned next, not deployed by slices A/B.
+The five systems are Native Archer's Diary metrics, SWFA Rating, **Shirewood Ranking**, Milestones and Data Coverage. Shirewood Ranking owns annual competitive/participation points; its settings must not alter performance ratings or unrelated milestone evidence. Every future metric declares evidence, completeness and sample dependencies and automatically routes missing dependencies to deduplicated Coverage/infill/re-scrape/reconciliation/development work. The [architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) defines version isolation, explicit missing-versus-zero states, provenance, invalidation and acceptance gates. The initial annual readiness framework is deployed; per-result/event/member evidence validation and independently published calculators remain open.
 
 ## Calculation requirements
 

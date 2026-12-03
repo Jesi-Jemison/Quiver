@@ -47,12 +47,17 @@ export async function runCycle({ session, records, today, rpc = null, apply = fa
   const plans = [{ name: 'register', plan: upcoming }, ...latest.checks.map(p => ({ name: `results ${p.role} ${p.date}`, plan: p }))];
   // Results first. An event's registered count from the register is skipped when the results step
   // already updates that event (it would go stale and stop the run).
+  report.register = upcoming.events.map(e => ({ title: e.title, date: e.date, kind: e.kind, entrants: e.entrants?.length ?? 0,
+    matched_by: e.event_match ?? null, in_quiver: Boolean(e.quiver_event_key) }));
   plans.push(plans.shift());
   let all = [];
   for (const { name, plan } of plans) {
     const touched = new Set(all.filter(o => o.table === 'quiver_events').map(o => o.key));
     const { ops, held } = additiveOnly(buildOperations(plan).filter(o => !(o.kind === 'event_count' && touched.has(o.key))), today);
-    report.steps.push({ name, planned: ops.length, held_for_review: held, review_items: plan.review?.length ?? 0 });
+    // Counts and codes only: never archer names. Event titles and dates are public club information.
+    const codes = {};
+    for (const r of plan.review ?? []) codes[r.code] = (codes[r.code] ?? 0) + 1;
+    report.steps.push({ name, planned: ops.length, held_for_review: held, review_items: plan.review?.length ?? 0, review_codes: codes });
     report.held_for_review += held;
     all = all.concat(ops);
   }

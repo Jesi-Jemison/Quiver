@@ -18,6 +18,8 @@ Audited 3 December 2026 against production main `37a6ec1068dfa8897b7c2a35d4996ab
 
 ## Current execution handover
 
+3 December follow-on: `codex/results-grain-20261203` has locally tested combined member-directory grouping controls (Bow Type, club Division, Gender, Class; 35/35 UI tests). Grouping is per displayed page; a proposed bounded source projection retrieves latest club Division independently of Bow Type, including same-date conflicts. Migration `202612030013` is not applied, and no production merge/deployment has occurred. The canonical event source table still had one row in a read-only connected Supabase check; PR #27's reviewed replay remains pending.
+
 [Current handover and next executable work](HANDOVER.md) records release evidence, blockers, safe recovery, task order and tonight's two scheduled sessions. Existing-record enrichment is complete; end-to-end calculations and full exports are not.
 
 ## Ordered backlog

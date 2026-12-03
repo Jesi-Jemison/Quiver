@@ -18,7 +18,7 @@ Audited 3 December 2026 against production main `37a6ec1068dfa8897b7c2a35d4996ab
 
 ## Current execution handover
 
-3 December local continuation: captured event heading replay is implemented as a private proposal plus the existing reviewed save workflow on `codex/event-heading-replay-20261203`. All 123 Node tests passed. Manual choices, unknown/mixed source types and stale event-row checks are covered. [Replay procedure and limits](EVENT_SOURCE_REPLAY.md). This is prepared code, not a production coverage claim: authenticated apply and hosted parity checks still need the secure Data Mage execution environment.
+3 December local continuation: captured event heading proposal/reviewed-apply code from PR #27 is merged on main at `0ad66d8c69efc05aae460324c580d3ac572a7b9a`; Vercel reports the matching production deployment READY. The focused regression suite passes 7/7 and PR CI previously passed 123 Node tests. Production replay is not yet applied: this run had no secure Supabase/Data Mage credentials. Use [replay procedure and limits](EVENT_SOURCE_REPLAY.md) from the secure Data Mage environment. Open importer PR #23 remains unmodified; merging current main into it yields conflicts in three importer files and needs deliberate resolution plus migration/test review.
 
 [Current handover and next executable work](HANDOVER.md) records release evidence, blockers, safe recovery, task order and tonight's two scheduled sessions. Existing-record enrichment is complete; end-to-end calculations and full exports are not.
 

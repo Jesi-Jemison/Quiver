@@ -133,3 +133,8 @@ Review chain: [#30 member grouping](https://github.com/Jesi-Jemison/Quiver/pull/
 ### Source review identity continuation
 
 PR #33 adds migration 0016 for exact member-number precedence and canonical URL alias duplicate checks. An isolated PostgreSQL fixture passed; no live assignment or production migration was made. Release after the stacked PR chain and review live identities with Data Mage access.
+
+
+### Main merge checkpoint
+
+PRs #30-#33 merged in order to main at `d05b2b2a67dbaac82a9f050f4c00fa1c413739a1`. This is code delivery only. Production migrations 0013-0016, PR #27 source proposal replay, authenticated export and live parity checks remain pending. The targeted fixtures passed; historical standalone RLS regression remains failing. Next: investigate that fixture, apply authorised migrations, then verify live staff and public behaviour.

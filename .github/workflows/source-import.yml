@@ -1,0 +1,62 @@
+# The scheduled importer: reads Archer's Diary (the register and the newest results) and writes the
+# additive changes through Quiver's reviewed Data Mage workflow, as a dedicated automation account.
+#
+# Cost: one short job (about a minute) per slot, no installs and no cache: the runner's own Node is used
+# and only scripts/ is checked out. Public repositories get GitHub-hosted runners free.
+#
+# Needs (Settings → Secrets and variables → Actions), once:
+#   secrets: QUIVER_BOT_EMAIL, QUIVER_BOT_PASSWORD   (a dedicated account with the Data Mage role)
+# The public Supabase address and anon key are read from the dashboard's own /api/config.
+name: Source import
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Write the changes (otherwise check only)'
+        type: boolean
+        default: false
+  schedule:
+    # GitHub cron is UTC and has no daylight saving, so each slot lists both possible UTC hours and the
+    # first step lets only the hour that is really the Sydney slot continue.
+    # Slots (Sydney): Thu, Fri and Sat 20:00 (who has registered), Sun 12:00 (results), Mon 18:00 (late fixes).
+    - cron: '0 9,10 * * 4,5,6'
+    - cron: '0 1,2 * * 0'
+    - cron: '0 7,8 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: source-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Is this a Sydney slot?
+        id: when
+        run: |
+          day=$(TZ=Australia/Sydney date +%u); hour=$(TZ=Australia/Sydney date +%H)
+          slot="$day-$hour"
+          case "${{ github.event_name }}:$slot" in
+            workflow_dispatch:*|schedule:4-20|schedule:5-20|schedule:6-20|schedule:7-12|schedule:1-18) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "Sydney is day $day, $hour:00: not a slot (the other daylight-saving hour). Stopping." ;;
+          esac
+      - uses: actions/checkout@v4
+        if: steps.when.outputs.run == 'true'
+        with:
+          sparse-checkout: scripts
+          fetch-depth: 1
+      - name: Check and import (names are never printed)
+        if: steps.when.outputs.run == 'true'
+        env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+        run: |
+          flag=""
+          if [ "$APPLY" = "true" ] && [ -n "$QUIVER_BOT_EMAIL" ]; then flag="--apply"; else echo "Check only (apply is off or the automation account isn't set up)."; fi
+          node scripts/run_source_cycle.mjs $flag

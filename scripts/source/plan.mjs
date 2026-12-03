@@ -41,7 +41,7 @@ const ISSUE_LABELS = {
   new_archer: 'New archer from Archer\'s Diary', archer_ambiguous: 'Archer name matches several members',
   event_date_only: 'Event matched by date only', event_ambiguous_date: 'Event match ambiguous', event_not_in_quiver: 'Event not in Quiver',
   scorecard_parse_failed: 'Scorecard could not be read', result_missing_from_source: 'Result no longer on Archer\'s Diary',
-  flagged_invalid: 'Scoresheet flagged invalid on Archer\'s Diary', shoot_type_changed: 'Shoot type differs from Data Mage setting'
+  flagged_invalid: 'Scoresheet flagged invalid on Archer\'s Diary', event_created: 'Event added from Archer\'s Diary', shoot_type_changed: 'Shoot type differs from Data Mage setting'
 };
 
 /** Review items → private quiver_data_quality notices (stable ids, so re-runs don't duplicate). */
@@ -113,9 +113,18 @@ export function planUpcoming(parsed, quiver, { today, previous = null } = {}) {
   const events = [];
   const review = parsed.issues.map(i => ({ code: i.code, detail: i.detail, sourceEventId: i.sourceEventId ?? null }));
   for (const listing of parsed.events) {
-    const { event, method, review: needsReview } = matchEvent(quiver, listing);
+    let { event, method, review: needsReview } = matchEvent(quiver, listing);
     const classification = classifyListing({ title: listing.title, date: listing.date, entrants: listing.entrants.length }, today);
-    const entrants = listing.entrants.map(e => ({ source_name: e.name, name: displayName(e.name), ozbow: e.ozbow,
+    let newEvent = null;
+    if (!event && method === 'not_in_quiver' && classification.kind === 'shoot' && listing.entrants.length && listing.date && listing.title) {
+      // Someone has registered for a shoot Quiver doesn't have yet: add it so the register can be saved.
+      const eventId = `0${listing.sourceEventId}`;
+      newEvent = { event_key: newEventKey(listing.date, listing.title, eventId), event_date: listing.date, event_name: listing.title,
+        event_id: eventId, results_url: null, registered_count: 0, attended_count: 0, no_show_count: 0 };
+      event = newEvent;
+      method = 'created_from_register';
+    }
+    const entrants = listing.entrants.map(e => ({ source_name: e.name, name: displayName(e.name), ozbow: e.ozbow ?? null, entry_detail: e.entry_detail ?? null, flight: e.flight ?? null, competition_division: e.competition_division ?? null,
       ...matchArcher(index, quiver.members, e.name) }));
     const before = previous?.events.find(p => p.source_event_id === listing.sourceEventId);
     const beforeNames = new Set(before?.entrants.map(e => nameKey(e.source_name)) ?? []);
@@ -131,8 +140,9 @@ export function planUpcoming(parsed, quiver, { today, previous = null } = {}) {
         joined: entrants.filter(e => !beforeNames.has(nameKey(e.source_name))).map(e => e.name),
         left: before.entrants.filter(e => !nowNames.has(nameKey(e.source_name))).map(e => e.name)
       } : null,
-      proposed: []
+      proposed: newEvent ? [{ action: 'insert_event', row: newEvent }] : []
     };
+    if (newEvent) review.push({ code: 'event_created', detail: `${listing.title} (${listing.date}) was not in Quiver; added from the Archer's Diary register`, sourceEventId: listing.sourceEventId });
     if (needsReview && classification.kind === 'shoot' && entrants.length) {
       review.push({ code: `event_${method}`, detail: `${listing.title} (${listing.date}) — check which Quiver event this is`, sourceEventId: listing.sourceEventId });
     }
@@ -188,7 +198,11 @@ export const resultId = (eventKey, memberNumber, round, division) =>
  * ends, held rows and review items.
  * @param cards optional Map(scorecard URL → parseScorecardHtml output, or { error })
  */
-export function planResults(parsed, quiver, listing, { today, cards = new Map(), refreshStages = false } = {}) {
+/** Quiver's event key for a new event, as scripts/prepare_snapshot.py makes it: key_hash(date, title, id without leading 0s). */
+export const newEventKey = (date, title, eventId) =>
+  sha256([date ?? '', title ?? '', String(eventId ?? '').trim().toLowerCase().replace(/^0+/, '')].join('\x1f')).slice(0, 24);
+
+export function planResults(parsed, quiver, listing, { today, cards = new Map(), refreshStages = false, createMissingEvent = false } = {}) {
   const knownCards = new Set((quiver.scorecards ?? []).flatMap(scorecardUrls).filter(Boolean));
   const addCard = (resultRow, sourceName) => {
     const url = resultRow.scorecard_url;
@@ -212,9 +226,19 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map(),
       card_header: mapped.header, source_validity: mapped.validity, result_stats: mapped.resultStats };
   };
   const index = memberIndex(quiver);
-  const { event, method, review: eventReview } = matchEvent(quiver, listing);
+  let { event, method, review: eventReview } = matchEvent(quiver, listing);
   const review = parsed.reviews.map(r => ({ code: r.code, detail: `${r.detail} (table ${r.tableIndex})` }));
-  if (eventReview) review.push({ code: `event_${method}`, detail: `${listing.title} (${listing.date})` });
+  let newEvent = null;
+  const hasScores = parsed.tables.some(t => t.rows.some(r => r.state === 'scored'));
+  if (!event && method === 'not_in_quiver' && createMissingEvent && listing.sourceEventId && listing.date && listing.title && hasScores) {
+    // A Shirewood results page Quiver has never seen: add the event (same key scheme as the workbook import).
+    const eventId = `0${eventGuid(listing.sourceEventId)}`;
+    newEvent = { event_key: newEventKey(listing.date, listing.title, eventId), event_date: listing.date, event_name: listing.title,
+      event_id: eventId, results_url: listing.url ?? null, registered_count: 0, attended_count: 0, no_show_count: 0 };
+    event = newEvent;
+    method = 'created_from_results_list';
+    review.push({ code: 'event_created', detail: `${listing.title} (${listing.date}) was not in Quiver; added from the Archer's Diary results list` });
+  } else if (eventReview) review.push({ code: `event_${method}`, detail: `${listing.title} (${listing.date})` });
   const eventDate = event?.event_date ?? listing.date;
   const held = eventDate && today && eventDate >= today; // shoot not finished: zero means "not scored yet"
   const existing = quiver.results.filter(r => event && r.event_key === event.event_key);
@@ -223,7 +247,7 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map(),
   const scored = rows.filter(r => r.state === 'scored').length;
   const classification = classifyListing({ title: listing.title, date: eventDate, resultRows: rows.length, scoredRows: scored,
     reviewTables: parsed.reviews.filter(r => r.code === 'unknown_result_layout').length }, today);
-  const changes = [];
+  const changes = newEvent ? [{ action: 'insert_event', row: newEvent }] : [];
   const pending = [];
   const used = new Set(quiver.members.map(m => m.member_number));
   const created = new Map(); // nameKey → provisional member number (one per new person per page)
@@ -322,7 +346,7 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map(),
     } });
   }
   // Event totals follow the page once results are published (held new archers count too).
-  const shown = changes.filter(c => (c.row && !['save_result_source', 'save_event_source'].includes(c.action)) || c.action === 'unchanged' || c.action === 'update_result');
+  const shown = changes.filter(c => (c.row && !['save_result_source', 'save_event_source', 'insert_event'].includes(c.action)) || c.action === 'unchanged' || c.action === 'update_result');
   // One person may be listed in several rounds. A zero in another round is not a second registration or a no-show.
   const people = new Map();
   for (const row of rows) {

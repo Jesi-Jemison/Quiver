@@ -16,7 +16,10 @@ export SUPABASE_URL=...  SUPABASE_ANON_KEY=...
 # Who has registered for upcoming shoots (League 42, 43, Xmas Fun Shoot…)
 node scripts/check_source_updates.mjs upcoming
 
-# What a published results page would add or change
+# Find the newest results itself (no URL needed): the 3 newest shoots, newest in full
+node scripts/check_source_updates.mjs latest
+
+# What one published results page would add or change
 node scripts/check_source_updates.mjs results --url "https://archersdiary.com/ViewResults.aspx?id=0a0f7cc2e-b39a-455d-8689-f1acbe6b9cdd"
 ```
 
@@ -83,7 +86,7 @@ I checked it on a disposable local PostgreSQL 16 cluster. The full migration cha
 
 **Tested:**
 
-- 19 Node tests on synthetic pages: parsing, matching, planning, scorecards, and applying through a fake of the review RPCs.
+- 23 Node tests on synthetic pages: parsing, matching, planning, scorecards, and applying through a fake of the review RPCs.
 - The full migration chain plus four database regressions on a disposable PostgreSQL 16, also alongside PR #21's lab migration.
 - A dry run against the real Quiver records.
 - The target split, checked against every face name in production.
@@ -97,12 +100,34 @@ The first real test is a check on League 42's real results page, followed by a d
 
 `.github/workflows/source-updater.yml` runs the tests on every pull request. On Saturday at 6 pm and Sunday at noon (Sydney), it does a read-only register check with names hidden and nothing uploaded. Actions minutes are free on public repositories. The live job needs the repository variables `SUPABASE_URL` and `SUPABASE_ANON_KEY` (the public anon key, never the service-role key).
 
-## Overlap with PR #21
+## Finding the newest results (`latest`)
 
-PR #21 ("private import and club lab pilot") adds `quiver_lab_event_reviews` with league / non-league / unreviewed flags, and a private ingest queue. Both PRs apply cleanly together (tested locally), and this migration is numbered `202611300002` so the versions don't clash. Before merging both, decide which one owns League / Non League. This PR's `quiver_event_source_details.shoot_type` could feed PR #21's review, or the other way round.
+It opens `EventResults.aspx`, sets Country → Archery NSW → Shirewood Forest Archers → this year by postback, and refuses to continue unless the page confirms Shirewood. It takes the three newest shoots dated up to today (in early January it also reads last year). The **newest** is checked in full: scoresheets are fetched, and an event Quiver has never seen is added (same key scheme as the workbook import) with a notice. The other two are re-checked for late corrections only. Each gets its own private proposal; nothing is written until you apply one. Tested against a fake of the site's filter form. **The real page's field names are not confirmed**, so the first live run is the real test.
+
+## Automatic schedule
+
+`scripts/run_source_cycle.mjs` is the whole job: it reads the register on UpcomingEvents.aspx and the three newest results from EventResults.aspx, then (with `--apply`) writes only **additive** changes through the reviewed Data Mage workflow:
+
+- A shoot that has entrants but isn't in Quiver yet is added, then its register is saved (flight and competition division per entrant).
+- New results, scorecards and ends are inserted. New archers become provisional members with a notice.
+- A changed score on an existing result is **never overwritten**. It becomes a notice for a Data Mage.
+- Rows already up to date are skipped, so a repeat run writes nothing.
+- A run that would change more than 3,000 rows writes nothing and stops.
+- Any stale value, failed sign-in or unexpected page stops the run with a clear reason. A source failure is never treated as "no results".
+
+`.github/workflows/source-import.yml` runs it at Thu, Fri and Sat 20:00, Sun 12:00 and Mon 18:00 Sydney. It signs in as a dedicated Data Mage account (repository secrets `QUIVER_BOT_EMAIL` and `QUIVER_BOT_PASSWORD`), so every change is audited under that account. Without those secrets it only checks. Logs hold counts only, never names.
+
+**Minutes:** each run is about a minute. It uses the runner's own Node, checks out only `scripts/`, and installs and caches nothing. A public repo uses GitHub-hosted runners free. A private repo's 2,000 free minutes are far more than the roughly 45 a month this uses. Each slot lists two UTC hours for daylight saving, and the wrong-hour run exits in seconds (billed as one minute).
+
+## How it was tested
+
+- 99 Node tests, including the real register layout ("Flight: 1 - DIV 1 - …") and creating an event from the register.
+- `tests/e2e-cycle.mjs`: the real cycle against a real PostgreSQL with every migration, calling the real reviewed-admin functions as a Data Mage. Only the Archer's Diary site is faked. Checked: a check writes nothing; apply writes 32 rows (event, register, members, results, scorecards, ends, notices); a second run writes 0; a changed score becomes a notice; the size limit refuses.
+- All five SQL regressions, which also run alongside the merged lab and SWFA Rating migrations.
+
+**Still unproven:** real Archer's Diary pages (the site can't be reached from the build environment). CI runs from GitHub's network, so the first scheduled or manual check is the live test.
 
 ## Still to do
 
 1. **Website.** Show registrations, provisional members and shoot type to Data Mages. Public display waits on the club's decision.
-2. **Find the latest results page automatically.** The check needs `--url` today, so the scheduled job only reads the register.
-3. **Merging a provisional member** into an existing one is still a manual Database edit.
+2. **Merging a provisional member** into an existing one is still a manual Database edit.

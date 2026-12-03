@@ -24,11 +24,14 @@ export function buildOperations(proposal, { now = new Date().toISOString() } = {
   if (proposal.kind === 'upcoming') {
     for (const event of proposal.events) {
       if (!event.quiver_event_key || event.kind !== 'shoot') continue;
+      for (const c of event.proposed.filter(p => p.action === 'insert_event')) {
+        ops.push({ table: 'quiver_events', key: c.row.event_key, kind: 'event', label: c.row.event_name, mustBeNew: true, row: c.row });
+      }
       for (const e of event.entrants) {
         const key = registrationId(event.quiver_event_key, e.source_name);
         ops.push({ table: 'quiver_upcoming_registrations', key, kind: 'registration', label: e.name,
           row: { registration_id: key, event_key: event.quiver_event_key, source_name: e.source_name, member_number: e.member_number,
-            ozbow: e.ozbow, status: 'registered', last_seen: now, source_sha256: proposal.source.sha256, updater_version: updater } });
+            ozbow: e.ozbow ?? null, entry_detail: e.entry_detail ?? null, flight: e.flight ?? null, competition_division: e.competition_division ?? null, status: 'registered', last_seen: now, source_sha256: proposal.source.sha256, updater_version: updater } });
       }
       for (const name of event.since_last_check?.left ?? []) {
         const key = registrationId(event.quiver_event_key, name);
@@ -44,7 +47,10 @@ export function buildOperations(proposal, { now = new Date().toISOString() } = {
     return ops;
   }
   if (proposal.kind === 'results') {
-    // New archers first, so their results (and notices) can point at them.
+    // New event and archers first, so results (and notices) can point at them.
+    for (const c of proposal.changes.filter(c => c.action === 'insert_event')) {
+      ops.push({ table: 'quiver_events', key: c.row.event_key, kind: 'event', label: c.row.event_name, mustBeNew: true, row: c.row });
+    }
     for (const c of proposal.changes.filter(c => c.action === 'insert_member')) {
       ops.push({ table: 'quiver_members', key: c.member.member_number, kind: 'member', label: c.member.name, mustBeNew: true, row: c.member });
     }
@@ -92,6 +98,12 @@ export async function applyOperations(ops, rpc, { onProgress = () => {} } = {}) 
     if (op.keepManual && !op.mustBeNew && shootTypeOverridden(before)) {
       const { shoot_type, shoot_type_source, ...row } = op.row;
       prepared = await rpc('quiver_prepare_admin_change', { p_table: op.table, p_operation: 'save', p_key: op.key, p_row: row });
+    }
+    // Nothing to change: every field we would write already has that value (bookkeeping fields aside).
+    const BOOKKEEPING = new Set(['last_seen', 'updater_version', 'source_sha256']);
+    const jsonSame = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    if (before && !op.mustBeNew && Object.entries(op.row).every(([k, v]) => BOOKKEEPING.has(k) || same(before[k], v) || jsonSame(before[k], v))) {
+      skipped.push({ ...op, reason: 'already up to date' }); continue;
     }
     if (op.mustBeNew && before) { skipped.push({ ...op, reason: 'already in Quiver' }); continue; }
     if (op.skipIfMissing && !before) { skipped.push({ ...op, reason: 'nothing to withdraw' }); continue; }

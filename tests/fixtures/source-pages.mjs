@@ -1,3 +1,4 @@
+import { Session } from '../../scripts/source/fetch.mjs';
 // Synthetic pages shaped like Archer's Diary output. All names are fictional.
 
 export const LEAGUE_ID = 'a1111111-2222-4333-8444-555555555555'; // register (EventEnrol) id
@@ -15,9 +16,9 @@ const selects = club => `
     : '<option selected="selected" value="10">Canberra Archery Club</option><option value="11">Tuggeranong Archery Club</option>'}
 </select>`;
 
-function eventRow({ id, title, date, closes = '', count, entrants }) {
+function eventRow({ id, title, date, closes = '', count, entrants, textLabels = false }) {
   const register = entrants.length
-    ? `<table class="reg">${entrants.map(([oz, name]) => `<tr><td><img src="oz.png" alt="OzBow ${oz}"></td><td>${name}</td></tr>`).join('')}</table>`
+    ? `<table class="reg">${entrants.map(([oz, name]) => `<tr><td>${textLabels ? oz : `<img src="oz.png" alt="OzBow ${oz}">`}</td><td>${name}</td></tr>`).join('')}</table>`
     : '<table class="reg"><tr><td colspan="2">No registered archers...</td></tr></table>';
   return `<tr><td><a href="EventEnrol.aspx?id=${id}">${title}</a></td><td>${date}</td><td>${closes}</td><td>Club event</td>
     <td>${count}${register}</td></tr>`;
@@ -98,3 +99,71 @@ export const unknownLayoutResults = () => resultsPage([resultsTable(
   ['Archer', 'Division', 'Round', 'Dist 1', 'Score', 'Bonus', 'Total'],
   [['Robin Fletcher', 'Recurve', 'Novelty', '20m', '200', '5', '205']]
 )], 'Novelty shoot');
+
+/**
+ * EventResults.aspx: Country → RGB → Organiser → Year filters, then "Date | Event Name".
+ * Defaults match the real page (Archery Australia / AA High Performance / current year).
+ * `byYear` maps a year to its Shirewood events: [{ id, date: 'dd/mm/yyyy', title }].
+ */
+export function eventResultsList({ rgb = 'Archery Australia', organiser = 'AA High Performance', year = '2026', byYear = {} } = {}) {
+  const opt = (value, text, sel) => `<option ${sel ? 'selected="selected" ' : ''}value="${value}">${text}</option>`;
+  const rgbs = ['Archery Australia', 'Archery ACT', 'Archery NSW', 'Archery Victoria'];
+  const orgs = rgb === 'Archery NSW' ? ['Archery NSW', 'Hilltop Archers', 'Shirewood Forest Archers'] : ['AA High Performance', 'Archery Australia'];
+  const org = orgs.includes(organiser) ? organiser : orgs[0];
+  const events = org === 'Shirewood Forest Archers' ? byYear[year] ?? [] : [{ id: 'cb1e9d69-fdd6-4e72-9e40-d82d24cb5e36', date: '02/09/2026', title: 'HP Camp - Main' }];
+  return `<!DOCTYPE html><html><head><title>Event Results</title></head><body>
+<form method="post" action="./EventResults.aspx" id="aspnetForm">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="vs-${rgb.length}-${org.length}-${year}" />
+<input type="hidden" name="__EVENTVALIDATION" value="ev" />
+<select name="ctl00$mainContent$ddlCountry" id="ctl00_mainContent_ddlCountry">${opt(1, 'Australia', true)}</select>
+<select name="ctl00$mainContent$ddlRGB" id="ctl00_mainContent_ddlRGB">${rgbs.map((r, i) => opt(10 + i, r, r === rgb)).join('')}</select>
+<select name="ctl00$mainContent$ddlOrganiser" id="ctl00_mainContent_ddlOrganiser">${orgs.map((o, i) => opt(100 + i, o, o === org)).join('')}</select>
+<select name="ctl00$mainContent$ddlYear" id="ctl00_mainContent_ddlYear">${['2022', '2023', '2024', '2025', '2026', '2027'].map(y => opt(y, y, y === year)).join('')}</select>
+<input type="checkbox" name="ctl00$mainContent$chkFuture" id="ctl00_mainContent_chkFuture" /><label for="ctl00_mainContent_chkFuture">Show future events?</label>
+<table id="ctl00_mainContent_gvResults"><tr><th>Date</th><th>Event Name</th></tr>
+${events.map(e => `<tr><td>${e.date}</td><td><a href="https://archersdiary.com/ViewResults.aspx?id=0${e.id}">${e.title}</a></td></tr>`).join('\n')}
+</table></form>
+<p>Please enable JavaScript and cookies. Disclaimer · Privacy · Cookies.</p></body></html>`;
+}
+
+/** The register as the real page shows it (screenshot 3 Dec 2026): flight + competition division text, no counts. Fictional names. */
+export const realShapeUpcoming = () => upcomingPage([
+  { id: 'f6666666-2222-4333-8444-555555555555', title: 'SWFA 43 - Non League', date: '06/12/2026', count: '', textLabels: true, entrants: [
+    ['Flight: 1 - DIV 1 - Shire - Shire', 'Fletcher, Robin'], ['Flight: 1 - DIV 1 - Shire - Shire', 'Arrowsmith, Kit'],
+    ['Flight: 3 - DIV 3 - Junior Shire - Junior Shire', 'Bowyer, Sam'], ['Flight: 3 - DIV 3 - Junior Shire - Junior Shire', 'Quill, Jordan']] },
+  { id: 'a7777777-2222-4333-8444-555555555555', title: 'SWFA 2026 Xmas Fun Shoot', date: '20/12/2026', count: '', entrants: [] }
+]);
+
+export const scoresheet = (ends, footer = '') => `<table><tr><td>Robin Fletcher</td></tr><tr><td>SWFA 42 - Non League</td><td>29/11/2026</td></tr><tr><td>WA 60/900</td><td>Open Female Recurve</td></tr></table>
+<table id="ctl04_tblScoresheet"><tr><td>Distance: 18m</td><td>WA 40cm (3 spot)</td><td>Avg</td><td>Notes</td></tr>${
+  ends.map(([arrows, total, cumulative], i) => `<tr><td>${(i + 1) * 3}</td>${arrows.map(a => `<td>${a}</td>`).join('')}<td>${total}</td><td>${cumulative}</td><td>${(total / 3).toFixed(2)}</td></tr>`).join('')}${footer}</table>`;
+
+// A fake archersdiary.com: the list page follows the posted filter values, like the real form.
+export function fakeDiary(byYear, { upcoming = () => sundayUpcoming(), olderPage = () => resultsPage([sessionHeading('DIV 1', 'WA 60/900', '22/11/2026', 'SWFA League 41')]) } = {}) {
+  const requests = [];
+  const fetchImpl = async (url, init) => {
+    const u = new URL(url);
+    const form = init.body ? Object.fromEntries(new URLSearchParams(init.body)) : null;
+    requests.push({ path: u.pathname, target: form?.__EVENTTARGET ?? null, id: u.searchParams.get('id') });
+    let body;
+    if (/UpcomingEvents/i.test(u.pathname)) body = upcoming();
+    else if (/EventResults/i.test(u.pathname)) {
+      const pick = (name, values) => values[form?.[`ctl00$mainContent$${name}`]];
+      body = eventResultsList({
+        rgb: pick('ddlRGB', { 10: 'Archery Australia', 11: 'Archery ACT', 12: 'Archery NSW', 13: 'Archery Victoria' }) ?? 'Archery Australia',
+        organiser: pick('ddlOrganiser', { 100: form?.['ctl00$mainContent$ddlRGB'] === '12' ? 'Archery NSW' : 'AA High Performance', 101: 'Hilltop Archers', 102: 'Shirewood Forest Archers' }) ?? 'AA High Performance',
+        year: form?.['ctl00$mainContent$ddlYear'] ?? '2026', byYear
+      });
+    } else if (/ViewResults/i.test(u.pathname)) body = u.searchParams.get('id') === LEAGUE_RESULTS_ID ? finalResults() : olderPage(u.searchParams.get('id'));
+    else if (/ViewScoresheet/i.test(u.pathname)) body = scoresheet([[['X', '9', 'M'], 19, 19]]) + ' '.repeat(500);
+    return new Response(body.padEnd(600), { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+  };
+  return { session: new Session({ fetchImpl, delayMs: 0 }), requests };
+}
+
+export const SHIREWOOD_2026 = [
+  { id: 'c3333333-2222-4333-8444-555555555555', date: '13/12/2026', title: 'SWFA League 43' },
+  { id: LEAGUE_ID, date: '29/11/2026', title: 'SWFA 42 - Non League' },
+  { id: 'b2222222-2222-4333-8444-555555555555', date: '22/11/2026', title: 'SWFA League 41' },
+  { id: 'd4444444-2222-4333-8444-555555555555', date: '15/11/2026', title: 'SWFA League 40' }
+];

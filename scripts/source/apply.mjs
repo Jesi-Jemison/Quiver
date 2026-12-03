@@ -11,6 +11,7 @@ export const APPLY_VERSION = 'quiver-source-apply-2';
 
 const noticeOps = notices => (notices ?? []).map(n => ({ table: 'quiver_data_quality', key: n.issue_id, kind: 'data_quality', label: n.issue, mustBeNew: true, row: n }));
 const eventSourceOp = (c, updater) => ({ table: 'quiver_event_source_details', key: c.row.event_key, kind: 'event_source', label: c.row.event_key,
+  ...(c.expected_updated_at !== undefined ? { mustExist: true, expect: { updated_at: c.expected_updated_at } } : {}),
   mustBeNew: Boolean(c.onlyIfNew), keepManual: true, row: { ...c.row, updater_version: updater } });
 
 export const registrationId = (eventKey, sourceName) =>

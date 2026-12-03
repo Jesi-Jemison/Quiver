@@ -18,6 +18,8 @@ Audited 3 December 2026 against production main `37a6ec1068dfa8897b7c2a35d4996ab
 
 ## Current execution handover
 
+3 December local continuation: captured event heading replay is implemented as a private proposal plus the existing reviewed save workflow on `codex/event-heading-replay-20261203`. All 123 Node tests passed. Manual choices, unknown/mixed source types and stale event-row checks are covered. [Replay procedure and limits](EVENT_SOURCE_REPLAY.md). This is prepared code, not a production coverage claim: authenticated apply and hosted parity checks still need the secure Data Mage execution environment.
+
 [Current handover and next executable work](HANDOVER.md) records release evidence, blockers, safe recovery, task order and tonight's two scheduled sessions. Existing-record enrichment is complete; end-to-end calculations and full exports are not.
 
 ## Ordered backlog

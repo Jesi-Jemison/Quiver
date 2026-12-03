@@ -20,39 +20,11 @@ Updated 3 December 2026, Sydney. Start here, then read DATA_INTELLIGENCE_ROADMAP
 
 ### Local continuation checkpoint - 3 December 2026
 
-Implemented a read-only captured-heading aggregation proposal command and reviewed apply integration on `codex/event-heading-replay-20261203`; see [replay instructions](EVENT_SOURCE_REPLAY.md). It aggregates stored result source headings, retains manual overrides, keeps unknown/mixed types explicit, deduplicates source lists and records contributing result IDs. Existing event edits stop stale proposals; new-row collisions are skipped. All 123 Node tests passed (seven added). No migration is needed. Production replay, signed-in saves and source/export parity remain unverified: this local session has no configured Quiver/Supabase credentials. Regenerate after concurrent importer/enrichment activity; source reads are not a database snapshot. The app project/attachment tools returned errors, so checkout attachment could not be confirmed. A fresh Git checkout is at `C:\workspace\quiver-continuation-20261203`; current main remains authoritative.
+The captured-heading proposal and reviewed apply integration were merged through PR #27 at `0ad66d8c69efc05aae460324c580d3ac572a7b9a`. Vercel reports the matching production deployment READY. The code's focused regression suite passes 7/7; PR CI reported 123 Node tests passing. This is not evidence that a production proposal was generated or applied. The current execution environment has no secure Supabase/Data Mage credentials. Use [replay instructions](EVENT_SOURCE_REPLAY.md) from an authorized secure Data Mage environment; do not use direct table writes.
 
-Next: review/merge this slice, generate and review the private proposal with the secure Data Mage environment, apply through existing audited RPCs and verify event-source coverage. Continue member grouping/per-round results and the export centre independently of that access blocker. Existing importer PR #23 remains open and untouched. The requested immediate automation returned an inline prompt, so work ran in this conversation; it did not start a separate background worker. The existing 19:30 and 21:30 schedules were not changed.
+PR #23 (automatic importer) remains open and untouched. Its head includes changes after its base but conflicts with current main in `.github/workflows/source-updater.yml`, `scripts/check_source_updates.mjs` and `scripts/source/plan.mjs` when main is merged. It needs a deliberate conflict resolution and full migration/test review before it can be considered mergeable. No scheduled importer run was triggered in this continuation.
 
-1. **Finish event source aggregation.** Read-only check at release found only ONE row in quiver_event_source_details even though result_source_details contains historical source_shoot_type/session headings. Build guarded, audited aggregation from captured evidence into canonical event source facts. Preserve Data Mage overrides, including same-as-source overrides. Mixed headings produce mixed; absent headings remain unknown. No title-only inference or score edits. Verify all applicable events and export/UI parity.
-2. **Export centre (Slice D, Q08/Q09).** Staff-authorised complete paginated CSV member/event/result lists and per-event CSV; then date-range/all-time XLSX with separate Members, Events, Results, Scorecards, Stages, Ends, Native history, Catalogues and calculation/coverage metadata sheets as appropriate. Preserve grain, stable join IDs, source actual/adjusted totals, %GMB, DIV versus Bow Type, class/gender, round and stage dimensions. Protect formula-like values; avoid multiplied totals; verify exports over one API page and date boundaries. Calculation blanks have explicit status. Existing two catalogue CSVs do not satisfy this export centre.
-3. **Reconciliation (Slice C, Q06).** Exercise search/member-number/event/date assignment, persisted save/reopen/reversal and provenance with authorised controlled fixtures. 26 unmatched-source issues are review candidates, not permission to invent or assign identities. Do not fabricate member numbers.
-4. **Calculation publication (Q03/Q13/Q14).** Extend reusable dependencies to event/member/cohort. Implement versioned actual-score compatible-format day ranks, ties/cohort exclusions, strict historical PBs and named percentage-point improvements. Bounded worker, stale source rejection, atomic publication and evidence. Do not count alphabetical source position as place.
-5. **Attendance (Q15-Q17).** Thresholds 1/5/10/25/50/100/200/300/400/500/600/700/800/1000; one attended club event once. Weekly 4/10/20 distinct Sydney weeks. 90% calendar-year held events; current year progress only. Preserve separate five-League marker and 50% record eligibility. Calendar completeness/policy can block certified awards, but not implementation or provisional explained counts.
-6. **Improvement / settings (Q18-Q20).** Shoot-on-shoot and rolling 3/6/12/18/24 month views with explicit sample/comparability gates; guided SWFA Rating policy preview/version/review; independently versioned annual Shirewood Ranking. Unknown coefficients and unapproved eligibility defaults stay draft.
-7. **Remaining operations / UX.** Source update automation and missing-event discovery (especially 2021), full 2026 reconciliation, confirmation email SMTP/template/resend, profile/member/chart/mobile/milestone UI live acceptance. See full roadmap rather than dropping older requests.
-
-## Blockers that must not stall independent work
-
-- 14 award source identities need exact native identity confirmation: review CSV in Data Coverage. Do not assign by fuzzy name or report missing histories as zero.
-- Six 2016 cards / 18 stages state 122cm No X without target type. Keep type null; manual recorder verification, not endless re-scraping or assuming WA.
-- Native imported result tables supply no explicit Place/Rank. Local calculated ranks remain separate from native ranks; optional national ranking importer is not implemented.
-- Official round alias validation, SMTP/domain setup, approved coefficient values, tiny-cohort/percentile policy and full held-event calendar may require decisions. Build drafts/evidence/status where possible and move to independent work.
-- Credentials stay outside public Git and automation prompts. Use existing authorised secure environment or connected tools. If unavailable, record access blocker and continue with code/tests/docs; do not ask for a new login repeatedly.
-
-## Independent systems and safety
-
-Keep Native Archer's Diary metrics, SWFA Rating, Shirewood Ranking, Milestones and Data Coverage independently versioned. Annual ranking settings cannot alter native facts, historical performance ratings or unrelated earned milestones. Every metric declares evidence/completeness/sample dependencies, distinguishes missing from zero and routes deduplicated remediation. Every value traces to source/policy/calculation versions.
-
-Preserve original IDs, scores, URLs, arrow marks, source capture hashes and audit history. Public repository must contain no raw member exports, captures, private reports or credentials. Restrict export/admin endpoints and test role denials.
-
-## Recovery and delivery
-
-Private snapshots are in Supabase bucket quiver-source-archive (captures/sha256.html, URL manifests, historical-enrichment/report.json, combined-stage-enrichment/report.json, award reports and per-member evidence). Verify hashes on replay. Do not assume the old source archive observation table contains captures.
-
-Named Vercel sandbox quiver-historical-enrichment was intentionally stopped after acceptance to release resources; latest snapshot snap_XWLAgebM137IE9XXE9GJCe9RiPeH. Resume by name if needed; do not reuse stopped session IDs. Local editable checkout work/Quiver-integrated has no .git; GitHub main is authoritative. Prefer a fresh checkout/worktree and preserve unrelated branch changes.
-
-Use short branches/PRs, relevant meaningful tests, complete migration-chain checks and production verification. Record code committed vs merged vs migrated vs live separately. If blocked, record exact reason/evidence/next unblock action, select the next independent task and continue. Do not make up missing facts or bypass role/approval constraints.
+Continue member grouping/per-round results and the export centre independently of the source replay blocker.
 
 ## Scheduled continuation requested
 

@@ -9,7 +9,7 @@ const clean = value => String(value ?? '').normalize('NFKC').replace(/\s+/gu, ' 
  * mark stays 'unmapped' until it is reviewed.
  */
 export const MARK_MAP_VERSION = 'swfa-marks-1';
-export const SCORECARD_PARSER_VERSION = 'quiver-scorecard-4'; // swfa-scorecard-3 + target face split, stage counts, card header
+export const SCORECARD_PARSER_VERSION = 'quiver-scorecard-5'; // swfa-scorecard-3 + target face split, stage counts, card header
 export const LETTER_MARKS = Object.freeze({
   X: Object.freeze({ score: 10, meaning: 'inner_ten' }),
   M: Object.freeze({ score: 0, meaning: 'miss' })
@@ -122,7 +122,7 @@ export function scorecardHeader(html) {
 function parseStage(rows, stageIndex, sourceTableIndex) {
   const header = rows[0] ?? [];
   const distance = header[0]?.match(/distance\s*:\s*(\d+(?:\.\d+)?)\s*m/i);
-  if (!distance || header.length < 4 || !/^WA\b/i.test(header[1] ?? '')) {
+  if (!distance || header.length < 4 || !/^(?:WA\b|\d+(?:\.\d+)?\s*cm\b)/i.test(header[1] ?? '')) {
     throw new Error(`Unrecognised score table header at table ${sourceTableIndex}`);
   }
   const endRows = [];

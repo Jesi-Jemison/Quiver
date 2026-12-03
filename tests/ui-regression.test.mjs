@@ -236,3 +236,9 @@ test('an archive event with no imported results says awaiting results',()=>{
   const html=h.run('eventListCard(state.data.events[0],false)');
   assert.match(html,/Awaiting results/);assert.doesNotMatch(html,/Results recorded|>Results<\/button>/);
 });
+
+test('event native score and award panels distinguish adjusted totals and unissued evidence',()=>{
+ const h=harness();h.run('state.data.results=[{result_id:"native",event_key:"e",member_name:"Fixture",round_name:"Newcastle",score:720}];state.sourceFacts={rows:{native:{source_actual_score:600,source_adjusted_total:720,source_handicap:40,source_allowance:120,source_rank:null}},awards:{e:[{member_name:"Fixture",category:"target_award",label:"White",round_name:"Newcastle",score:600,issued_confirmed:false}]}};');
+ const native=h.run('nativeScoreFactsPanel("e")');assert.match(native,/Actual points/);assert.match(native,/>720</);assert.match(native,/>600</);assert.match(native,/Not published/);
+ const awards=h.run('eventAwardEvidencePanel("e")');assert.match(awards,/Not marked issued/);assert.match(awards,/not proof of an award issued/);
+});

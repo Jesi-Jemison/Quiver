@@ -29,7 +29,7 @@ const { positionals: [command], values } = parseArgs({
   options: {
     html: { type: 'string' }, url: { type: 'string' }, quiver: { type: 'string' }, 'event-id': { type: 'string' },
     date: { type: 'string' }, title: { type: 'string' }, today: { type: 'string' }, 'show-names': { type: 'boolean', default: false },
-    'no-scorecards': { type: 'boolean', default: false }
+    'refresh-stages': { type: 'boolean', default: false }, 'no-scorecards': { type: 'boolean', default: false }
   }
 });
 const today = values.today ?? sydneyToday();
@@ -53,7 +53,7 @@ async function readPrevious() {
 
 function printReview(review) {
   console.log(`Needs review: ${review.length}`);
-  for (const r of review) console.log(`  ${r.code}: ${show ? r.detail : '(details kept in the private proposal)'}`);
+  for (const r of review) console.log(`  ${r.code}: ${show ? r.detail : r.detail.replace(/^[^—(]+/, '(name hidden) ')}`);
 }
 
 async function upcoming() {
@@ -94,7 +94,7 @@ async function results() {
   const parsed = parseResultsPage(html, { sourceUrl: url ?? HOST });
   const records = await quiverRecords();
   const listing = { sourceEventId: id, date: values.date ?? null, title: values.title ?? parsed.title, url };
-  let plan = planResults(parsed, records, listing, { today });
+  let plan = planResults(parsed, records, listing, { today, refreshStages: values['refresh-stages'] });
   // Fetch only the scoresheets Quiver doesn't already have, then plan again with them.
   const wanted = plan.changes.filter(c => c.action === 'scorecard_not_fetched').map(c => c.scorecard_url);
   if (wanted.length && url && !values['no-scorecards']) {
@@ -105,7 +105,7 @@ async function results() {
       try { cards.set(cardUrl, parseScorecardHtml(await session.request(u.href, { referer: url }))); }
       catch (error) { cards.set(cardUrl, { error: error.message }); }
     }
-    plan = planResults(parsed, records, listing, { today, cards });
+    plan = planResults(parsed, records, listing, { today, cards, refreshStages: values['refresh-stages'] });
   }
   plan.source = { page: values.html ?? url, sha256: sha256(html), requests: session.captures.length, captures: session.captures };
   const path = await save(`results-${(id ?? 'unknown').slice(0, 9)}-${Date.now()}.json`, plan);

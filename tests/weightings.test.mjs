@@ -47,3 +47,9 @@ test('preview integration keeps synthetic staff separate from real user roles',a
  const fixture=ctx.QuiverLabDemo.snapshot();assert.equal(fixture.members.length,6);assert.equal(fixture.events.length,6);assert.equal(fixture.scorecards.length,36);assert.equal(fixture.ends.length,540);for(const r of fixture.results){const id='card-'+r.result_id;assert.equal(fixture.ends.filter(e=>e.card_id===id).reduce((n,e)=>n+e.end_score,0),r.score);}
  const off=vm.createContext({URLSearchParams,location:{search:''},Date});vm.runInContext(source,off);assert.equal(off.QuiverLabDemo.enabled,false);
 });
+
+test('handicap totals never inflate the separate shooting-performance preview',()=>{
+ const source=row({score:720,source_actual_score:600,recorded_score_kind:'adjusted_total'});const p=W.preview([source],plan());assert.equal(p.rows[0].base,600);assert.equal(p.rows[0].swfa_rating,660);assert.equal(source.score,720);
+ assert.equal(W.preview([row({score:120,source_actual_score:0,recorded_score_kind:'adjusted_total'})],plan()).rows.length,0);
+ assert.equal(W.preview([row({score:720,source_actual_score:null,recorded_score_kind:'adjusted_total'})],plan()).rows.length,0);
+});

@@ -27,11 +27,11 @@
       class_name: r.class_name || 'Unknown', club_division: r.club_division || r.competition_division || 'Unreviewed',
       discipline: r.discipline || 'Unknown', face: r.face || r.target_face || 'Unknown' };
   }
-  function eligible(r) { return day(r.event_date) && number(r.score) > 0 && !r.invalid && !r.withdrawn && !['invalid', 'withdrawn'].includes(String(r.status).toLowerCase()); }
+  function eligible(r) { return day(r.event_date) && number(r.source_actual_score ?? (r.recorded_score_kind==='adjusted_total'?null:r.score)) > 0 && !r.invalid && !r.withdrawn && !['invalid', 'withdrawn'].includes(String(r.status).toLowerCase()); }
   function comparable(r) { return JSON.stringify(DIMENSIONS.map(k => normalize(r)[k] ?? null)); }
   function measure(r, metric) {
     if (!eligible(r)) return null;
-    if (metric === 'score') return number(r.score);
+    if (metric === 'score') return number(r.source_actual_score ?? (r.recorded_score_kind==='adjusted_total'?null:r.score));
     if (metric === 'rating') return r.rating_verified === true && number(r.rating) > 0 ? number(r.rating) : null;
     if (metric === 'average_arrow') {
       const n = number(r.verified_arrows), p = number(r.verified_arrow_points);

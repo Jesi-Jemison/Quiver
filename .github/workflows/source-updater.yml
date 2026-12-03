@@ -75,6 +75,7 @@ jobs:
           run tests/sql/swfa-rating-regression.sql
           run tests/sql/access-source-regression.sql
           run tests/sql/metric-dependencies-regression.sql
+          run tests/sql/enrichment-regression.sql
 
   live:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

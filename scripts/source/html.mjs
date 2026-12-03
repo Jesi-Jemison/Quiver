@@ -123,6 +123,8 @@ export function parseHtml(html) {
         appendText(' ');
       } else if (tag === 'input' && (attrs.type ?? '').toLowerCase() === 'hidden' && attrs.name) {
         hidden[attrs.name] = attrs.value ?? '';
+      } else if(tag==='input' && cell()){
+        (cell().inputs??=[]).push(attrs);
       } else if (tag === 'select') {
         select = { id: attrs.id ?? '', name: attrs.name ?? '', attrs, options: [], value: '' };
         selects.push(select);

@@ -78,3 +78,8 @@ Stacked on the Event Results slice, `202612030015_quiver_staff_export_page.sql` 
 ### Source assignment identity follow-up
 
 PR #33 stacks after #32. Migration 0016 gives exact member number precedence over a colliding name and compares canonical source aliases in duplicate detection. An isolated PostgreSQL fixture passed exact and ambiguous cases. No production assignment or migration occurred; this host lacks a Data Mage token. Next: review and merge #30-#33 in order, apply migrations 0013-0016 through authorised release, then review live unmatched issues with a Data Mage session and submit only evidence-backed assignments. The separate historical RLS fixture is not green.
+
+
+### Code merge checkpoint, 3 December 2026
+
+PRs [#30](https://github.com/Jesi-Jemison/Quiver/pull/30), [#31](https://github.com/Jesi-Jemison/Quiver/pull/31), [#32](https://github.com/Jesi-Jemison/Quiver/pull/32), and [#33](https://github.com/Jesi-Jemison/Quiver/pull/33) merged in dependency order to main, ending at merge commit `d05b2b2a67dbaac82a9f050f4c00fa1c413739a1`. Their Vercel head statuses were successful before merge. Code is merged, but migrations 0013-0016 have not been applied to production and authenticated live behaviour has not been verified. The isolated targeted SQL fixtures passed; the historical standalone RLS regression remains failing, so the whole SQL suite is not green. PR #27's reviewed source proposal is also still unapplied to production. Next executable action: resolve the historical RLS fixture, perform an authorised migration release and Data Mage reviewed source replay, then verify live role gates, multi-page exports, event/result parity and unmatched assignments. Preserve PR #23 importer work independently.

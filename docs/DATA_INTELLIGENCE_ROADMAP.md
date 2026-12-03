@@ -128,3 +128,9 @@ Follow-on Event Results slice (stacked on PR #30): each stored result is shown i
 Staff export slice stacked on Event Results: proposed `202612030015` supplies staff-gated paginated source pages, with a secure CLI for master/per-event CSV and all-time/date-range/event XLSX at separate table grains. SQL role and 251-event boundary tests plus file-format fixtures pass. [Export operation and limits](STAFF_EXPORTS.md). Production migration and authenticated live export remain pending; concurrent changes are not an atomic export snapshot.
 
 Review chain: [#30 member grouping](https://github.com/Jesi-Jemison/Quiver/pull/30) -> [#31 individual results](https://github.com/Jesi-Jemison/Quiver/pull/31) -> [#32 staff exports](https://github.com/Jesi-Jemison/Quiver/pull/32). Full stacked Node suite 129/129; targeted SQL export fixture passes. These are review branches, not live features. The authenticated event-heading replay and export acceptance remain the next production checks after controlled merge/migration.
+
+### 3 December source review identity continuation
+
+An additive source-review RPC migration (0016) now prefers an exact member number to a name collision and checks canonical scorecard URL aliases for duplicates. A rollback-only isolated PostgreSQL fixture covers exact and ambiguous matches. This is review code, not a live assignment or a production migration. Data Mage evidence review and PR merge/release remain next.
+
+

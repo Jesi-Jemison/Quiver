@@ -214,3 +214,7 @@ Release proof must show actual signed-in Data Mage saves, Organiser/member denia
 - [Supabase June 2026 free-tier template change](https://supabase.com/changelog/46599-changes-to-email-template-customisation-on-free-tier)
 - [Archer's Diary National Rankings](https://archersdiary.com/NationalRankings.aspx) and [existing primary-source rules review](ARCHERY_RANKING_AND_RULES_REVIEW.md). The ranking page was search-indexed during this audit; direct retrieval was unavailable, so no fresh national standings were imported or certified.
 - [World Archery rules](https://www.worldarchery.sport/rulebook). Do not infer a stage's actual face/distance from a general rule table when its original scorecard is available.
+
+## Part 1 source completion evidence
+
+See SOURCE_FIELD_CONTRACT.md and the roadmap's historical enrichment release entry. The backfill has enriched the existing result corpus and retains private source captures. Handicap Actual and adjusted totals are distinct native fields; original stored scores and arrows remain intact. Source award histories and issue state are separate from result Classification labels. Evidence that is not explicitly published, including source places, is left missing. Ambiguous award identities require reconciliation rather than an invented award or zero.

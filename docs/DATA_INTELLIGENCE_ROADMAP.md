@@ -100,3 +100,14 @@ The first persisted framework is implemented: private code-owned metric/check re
 Initial checks cover original %GMB presence, captured header DIV and observed structured stage dimensions. Missing approved rating/ranking/milestone publication and a verified calendar create development/manual-review jobs. Readiness is not a calculated metric. These annual checks are deliberately conservative; they do not certify per-result arrow completeness, award eligibility, all historical source discovery, or every future calculator. Per-event/member dependency adapters and independently published calculators remain the next integration work.
 
 Validation: 104 Node tests; seven PostgreSQL suites against the complete migration chain. Regression fixtures cover anonymous denial, idempotent scans/jobs, source-change invalidation, worker refresh, ranking isolation and valid zero versus missing evidence.
+## Historical source enrichment release - 3 December 2026
+
+Part 1 now performs real source replay/backfill rather than only creating readiness jobs. All 4,991 existing results have source %GMB and header Division; 3,726 have a published Classification label. All 2,136 historic handicap cases preserve the recorded adjusted total and expose Actual, adjustment and allowance separately. The 2019 Change column is parsed explicitly. No explicit source placing is published in these imported result tables; ranks stay missing.
+
+Raw HTML is retained in the private source archive with content hashes and URL manifests. Source-only enrichment checks exact scorecard identity and unchanged recorded score/round/Bow Type, audits changes and preserves original arrows. Existing card stages can be enriched without creating duplicate cards. Original pipe-joined source URL text is retained while the structured source URL array is repaired. Per-round stages stay distinct on combined cards.
+
+Separate published award/classification/record history is captured from Awards.aspx after unique exact name-and-club matching. Blank issuance is not proof of an award issued, annual classification history is distinct, and external event evidence is not attached to a club event by guesswork. Unmatched source identities remain explicit review work; source classifications are never silently converted to earned Quiver milestones.
+
+Data Coverage shows current source enrichment separately from workbook snapshot counts, with downloadable observed round and target/distance catalogues. Event results expose original/actual/adjusted score context and linked source award evidence. SWFA Rating previews use actual shooting points where supplied, retaining the original score field.
+
+Validation: 112 Node tests and eight SQL suites against the complete migration chain. Production source audits and final field/stage coverage checks accompany release acceptance. Historical event discovery beyond existing records and new calculated rankings/PBs/streaks remain later work.

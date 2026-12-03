@@ -207,7 +207,7 @@ test('scorecards become quiver_scorecards and quiver_ends rows that keep X and M
   assert.ok(plan.changes.some(c => c.action === 'scorecard_parse_failed'));
   // Target type and face size are separate fields; the source's 10s/X counts are kept and checked.
   assert.deepEqual(card.stages[0], {
-    stage_id: card.stages[0].stage_id, card_id: card.card_id, stage_index: 1, round_name: 'WA 60/900', distance_m: 18,
+    stage_id: card.stages[0].stage_id, card_id: card.card_id, stage_index: 1, round_name: 'WA 60/900', distance_m: 18,source_scorecard_url:url(1),source_stage_index:1,source_capture_sha256:null,
     target_face_raw: 'WA 40cm (3 spot)', target_type: 'WA', target_face_cm: 40, target_face_variant: '3 spot',
     arrows_per_end: 3, end_count: 3, source_tens_including_x: 3, source_x_count: 1, source_total: 57,
     calculated_tens_including_x: 3, calculated_x_count: 1, calculated_total: null
@@ -373,3 +373,42 @@ test('an explicit League override survives a later source change even if it init
  assert.equal(tables.quiver_event_source_details[0].source_shoot_type,'non_league');
  assert.equal(tables.quiver_event_source_details[0].manual_override,true);
 });
+
+test('existing results propose missing native metrics and existing cards can receive stage-only enrichment',()=>{
+ const parsed=parseResultsPage(finalResults());
+ const first=planResults(parsed,quiver(),{sourceEventId:LEAGUE_RESULTS_ID,date:'2026-11-29'},{today:'2026-12-03'});
+ const records={...quiver(),results:first.changes.filter(c=>c.action==='insert_result').map(c=>({...c.row,gmb_percent:null,classification:null,rating:null,average:null})),scorecards:[]};
+ const url=records.results.find(r=>r.scorecard_url)?.scorecard_url;
+ records.scorecards=[{card_id:'legacy-card',scorecard_url:url}];
+ const replay=planResults(parsed,records,{sourceEventId:LEAGUE_RESULTS_ID,date:'2026-11-29'},{today:'2026-12-03',refreshStages:true,cards:new Map([[url,parseScorecardHtml(scoresheet([[['X','9','M'],19,19]]))]])});
+ const changes=replay.changes.filter(c=>c.action==='update_result');
+ assert.ok(changes.some(c=>Object.hasOwn(c.diff,'gmb_percent')));
+ assert.ok(changes.some(c=>Object.hasOwn(c.diff,'classification')));
+ const stage=replay.changes.find(c=>c.action==='enrich_scorecard_stages');
+ assert.equal(stage.card_id,'legacy-card');assert.equal(stage.stages[0].card_id,'legacy-card');
+ const ops=buildOperations(replay).filter(o=>o.kind==='stage_enrichment');
+ assert.equal(ops.length,1);assert.equal(ops[0].table,'quiver_scorecard_stages');
+ assert.equal(ops[0].row.target_face_cm,40);
+ assert.equal(buildOperations(replay).some(o=>o.table==='quiver_ends'&&o.row.card_id==='legacy-card'),false);
+});
+
+test('handicap enrichment retains the recorded adjusted total and captures actual performance separately',()=>{
+ const parsed=parseResultsPage(handicapResults());const records=quiver();
+ records.events.push({event_key:'old',event_date:'2023-01-01',event_id:LEAGUE_RESULTS_ID});records.events=records.events.filter(e=>e.event_key!=='k42');
+ const first=planResults(parsed,records,{sourceEventId:LEAGUE_RESULTS_ID,date:'2023-01-01'},{today:'2026-12-03'});
+ const row=first.changes.find(c=>c.action==='insert_result').row;
+ records.results=[{...row,score:720}];
+ const replay=planResults(parsed,records,{sourceEventId:LEAGUE_RESULTS_ID,date:'2023-01-01'},{today:'2026-12-03'});
+ assert.equal(replay.changes.some(c=>c.action==='update_result'&&c.diff.score),false);
+ const facts=replay.changes.find(c=>c.action==='save_result_source').row;
+ assert.equal(facts.source_actual_score,600);assert.equal(facts.source_adjusted_total,720);assert.equal(facts.source_allowance,120);assert.equal(facts.recorded_score_kind,'adjusted_total');
+});
+
+test('historic Change column is captured explicitly without shifting Rating or GMB',()=>{
+ const html=finalResults().replace('<th>Total</th>','<th>Change</th><th>Total</th>').replace(/(<td>)(5[0-9][0-9])(<\/td>)/g,'$1$2$3');
+ const header=['Archer','Division','Round','Dist 1','Score','Total','Handicap','Change','Average','Rating','% GMB','Classification'];
+ const layout=classifyHeaders(header);
+ assert.equal(layout.layout.suffix.handicapChange,7);assert.equal(layout.layout.suffix.rating,9);assert.equal(layout.layout.suffix.percentGmb,10);
+});
+
+test('combined workbook URL cells are split without discarding original URL identity',async()=>{const {scorecardUrls}=await import('../scripts/source/cards.mjs');const a='https://archersdiary.com/ViewScoresheet.aspx?eid=x&fid=1&aid=1',b='https://archersdiary.com/ViewScoresheet.aspx?eid=x&fid=2&aid=2';assert.deepEqual(scorecardUrls({scorecard_url:a+' | '+b,scorecard_urls:[a+' | '+b]}),[a,b]);});

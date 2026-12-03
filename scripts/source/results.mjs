@@ -64,7 +64,7 @@ const IDENTITY = {
 };
 const SUFFIX = {
   total: /^total$/, average: /^(average|avg)$/, rating: /^rating$/, percentGmb: /^% ?gmb$/,
-  classification: /^classification$/, actual: /^actual$/, handicap: /^handicap$/, allowed: /^allowed$/,
+  classification: /^classification$/, actual: /^actual$/, handicap: /^handicap$/, allowed: /^allowed$/, handicapChange: /^change$/,
   hits: /^hits$/, golds: /^golds$/, tens: /^10s$/, xs: /^xs?$/
 };
 
@@ -166,7 +166,7 @@ function readRow(layout, cells, links, sourceUrl) {
     round: clean(cell(layout.identity.round)) || null,
     place: layout.identity.place === undefined ? null : num(layout.identity.place, 'place'),
     stages, total, actual,
-    handicap: num(sx.handicap, 'handicap'), allowed: num(sx.allowed, 'allowed'),
+    handicapChange: num(sx.handicapChange, 'handicap_change'), handicap: num(sx.handicap, 'handicap'), allowed: num(sx.allowed, 'allowed'),
     average: num(sx.average, 'average'), rating: num(sx.rating, 'rating'), percentGmb: num(sx.percentGmb, 'percent_gmb'),
     classification: clean(cell(sx.classification)) || null,
     // A row with no scores at all is an entry, not a zero score: pre-event snapshots look like this.

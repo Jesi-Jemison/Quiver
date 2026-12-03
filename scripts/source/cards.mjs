@@ -20,7 +20,7 @@ export function cardId(scorecardUrl) {
  * @param parsed output of parseScorecardHtml
  * @param result the proposed/current quiver_results row (member_number, event_key, round_name…)
  */
-export function mapScorecard(parsed, result, { scorecardUrl, sourceName }) {
+export function mapScorecard(parsed, result, { scorecardUrl, sourceName, captureSha256=null }) {
   const card_id = cardId(scorecardUrl);
   const review = [];
   const ends = [];
@@ -64,7 +64,7 @@ export function mapScorecard(parsed, result, { scorecardUrl, sourceName }) {
     const calc = parsed.totals.stages.find(t => t.stage_index === stage.stage_index)?.calculated_total ?? null;
     return {
       stage_id: id24('stage', card_id, stage.stage_index), card_id, stage_index: stage.stage_index,
-      round_name: result.round_name, distance_m: stage.distance_m,
+      round_name: result.round_name, distance_m: stage.distance_m,source_scorecard_url:scorecardUrl,source_stage_index:stage.stage_index,source_capture_sha256:captureSha256,
       target_face_raw: stage.target.raw, target_type: stage.target.target_type, target_face_cm: stage.target.face_cm, target_face_variant: stage.target.face_variant,
       arrows_per_end: stage.arrows_per_end, end_count: stage.ends.length,
       source_tens_including_x: src.tens_including_x, source_x_count: src.x_count, source_total: src.total,
@@ -95,3 +95,6 @@ export function mapScorecard(parsed, result, { scorecardUrl, sourceName }) {
   };
   return { card, ends, stages, header: parsed.header, resultStats, review, validity: parsed.source_validity, captureState: parsed.capture_state };
 }
+
+/** Workbook snapshots sometimes joined several source URLs with a literal pipe. */
+export function scorecardUrls(card){return [...new Set([card.scorecard_url,...(card.scorecard_urls||[])].filter(Boolean).flatMap(value=>String(value).split(/\s*\|\s*/)).map(v=>v.trim()).filter(Boolean))];}

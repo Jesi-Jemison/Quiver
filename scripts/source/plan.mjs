@@ -12,7 +12,7 @@
 //  - A name that matches several members can't be guessed: held, with a notice.
 //  - Every review item becomes a private quiver_data_quality notice.
 
-import { cardId, mapScorecard } from './cards.mjs';
+import { cardId, mapScorecard, scorecardUrls } from './cards.mjs';
 import { classifyListing } from './classify.mjs';
 import { eventGuid, sha256 } from './hash.mjs';
 import { displayName, nameKey } from './names.mjs';
@@ -163,18 +163,19 @@ export function planUpcoming(parsed, quiver, { today, previous = null } = {}) {
 
 const STATUS_ATTENDED = 'Attended';
 const STATUS_NO_SHOW = 'Registered, did not attend';
-const COMPARED = ['status', 'score', 'division', 'class_name', 'gender', 'round_name', 'scorecard_url'];
+const COMPARED = ['status', 'score', 'division', 'class_name', 'gender', 'round_name', 'scorecard_url', 'average', 'rating', 'gmb_percent', 'classification'];
 
 /** Source facts that have no column in quiver_results: competition division, session, red flag. */
-function sourceDetails(resultId, row, listing) {
+function sourceDetails(resultId, row, listing, recordedScore=row.actual??row.total) {
   const s = row.session ?? {};
   return { action: 'save_result_source', row: {
-    result_id: resultId, competition_division: s.competition_division ?? null, session_heading: s.heading ?? null,
+    result_id: resultId, source_actual_score:row.actual??row.total,source_adjusted_total:row.actual===null?null:row.total,source_handicap:row.handicap,source_handicap_change:row.handicapChange??null,source_allowance:row.allowed,recorded_score_kind:row.actual!==null&&Number(recordedScore)!==Number(row.actual)?'adjusted_total':'actual',competition_division: s.competition_division ?? null, session_heading: s.heading ?? null,
     session_event_title: s.event_title ?? null, session_round: s.round_heading ?? null,
     practice_time: s.practice_time ?? null, competition_time: s.competition_time ?? null, dos: s.dos ?? null, judges: s.judges ?? null,
     temperature: s.temperature ?? null, wind: s.wind ?? null, session_notes: s.notes ?? null,
     source_shoot_type: s.source_shoot_type ?? null,
     source_table_index: row.tableIndex ?? null, source_row_index: row.rowIndex ?? null, source_cells: row.cells,
+    source_rank:row.place??null,source_rank_scope:row.place==null?null:(s.heading??'Source result table'),
     flagged_invalid: Boolean(row.flaggedInvalid), results_url: listing.url ?? null
   } };
 }
@@ -187,11 +188,11 @@ export const resultId = (eventKey, memberNumber, round, division) =>
  * ends, held rows and review items.
  * @param cards optional Map(scorecard URL → parseScorecardHtml output, or { error })
  */
-export function planResults(parsed, quiver, listing, { today, cards = new Map() } = {}) {
-  const knownCards = new Set((quiver.scorecards ?? []).flatMap(c => [c.scorecard_url, ...(c.scorecard_urls ?? [])]).filter(Boolean));
+export function planResults(parsed, quiver, listing, { today, cards = new Map(), refreshStages = false } = {}) {
+  const knownCards = new Set((quiver.scorecards ?? []).flatMap(scorecardUrls).filter(Boolean));
   const addCard = (resultRow, sourceName) => {
     const url = resultRow.scorecard_url;
-    if (!url || knownCards.has(url)) return null;
+    if (!url || (knownCards.has(url) && !refreshStages)) return null;
     const parsedCard = cards.get(url);
     if (!parsedCard) return { action: 'scorecard_not_fetched', scorecard_url: url, member_number: resultRow.member_number };
     if (parsedCard.error) {
@@ -199,7 +200,13 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map() 
       return { action: 'scorecard_parse_failed', scorecard_url: url, member_number: resultRow.member_number, error: parsedCard.error };
     }
     const mapped = mapScorecard(parsedCard, resultRow, { scorecardUrl: url, sourceName });
-    review.push(...mapped.review);
+        review.push(...mapped.review);
+    if (knownCards.has(url) && refreshStages) {
+      const matches=(quiver.scorecards||[]).filter(c=>scorecardUrls(c).includes(url));
+      if(matches.length!==1)return {action:'scorecard_parse_failed',scorecard_url:url,error:'Existing card identity is ambiguous'};
+      const id=matches[0].card_id;
+      return {action:'enrich_scorecard_stages',card_id:id,stages:mapped.stages.map(s=>({...s,card_id:id,stage_id:sha256('quiver-enrichment-stage:'+id+':'+s.stage_index).slice(0,24)})),source_validity:mapped.validity};
+    }
     knownCards.add(url);
     return { action: 'insert_scorecard', card_id: cardId(url), card: mapped.card, ends: mapped.ends, stages: mapped.stages,
       card_header: mapped.header, source_validity: mapped.validity, result_stats: mapped.resultStats };
@@ -270,7 +277,8 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map() 
       continue;
     }
     matched.add(current.result_id);
-    changes.push(sourceDetails(current.result_id, row, listing));
+    if(row.actual!==null&&Number(current.score)===Number(row.total))proposed.score=current.score;
+    changes.push(sourceDetails(current.result_id, row, listing, current.score));
     const card = addCard({ ...current, ...proposed, result_id: current.result_id }, row.archer);
     if (card) changes.push(card);
     const diff = {};

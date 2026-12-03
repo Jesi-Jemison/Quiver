@@ -22,7 +22,7 @@ export async function loadQuiver({ url = process.env.SUPABASE_URL, key = process
   const [events, members, results, scorecards] = await Promise.all([
     getAll(url, key, 'quiver_events', 'select=event_key,event_date,event_name,event_id,results_url,registered_count,attended_count,no_show_count&order=event_date'),
     getAll(url, key, 'quiver_members', 'select=member_number,name,original_name&order=member_number'),
-    getAll(url, key, 'quiver_results', 'select=result_id,member_number,member_name,event_key,event_date,status,score,division,class_name,gender,round_name,scorecard_url&order=result_id'),
+    getAll(url, key, 'quiver_results', 'select=result_id,member_number,member_name,event_key,event_date,status,score,division,class_name,gender,round_name,scorecard_url,average,rating,gmb_percent,classification&order=result_id'),
     getAll(url, key, 'quiver_scorecards', 'select=card_id,event_key,member_number,scorecard_url,scorecard_urls&order=card_id')
   ]);
   // Data Mage shoot-type settings; the table is new, so a missing table just means "none yet".

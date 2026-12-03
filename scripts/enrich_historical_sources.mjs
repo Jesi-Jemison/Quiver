@@ -1,0 +1,49 @@
+import {mkdir,writeFile,readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {parseResultsPage} from './source/results.mjs';
+import {parseScorecardHtml} from './source/scorecard.mjs';
+import {mapScorecard} from './source/cards.mjs';
+if(!process.argv.includes('--apply'))throw Error('Explicit --apply required for reviewed historical enrichment.');
+const root='.private-data/historical-enrichment';await mkdir(root,{recursive:true});
+const cfg=await(await fetch('https://swfa.jesicat.online/api/config')).json();
+let auth;async function login(){const r=await fetch(cfg.supabaseUrl+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.supabaseAnonKey,'content-type':'application/json'},body:JSON.stringify({email:process.env.QUIVER_BOT_EMAIL,password:process.env.QUIVER_BOT_PASSWORD})});if(!r.ok)throw Error('Data Mage sign-in failed');auth=await r.json();}await login();
+let loginAt=Date.now();const headers=()=>({apikey:cfg.supabaseAnonKey,authorization:'Bearer '+auth.access_token,'content-type':'application/json'});
+async function rpc(name,args){if(Date.now()-loginAt>2400000){await login();loginAt=Date.now();}const r=await fetch(cfg.supabaseUrl+'/rest/v1/rpc/'+name,{method:'POST',headers:headers(),body:JSON.stringify(args)});const body=await r.text();if(!r.ok)throw Error(name+': '+r.status+' '+body.slice(0,180));return body?JSON.parse(body):null;}
+if(await rpc('quiver_current_role',{})!=='data_mage')throw Error('Data Mage required');
+async function all(table){let rows=[];for(let offset=0;;offset+=1000){const r=await fetch(cfg.supabaseUrl+'/rest/v1/'+table+'?select=*&order='+({quiver_events:'event_key',quiver_results:'result_id',quiver_scorecards:'card_id',quiver_result_source_details:'result_id',quiver_scorecard_stages:'stage_id'}[table]),{headers:{...headers(),range:offset+'-'+(offset+999)}});if(!r.ok)throw Error('Read '+table+' failed');const page=await r.json();rows.push(...page);if(page.length<1000)return rows;}}
+const events=await all('quiver_events'),results=await all('quiver_results'),cards=await all('quiver_scorecards'),details=await all('quiver_result_source_details'),stages=await all('quiver_scorecard_stages');
+const hash=s=>createHash('sha256').update(s).digest('hex');
+let prior;try{prior=JSON.parse(await readFile(root+'/report.json','utf8'));await writeFile(root+'/report-before-replay.json',JSON.stringify(prior));}catch{}
+const replay=new Map((prior?.manifest||[]).map(m=>[m.url,m]));
+function canon(s){try{const u=new URL(s);u.hostname=u.hostname.toLowerCase().replace(/^www\./,'');u.searchParams.sort();return u.href.toLowerCase();}catch{return null;}}
+const state={started:new Date().toISOString(),events:0,matched:0,resultUpdates:0,details:0,cards:0,stages:0,captures:0,unmatched:[],conflicts:[],errors:[],manifest:[]};
+async function archive(path,body,type='text/html'){const r=await fetch(cfg.supabaseUrl+'/storage/v1/object/quiver-source-archive/'+path,{method:'POST',headers:{...headers(),'content-type':type,'x-upsert':'true'},body});if(!r.ok)throw Error('Private archive upload '+r.status);}
+async function checkpoint(){await writeFile(root+'/report.json',JSON.stringify(state));await archive('historical-enrichment/report.json',JSON.stringify(state),'application/json');}
+let nextRequest=0;async function source(url){const saved=replay.get(url);if(saved){try{const text=await readFile(root+'/'+saved.sha256+'.html','utf8');if(hash(text)!==saved.sha256)throw Error('Capture hash mismatch');state.manifest.push(saved);return text;}catch{}}const wait=nextRequest-Date.now();nextRequest=Math.max(nextRequest,Date.now())+650;if(wait>0)await new Promise(r=>setTimeout(r,wait));let text;for(let i=0;i<3;i++){try{const r=await fetch(url,{signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error('Source HTTP '+r.status);text=await r.text();if(text.length<500)throw Error('Empty source');break;}catch(e){if(i===2)throw e;await new Promise(r=>setTimeout(r,2000*(i+1)));}}const sha=hash(text);await writeFile(root+'/'+sha+'.html',text);await archive('captures/'+sha+'.html',text);state.captures++;const capture={url,sha256:sha,bytes:Buffer.byteLength(text),captured:new Date().toISOString()};state.manifest.push(capture);await archive('urls/'+hash(url)+'.json',JSON.stringify(capture),'application/json');return text;}
+async function save(table,key,row){const prepared=await rpc('quiver_prepare_admin_change',{p_table:table,p_operation:'save',p_key:key,p_row:row});await rpc('quiver_review_admin_change',{p_request:prepared.request_id});await rpc('quiver_commit_admin_change',{p_request:prepared.request_id,p_confirmation:prepared.phrase});return prepared.before;}
+const staged=new Set(stages.map(s=>s.card_id));
+const tasks=[];
+for(const event of events.filter(e=>results.some(r=>r.event_key===e.event_key)).sort((a,b)=>b.event_date.localeCompare(a.event_date))){
+ try{
+  const url=event.results_url;if(!url||new URL(url).hostname!=='archersdiary.com'){state.errors.push({event:event.event_key,reason:'Missing supported event source URL'});continue;}
+  const html=await source(url),batch=[],parsed=parseResultsPage(html,{sourceUrl:url}),local=results.filter(r=>r.event_key===event.event_key),used=new Set();
+  for(const table of parsed.tables)for(const row of table.rows){
+   let matches=local.filter(r=>canon(r.scorecard_url)&&canon(r.scorecard_url)===canon(row.scorecardUrl)&&!used.has(r.result_id));
+   if(matches.length!==1){state.unmatched.push({event:event.event_key,source_url:row.scorecardUrl,round:row.round,reason:'No unique exact scorecard URL match'});continue;}
+   const r=matches[0];if(r.round_name!==row.round||r.division!==row.division||![row.actual,row.total].filter(v=>v!==null).some(v=>Number(v)===Number(r.score))){state.conflicts.push({result_id:r.result_id,reason:'Source round/bow/score differs; enrichment held'});continue;}
+   used.add(r.result_id);state.matched++;
+   const patch={result_id:r.result_id};for(const [key,value] of Object.entries({average:row.average,rating:row.rating===null?null:String(row.rating),gmb_percent:row.percentGmb,classification:row.classification})){if(value!==null&&value!==undefined){if(r[key]===null||r[key]===undefined||r[key]==='')patch[key]=value;else if(String(r[key])!==String(value)&&Number(r[key])!==Number(value))state.conflicts.push({result_id:r.result_id,field:key,recorded:r[key],source:value});}}
+   if(Object.keys(patch).length>1)state.resultUpdates++;
+   const old=details.find(d=>d.result_id===r.result_id),s=row.session||{};
+   const fact={result_id:r.result_id,competition_division:s.competition_division??null,session_heading:s.heading??null,session_event_title:s.event_title??null,session_round:s.round_heading??null,source_shoot_type:s.source_shoot_type??null,source_cells:row.cells,source_table_index:table.tableIndex,source_row_index:row.rowIndex,flagged_invalid:Boolean(row.flaggedInvalid||old?.flagged_invalid),results_url:url,source_actual_score:row.actual??row.total,source_adjusted_total:row.actual===null?null:row.total,source_handicap:row.handicap,source_allowance:row.allowed,recorded_score_kind:row.actual!==null&&Number(r.score)!==Number(row.actual)?'adjusted_total':'actual',source_rank:row.place,source_rank_scope:row.place===null?null:(s.heading||'Source result table '+table.tableIndex)};
+   batch.push({result_id:r.result_id,expected_score:r.score,expected_round:r.round_name,expected_bow:r.division,scorecard_url:row.scorecardUrl,average:row.average,rating:row.rating===null?null:String(row.rating),gmb_percent:row.percentGmb,classification:row.classification,details:fact});if(!old)state.details++;
+   const cs=cards.filter(c=>c.event_key===r.event_key&&c.member_number===r.member_number&&[c.scorecard_url,...c.scorecard_urls||[]].some(u=>canon(u)===canon(row.scorecardUrl)));
+   if(cs.length===1&&!staged.has(cs[0].card_id)){staged.add(cs[0].card_id);tasks.push({card:cs[0],result:r,url:row.scorecardUrl});}
+  }
+  for(let i=0;i<batch.length;i+=100)await rpc('quiver_enrich_source_event',{p_event:event.event_key,p_sha:hash(html),p_rows:batch.slice(i,i+100)});
+  state.events++;if(state.events%5===0){await checkpoint();console.log(JSON.stringify({phase:'results',events:state.events,matched:state.matched,updates:state.resultUpdates,stageTasks:tasks.length,errors:state.errors.length}));}
+ }catch(e){state.errors.push({event:event.event_key,reason:e.message});await checkpoint();}
+}
+await writeFile(root+'/stage-tasks.json',JSON.stringify(tasks));await checkpoint();console.log(JSON.stringify({phase:'results_complete',events:state.events,matched:state.matched,stageTasks:tasks.length,errors:state.errors.length}));
+let cursor=0;async function worker(){while(cursor<tasks.length){const task=tasks[cursor++];try{const html=await source(task.url),parsed=parseScorecardHtml(html);const mapped=mapScorecard(parsed,task.result,{scorecardUrl:task.url});if(mapped.header?.round&&mapped.header.round!==task.result.round_name)throw Error('Card round does not match result');for(const stage of mapped.stages){stage.card_id=task.card.card_id;stage.stage_id=hash('quiver-enrichment-stage:'+task.card.card_id+':'+stage.stage_index).slice(0,24);}await rpc('quiver_enrich_card_stages',{p_card:task.card.card_id,p_sha:hash(html),p_stages:mapped.stages});state.stages+=mapped.stages.length;state.cards++;if(state.cards%20===0){await checkpoint();console.log(JSON.stringify({phase:'stages',cards:state.cards,total:tasks.length,stages:state.stages,errors:state.errors.length}));}}catch(e){state.errors.push({card_id:task.card.card_id,reason:e.message});await checkpoint();}}}
+await Promise.all([worker(),worker(),worker()]);state.finished=new Date().toISOString();await checkpoint();console.log(JSON.stringify({phase:'complete',events:state.events,matched:state.matched,resultUpdates:state.resultUpdates,cards:state.cards,stages:state.stages,errors:state.errors.length,unmatched:state.unmatched.length,conflicts:state.conflicts.length}));

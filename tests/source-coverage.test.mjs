@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import '../source-coverage.js';
+test('observed catalogue CSV preserves zero, Unicode, commas, quotes and formula-like names',()=>{const csv=globalThis.QuiverSourceCoverage.csv([{round_name:'=SUM(1,2)',rows:0},{round_name:'Canberra "é"',rows:2}]);assert.ok(csv.startsWith('\ufeff'));assert.ok(csv.includes('"\'=SUM(1,2)"'));assert.ok(csv.includes('"0"'));assert.ok(csv.includes('"Canberra ""é"""'));assert.ok(csv.includes('\r\n'));});

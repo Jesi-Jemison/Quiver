@@ -59,6 +59,29 @@ test("Members sidebar label has no count badge",()=>{
  assert.match(index,/id="members-nav"/);assert.doesNotMatch(index,/id="nav-member-count"/);
  assert.doesNotMatch(source,/function updateMemberCount/);
 });
+test("member directory combines Bow Type, club Division, Gender and Class without conflating fields",()=>{
+ const h=harness();
+ h.run('state.data.members[0].last_gender="Female";state.data.results[0].result_id="r1";state.sourceFacts={rows:{r1:{competition_division:"DIV 3"}}};');
+ const groups=h.run('groupDirectoryMembers(state.data.members,new Map([["123456",{recentDivision:"Recurve",latestClass:"Open"}]]),state.data.results,["bow","division","gender","class_name"])');
+ assert.equal(groups.length,1);
+ assert.equal(groups[0].label,'Bow Type: Recurve / Club Division: DIV 3 / Gender: Female / Class: Open');
+ h.run('state.classificationProjection={competition:[{event_key:"test-event",round_name:"Test round",competition_division:"DIV 2",effective_from:"2020-01-01"}]};');
+ const reviewed=h.run('groupDirectoryMembers(state.data.members,new Map([["123456",{recentDivision:"Recurve",latestClass:"Open"}]]),state.data.results,["division"],new Map([["123456","DIV 3"]]))');
+ assert.equal(reviewed[0].label,'Club Division: DIV 2');
+ h.run('state.classificationProjection={competition:[]};');
+ h.run('state.memberGroupFields=["bow","division","gender","class_name"];state.view="members";renderMembers()');
+ assert.match(h.elements.get('#content').innerHTML,/Group members \(select more than one\)/);
+ assert.match(h.elements.get('#content').innerHTML,/Club Division: DIV 3/);
+});
+test("member directory division projection follows every API page before grouping",async()=>{
+ const h=harness();let calls=0;
+ h.ctx.fetch=async(_url,options)=>{calls++;const offset=JSON.parse(options.body).p_offset;return {ok:true,json:async()=>offset===0?{rows:[{member_number:"other",competition_division:"DIV 1"}],next_offset:250}:{rows:[{member_number:"123456",competition_division:"DIV 3"}],next_offset:null}};};
+ h.run('state.data.localMode=false;state.config={supabaseUrl:"https://example.invalid",supabaseAnonKey:"test"};state.view="members";');
+ await h.run('loadMemberDirectoryDivisions()');
+ assert.equal(calls,2);
+ assert.equal(h.run('state.memberDirectoryDivisions.get("123456")'),'DIV 3');
+ assert.match(h.elements.get('#content').innerHTML,/Source loading|Member directory/);
+});
 test("scorecard popup leaves the originating profile and selection unchanged",async()=>{
  const h=harness();await h.run('openStoredScorecard("test-event","123456","")');
  assert.equal(h.run('state.view'),"member-detail");

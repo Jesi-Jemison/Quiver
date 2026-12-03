@@ -57,3 +57,9 @@ Use short branches/PRs, relevant meaningful tests, complete migration-chain chec
 ## Scheduled continuation requested
 
 Two one-off Work Mode continuation runs requested for 3 December 2026 at 19:30 and 21:30 Australia/Sydney. The later run must read current main, PRs and this handover and continue from the earlier run's checkpoint, avoid overlapping edits or duplicate jobs, and advance the first unblocked task. Record completed work, tests, release state and blockers in this file and the roadmap at the end of each run. Actual automation creation/status is confirmed separately by the task service.
+
+### Member directory continuation - 3 December 2026
+
+PR #30 (replacement for conflicted #29) adds combined Bow Type, club Division, Gender and Class grouping to the displayed directory page, plus a bounded public DIV projection with explicit same-date conflicts. Source projection and UI code are committed to a review branch only; migration `202612030013` is not applied and live UI is not verified. Node suite: 118/118 on the pre-#27 main, including new grouping and multi-page tests. PR #27 merged after that baseline; rerun the full suite against its merged main before release. Production read-only SQL still showed one canonical event source row; the captured-heading proposal has not been applied. PR #23 remains open.
+
+Next executable actions: validate the new SQL projection in an isolated PostgreSQL fixture and test anon/member role reads, reconcile the branch against latest main, then finish per-result round/stage details and staff export centre. Replay PR #27's source proposal through the authenticated reviewed Data Mage path; do not infer live parity from its merge.

@@ -57,3 +57,12 @@ Use short branches/PRs, relevant meaningful tests, complete migration-chain chec
 ## Scheduled continuation requested
 
 Two one-off Work Mode continuation runs requested for 3 December 2026 at 19:30 and 21:30 Australia/Sydney. The later run must read current main, PRs and this handover and continue from the earlier run's checkpoint, avoid overlapping edits or duplicate jobs, and advance the first unblocked task. Record completed work, tests, release state and blockers in this file and the roadmap at the end of each run. Actual automation creation/status is confirmed separately by the task service.
+
+
+## Continuation checkpoint - 3 December 2026, 19:30 Sydney
+
+- PR #27 merged into main at `0ad66d8c69efc05aae460324c580d3ac572a7b9a`; production deployment `dpl_4ecJHHr1juEcXm83sNidadMjVTXC` reports READY on main at that SHA. This confirms deployment status, not source replay completion.
+- Fresh checkout at that SHA is clean. Focused `node --test tests/event-aggregation.test.mjs`: 7 passed, 0 failed. The merge's recorded CI had 123 tests and passed.
+- Captured source-heading replay remains unapplied. This environment has no injected `SUPABASE_URL`, `SUPABASE_ANON_KEY` or `QUIVER_MAGE_ACCESS_TOKEN`; do not use raw table writes. Resume only through the secure Data Mage reviewed proposal/apply flow documented in [EVENT_SOURCE_REPLAY.md](EVENT_SOURCE_REPLAY.md).
+- Open importer PR #23 remains unchanged and is based on an older main SHA; inspect/rebase its migration compatibility before any merge. Do not schedule a duplicate importer run.
+- Next: complete and verify source replay from an authorized secure Data Mage session; then implement the next independent Results/member-grouping slice and export centre, updating this checkpoint with code, tests, migration and deployment evidence separately.

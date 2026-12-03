@@ -122,3 +122,5 @@ Final source acceptance: all 4,976 stored cards have 12,485 observed stages; all
 [Final source enrichment acceptance](SOURCE_ENRICHMENT_ACCEPTANCE_20261203.md) records verified counts, original-data preservation, and the explicit remaining source omissions/identity checks.
 
 3 December member directory continuation: a review branch adds combined Bow Type, club Division, Gender and Class grouping for the displayed page and proposes a bounded source DIV projection (`202612030013`). Node tests on the pre-#27 main passed 118/118; no migration or live UI acceptance. PR #27 merged while this branch was being prepared, but its production replay remains pending. See HANDOVER.md for the next executable actions.
+
+Follow-on Event Results slice (stacked on PR #30): each stored result is shown individually with source score context and an ordered stage breakdown, including source stage totals and target dimensions from proposed migration `202612030014`. No combined result total is assigned to one stage. PB remains pending. Focused UI tests: 36/36; migration parsed and applied in an isolated cluster. No production application or visual acceptance.

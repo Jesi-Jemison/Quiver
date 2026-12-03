@@ -129,8 +129,7 @@ Staff export slice stacked on Event Results: proposed `202612030015` supplies st
 
 Review chain: [#30 member grouping](https://github.com/Jesi-Jemison/Quiver/pull/30) -> [#31 individual results](https://github.com/Jesi-Jemison/Quiver/pull/31) -> [#32 staff exports](https://github.com/Jesi-Jemison/Quiver/pull/32). Full stacked Node suite 129/129; targeted SQL export fixture passes. These are review branches, not live features. The authenticated event-heading replay and export acceptance remain the next production checks after controlled merge/migration.
 
-### 3 December source review identity continuation
 
-An additive source-review RPC migration (0016) now prefers an exact member number to a name collision and checks canonical scorecard URL aliases for duplicates. A rollback-only isolated PostgreSQL fixture covers exact and ambiguous matches. This is review code, not a live assignment or a production migration. Data Mage evidence review and PR merge/release remain next.
+### Source review identity continuation
 
-
+PR #33 adds migration 0016 for exact member-number precedence and canonical URL alias duplicate checks. An isolated PostgreSQL fixture passed; no live assignment or production migration was made. Release after the stacked PR chain and review live identities with Data Mage access.

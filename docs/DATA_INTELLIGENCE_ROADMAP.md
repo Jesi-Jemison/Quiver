@@ -6,16 +6,16 @@ Audited 3 December 2026 against production main `37a6ec1068dfa8897b7c2a35d4996ab
 
 ## Automatic importer (4 December 2026)
 
-Live and scheduled; additive-only writes through the reviewed Data Mage workflow. Rechecks six shoots, fetches missing scoresheets (stages, target faces, distances, ends), stores divisions, classification, handicap and rank, and records registered archers. Next: confirm the SWFA 43 register is recorded after the parser fix; per-field coverage audit against current metrics; notice review for provisional members.
+Live and scheduled; additive-only writes through the reviewed Data Mage workflow. Rechecks six shoots, fetches missing scoresheets (stages, target faces, distances, ends), stores divisions, classification, handicap and rank, and records registered archers. Verified live: SWFA 43 register recorded (7), six-shoot recheck, 26 missing results backfilled (5,017 results). Next: Q28 per-event and per-member dependencies; per-field coverage audit against current metrics; review of the new-archer, incomplete-scoresheet, unknown-layout and session-round notices; Organiser role and signed-in UI acceptance.
 
 ## Verified baseline
 
 - One production main, with Claude's source updater and the scoring workspace merged. Public repo and hosted Actions work.
-- Imported through 29 November: 4,991 results, 4,976 cards and 75,108 ends. Latest event: 34 result rows, 33 distinct archers, 30 attended; source title SWFA 42 - Non League.
+- Imported through 29 November (production now 5,017 results after the 4 Dec backfill): 4,991 results, 4,976 cards and 75,108 ends. Latest event: 34 result rows, 33 distinct archers, 30 attended; source title SWFA 42 - Non League.
 - All 34 latest source competition divisions are stored: DIV 1 = 11 rows; DIV 2 = 7; DIV 3 = 16. Slices A/B now join the safe source projection, retaining manual mapping precedence and explicit conflicts.
 - Latest import has 102 ordered stages with observed 20/40/60m WA 122cm faces. One incomplete card is retained and excluded from SWFA Rating eligibility.
 - All 4,991 existing results have source %GMB, header Division and actual-score context; 3,726 source Classification labels. All 4,976 cards have 12,485 stages. Original 75,108 ends unchanged. Six cards omit target type in the source.
-- 26 unmatched-source issues, zero stored cards missing event/member parents and zero reviewed source assignments.
+- 26 unmatched-source issues (resolved 4 Dec by backfilling the 26 missing result rows; the stale issue rows await clearing in Data Mage), zero stored cards missing event/member parents and zero reviewed source assignments.
 - Recalculation/development work remains queued; zero sporting derived versions published at release. Queue counts change with scans. PB/rank/streak engines remain incomplete.
 - Weightings remains a staff preview, now surfaced as SWFA Rating / Weightings with an icon and Data Mage shortcut. No coefficients or published SWFA Rating have been activated.
 - 60 distinct observed round-name strings, not yet a validated round master.

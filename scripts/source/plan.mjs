@@ -34,8 +34,8 @@ export function newMemberNumber(name, used) {
   return number;
 }
 
-/** A Data Mage changed shoot_type away from what the source said: keep their choice. */
-export const shootTypeOverridden = saved => Boolean(saved?.manual_override || saved?.shoot_type_source === 'Data Mage' || (saved?.shoot_type && saved.shoot_type !== saved.source_shoot_type));
+/** Manual event-type selections are sticky; source/default classifications can be refreshed. */
+export const shootTypeOverridden = saved => Boolean(saved?.manual_override || ['Data Mage', 'Manual event list'].includes(saved?.shoot_type_source));
 
 const ISSUE_LABELS = {
   new_archer: 'New archer from Archer\'s Diary', archer_ambiguous: 'Archer name matches several members',
@@ -163,7 +163,8 @@ export function planUpcoming(parsed, quiver, { today, previous = null } = {}) {
       // headings replace it later; a Data Mage's choice is never replaced.
       const type = shootTypeFromTitle(listing.title);
       result.proposed.push({ action: 'save_event_source', onlyIfNew: true, row: {
-        event_key: event.event_key, source_shoot_type: type, shoot_type: type, shoot_type_source: 'register title', source_event_titles: [listing.title] } });
+        event_key: event.event_key, source_shoot_type: type, shoot_type: type,
+        shoot_type_source: type === 'non_league' ? 'event title' : 'league default', source_event_titles: [listing.title] } });
     }
     for (const e of entrants) {
       if (e.match === 'ambiguous') review.push({ code: 'archer_ambiguous', member_name: e.name, detail: `${e.name} registered for ${listing.title}; matches members ${e.candidates.join(', ')}`, sourceEventId: listing.sourceEventId });
@@ -333,18 +334,24 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map(),
       review.push({code:'flagged_invalid',member_name:card.card.member_name,scorecard_url:card.card.scorecard_url,detail:`Scoresheet explicitly marked: ${card.source_validity}`});
     }
   }
-  // Event-level source facts: League / Non League from the headings (a Data Mage can override shoot_type).
+  // Event type follows the title rule; captured heading types remain separately recorded as source facts.
   if (event && parsed.tables.length) {
     const sessions = parsed.tables.map(t => t.session).filter(Boolean);
     const types = [...new Set(sessions.map(x => x.source_shoot_type).filter(Boolean))];
     const sourceType = types.length === 1 ? types[0] : types.length > 1 ? 'mixed' : null;
+    const sourceTitles = [...new Set(sessions.map(x => x.event_title).filter(Boolean))];
+    const title = sourceTitles[0] || event.event_name || listing.title;
+    const selectedType = shootTypeFromTitle(title);
     const saved = quiver.eventSource?.[event.event_key];
-    if (shootTypeOverridden(saved) && sourceType && saved.shoot_type !== sourceType) {
-      review.push({ code: 'shoot_type_changed', detail: `Archer's Diary headings say ${sourceType}; a Data Mage set ${saved.shoot_type} (kept)` });
+    const manual = shootTypeOverridden(saved);
+    if (manual && sourceType && saved.shoot_type !== selectedType) {
+      review.push({ code: 'shoot_type_changed', detail: `Captured title rule says ${selectedType}; manual selection ${saved.shoot_type} is kept` });
     }
     changes.push({ action: 'save_event_source', row: {
-      event_key: event.event_key, source_shoot_type: sourceType, shoot_type: sourceType, shoot_type_source: 'results headings',
-      source_event_titles: [...new Set(sessions.map(x => x.event_title))],
+      event_key: event.event_key, source_shoot_type: sourceType,
+      shoot_type: manual ? saved.shoot_type : selectedType,
+      shoot_type_source: manual ? saved.shoot_type_source : selectedType === 'non_league' ? 'event title' : 'league default',
+      source_event_titles: sourceTitles,
       competition_divisions: [...new Set(sessions.map(x => x.competition_division).filter(Boolean))],
       session_headings: sessions.map(x => x.heading), results_url: listing.url ?? event.results_url ?? null
     } });

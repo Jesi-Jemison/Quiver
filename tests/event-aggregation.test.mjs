@@ -17,11 +17,12 @@ test('captured headings determine event type, keeping club DIV separate from Bow
   assert.equal(f.results[0].score, 100);
   assert.equal(buildOperations(p)[0].table, 'quiver_event_source_details');
 });
-test('mixed headings stay mixed and absent evidence stays unknown despite event title', () => {
+test('captured source type stays separate while title rule sets the effective type', () => {
   assert.equal(aggregateEventSources(fixture(['league', 'non_league'])).changes[0].row.source_shoot_type, 'mixed');
   const f = fixture(); f.details[0].session_heading = null;
   assert.equal(aggregateEventSources(f).changes[0].row.source_shoot_type, null);
-  assert.equal(aggregateEventSources(fixture([null])).changes[0].row.shoot_type, null);
+  assert.equal(aggregateEventSources(f).changes[0].row.shoot_type, 'non_league');
+  assert.equal(aggregateEventSources(fixture([null])).changes[0].row.shoot_type, 'non_league');
 });
 test('same-as-source manual overrides and legacy manual settings survive changed source', () => {
   for (const override of [{ manual_override: true }, { shoot_type_source: 'Data Mage' }, { source_shoot_type: 'non_league' }]) {

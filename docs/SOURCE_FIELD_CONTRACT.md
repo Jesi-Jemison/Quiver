@@ -13,6 +13,7 @@ All facts retain the event-time source and stable Quiver IDs. Archery Australia 
 | Actual shooting points / adjusted total / handicap / allowance / handicap change | Explicit Actual, Total, Handicap, Allowed and Change columns | result_source_details.source_actual_score / source_adjusted_total / source_handicap / source_allowance / source_handicap_change; recorded_score_kind | Preserve the existing recorded score; never use an adjusted total as actual shooting performance |
 | Average / source Rating / %GMB | Explicit results columns | results.average / rating / gmb_percent | Blank is null; observed zero remains zero |
 | Native Classification | Explicit results Classification | results.classification | Label is not proof of an award issued |
+| Effective event type | Event title policy: “non-league” / “non league” means Non League; otherwise League default; explicit manual event-list choice wins | `quiver_event_source_details.shoot_type` plus source/manual provenance | Raw captured `source_shoot_type` stays separate; manual choice survives source refresh |
 | Native rank | Explicit Place / Rank / Position column only | result_source_details.source_rank / source_rank_scope | Alphabetical position is never a placing |
 | Award evidence | Separate published award history | Dedicated source award evidence, where available | Source identity and award scope must be verified separately |
 | Provenance | Raw HTML, URL, SHA-256, capture time, parser | Private source archive and audit | Archive before enriching; never put captures in Git |

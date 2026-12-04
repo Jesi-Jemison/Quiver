@@ -1,4 +1,4 @@
-// Replay captured result facts; event names are deliberately not evidence.
+// Replay captured result facts and apply the approved event-title classification rule.
 import { shootTypeOverridden } from './plan.mjs';
 
 export const EVENT_AGGREGATION_VERSION = 'quiver-event-aggregation-1';
@@ -27,12 +27,14 @@ export function aggregateEventSources({ events, results, details, eventSource = 
     const types = unique(rows.filter(r => r.session_heading?.trim()).map(r => r.source_shoot_type));
     if (types.some(t => !['league', 'non_league', 'mixed'].includes(t))) throw Error('Unsupported captured shoot type');
     const sourceType = types.length > 1 || types.includes('mixed') ? 'mixed' : types[0] ?? null;
+    const titles = unique([event.event_name, ...rows.map(r => r.session_event_title)]);
+    const titleType = titles.some(title => /\bnon(?:[ -]+)league\b/i.test(title)) ? 'non_league' : 'league';
     const urls = unique(rows.map(r => r.results_url));
     const manual = shootTypeOverridden(before);
     const row = {
       event_key: event.event_key, source_shoot_type: sourceType,
-      shoot_type: manual ? before.shoot_type : sourceType,
-      shoot_type_source: manual ? before.shoot_type_source : 'results headings',
+      shoot_type: manual ? before.shoot_type : titleType,
+      shoot_type_source: manual ? before.shoot_type_source : titleType === 'non_league' ? 'event title' : 'league default',
       source_event_titles: unique(rows.map(r => r.session_event_title)),
       competition_divisions: unique(rows.map(r => r.competition_division)),
       session_headings: headings,

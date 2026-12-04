@@ -9,10 +9,9 @@
 
 import { clean, dataRows, headerRow, parseHtml, rowTexts } from './html.mjs';
 
-/** "SWFA 42 - Non League" → non_league; "SWFA League 42" → league; anything else → null (unknown). */
+/** The club rule: titles containing “non-league” or “non league” are non-league; all other titles default to league. */
 export function shootTypeFromTitle(text) {
-  const t = String(text ?? '');
-  return /\bnon[\s-]*league\b/i.test(t) ? 'non_league' : /\bleague\b/i.test(t) ? 'league' : null;
+  return /\bnon(?:[ -]+)league\b/i.test(String(text ?? '')) ? 'non_league' : 'league';
 }
 
 export const RESULTS_PARSER_VERSION = 'quiver-results-2';
@@ -42,7 +41,7 @@ export function parseSessionHeading(texts) {
     competition_division: comma > 0 ? rest.slice(comma + 1).trim() || null : null,
     round_heading: round, date_text: date
   };
-  // "SWFA 42 - Non League" → non_league; "SWFA League 42" → league; otherwise unknown.
+  // A title with “non-league” or “non league” is Non League; other titles use the League default.
   session.source_shoot_type = shootTypeFromTitle(rest);
   const after = texts.slice(index + 1).map(t => t.text).join(' ');
   const pattern = new RegExp(`(${LABELS.map(l => l.replace(/[()]/g, '\\$&')).join('|')}):\\s*(.*?)(?=\\s*(?:${LABELS.map(l => l.replace(/[()]/g, '\\$&')).join('|')}):|$)`, 'g');

@@ -10,5 +10,5 @@ For current production counts, year-by-year archive coverage and open work, use 
 - `M` equals zero points; `X` equals ten and remains a distinct mark. Unknown, blank, or unverified arrows are not misses.
 - The source workbook is a snapshot through 22 November 2026; label it as such and do not describe the workbook itself as a live feed. The production dashboard has a separate scheduled source importer; see the current handover.
 - Keep new database objects additive and prefixed `quiver_`. Do not modify or delete existing `swfa.*` records.
-- Dashboard, event, result, milestone, and scorecard reads are public by user request. Keep source review and data-quality tables private; require authentication and the Quiver admin allowlist for all record changes. Never put a service-role key in browser code, Git, or Vercel client variables.
+- Dashboard, event, result, milestone, and scorecard reads are public by user request. Keep source review and data-quality tables private; require authentication and the Quiver admin allowlist for record changes. The dedicated event-type control may be used by Organisers and Data Mages only; it cannot edit other fields. Never put a service-role key in browser code, Git, or Vercel client variables.
 - Mark milestone results provisional until the club validates the corresponding rule and evidence.

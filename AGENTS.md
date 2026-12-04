@@ -1,5 +1,7 @@
 # Quiver repo guidance
 
+For current production counts, year-by-year archive coverage and open work, use [docs/CURRENT_STATUS_20261204.md](docs/CURRENT_STATUS_20261204.md) and [docs/HANDOVER.md](docs/HANDOVER.md). Dated audit notes are evidence of their own checkpoint, not current backlog.
+
 - This is a new codebase. Do not edit or deploy the existing `swfa-club-dashboard` repository as part of work here.
 - Keep member data, workbook files, generated IDs/registers, exports, and source captures outside Git. `.private-data/` is ignored intentionally.
 - Preserve the supplied original member names, results URLs, scorecard URLs, and source provenance when transforming data.

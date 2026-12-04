@@ -1,5 +1,7 @@
 # Quiver roadmap
 
+> **Current source of truth:** [Quiver current status, checked 4 December 2026](CURRENT_STATUS_20261204.md). The live event archive contains records for every year from 2014 through 2026 (376 events total). Historical-year availability is not a pending bulk-capture task; per-field evidence review and product backlog items below remain open.
+
 Audited 3 December 2026 against production main `37a6ec1068dfa8897b7c2a35d4996abb4a6f7ce4` (PR #26) and production. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
 
 **Code present is not the same as a working live feature.** Earlier checked lists described branch implementation and overstated product completion. Their original text is retained as [historical notes](archive/DATA_INTELLIGENCE_ROADMAP_20261130.md). This page supersedes their completion and rollout claims.

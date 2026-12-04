@@ -1,6 +1,6 @@
 # Quiver implementation handover
 
-Updated 4 December 2026, Sydney (evening). Start here, then read DATA_INTELLIGENCE_ROADMAP.md, QUIVER_FULL_IMPLEMENTATION_PLAN.md and METRIC_DEPENDENCY_ARCHITECTURE.md. Read current GitHub main before editing; this handover is a checkpoint, not permission to overwrite newer work.
+Updated 4 December 2026, Sydney (evening). Start here, then read [current status](CURRENT_STATUS_20261204.md), DATA_INTELLIGENCE_ROADMAP.md, QUIVER_FULL_IMPLEMENTATION_PLAN.md and METRIC_DEPENDENCY_ARCHITECTURE.md. Read current GitHub main before editing; dated checkpoints below are evidence, not current instructions. The current status and the latest production checkpoint supersede older task lists in this file.
 
 ## Automatic importer status (4 December 2026)
 
@@ -32,7 +32,7 @@ Updated 4 December 2026, Sydney (evening). Start here, then read DATA_INTELLIGEN
 
 ## Open evidence and concrete next tasks
 
-### Local continuation checkpoint - 3 December 2026
+### Historical local continuation checkpoint — 3 December 2026 (superseded by the 4 December production checkpoint)
 
 Implemented a read-only captured-heading aggregation proposal command and reviewed apply integration on `codex/event-heading-replay-20261203`; see [replay instructions](EVENT_SOURCE_REPLAY.md). It aggregates stored result source headings, retains manual overrides, keeps unknown/mixed types explicit, deduplicates source lists and records contributing result IDs. Existing event edits stop stale proposals; new-row collisions are skipped. All 123 Node tests passed (seven added). No migration is needed. Production replay, signed-in saves and source/export parity remain unverified: this local session has no configured Quiver/Supabase credentials. Regenerate after concurrent importer/enrichment activity; source reads are not a database snapshot. The app project/attachment tools returned errors, so checkout attachment could not be confirmed. A fresh Git checkout is at `C:\workspace\quiver-continuation-20261203`; current main remains authoritative.
 

@@ -9,10 +9,9 @@
 
 import { clean, dataRows, headerRow, parseHtml, rowTexts } from './html.mjs';
 
-/** "SWFA 42 - Non League" → non_league; "SWFA League 42" → league; anything else → null (unknown). */
+/** The club rule: titles containing “non-league” or “non league” are non-league; all other titles default to league. */
 export function shootTypeFromTitle(text) {
-  const t = String(text ?? '');
-  return /\bnon[\s-]*league\b/i.test(t) ? 'non_league' : /\bleague\b/i.test(t) ? 'league' : null;
+  return /\bnon(?:[ -]+)league\b/i.test(String(text ?? '')) ? 'non_league' : 'league';
 }
 
 export const RESULTS_PARSER_VERSION = 'quiver-results-2';

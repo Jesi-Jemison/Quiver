@@ -209,7 +209,9 @@ export function parseResultsPage(html, { sourceUrl = 'https://archersdiary.com/V
     body.forEach((row, i) => {
       const cells = rowTexts(row);
       if (cells.length !== headers.length) {
-        reviews.push({ code: 'result_row_width', tableIndex: table.index, rowIndex: i, detail: `${cells.length} cells for ${headers.length} headers` });
+        reviews.push({ code: 'result_row_width', tableIndex: table.index, rowIndex: i, detail: `${cells.length} cells for ${headers.length} headers`,
+          // Shape only (words become "w"), so a skipped row can be diagnosed without printing a name.
+          shape: cells.map(c => c.replace(/[A-Za-z][A-Za-z'’.-]*/g, 'w').slice(0, 24)), headers });
         return;
       }
       const parsed = readRow(classified.layout, cells, row.cells.flatMap(c => c.links.map(l => l.href)), sourceUrl);

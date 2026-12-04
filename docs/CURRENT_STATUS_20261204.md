@@ -34,7 +34,7 @@ The production handover records **5,017 results, 4,976 scorecards, 12,485 stages
 
 ### Current data handling
 
-- Public browsing of events, results, milestones and scorecards is enabled. Data changes and private source review remain restricted to Data Mages.
+- Public browsing of events, results, milestones and scorecards is enabled. The approved event-type control will be available to Organisers and Data Mages; other record changes and private source review remain restricted to Data Mages.
 - All 46 `quiver_*` tables have row-level security enabled. Staff export and write-gate denial checks passed for signed-out users and signed-in users without a staff role.
 - Member IDs are generated Quiver IDs, not official SWFA membership numbers. Member/source matching and milestone calculations remain provisional where the club has not verified the evidence or rule.
 - The production source updater is scheduled. The source workbook remains a dated snapshot; it is not the live feed.

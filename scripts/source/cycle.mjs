@@ -16,6 +16,8 @@ import { describeUpcomingStructure, parseUpcomingEvents } from './upcoming.mjs';
 
 export const CYCLE_VERSION = 'quiver-cycle-1';
 export const MAX_CHANGES = 3000;
+// The newest shoot plus five earlier ones (about six weeks): late scoresheets and corrections are still picked up.
+export const RECHECK_SHOOTS = 6;
 
 /** Additive operations only. Score/field changes to existing results become notices instead. */
 export function additiveOnly(ops, today) {
@@ -43,7 +45,7 @@ export async function runCycle({ session, records, today, rpc = null, apply = fa
   const upcoming = planUpcoming(register, records, { today });
   upcoming.source = { page: 'UpcomingEvents.aspx', sha256: sha256(registerHtml) };
   // 2. The newest results.
-  const latest = await checkLatest({ session, records, today, scorecards });
+  const latest = await checkLatest({ session, records, today, scorecards, count: RECHECK_SHOOTS });
 
   const plans = [{ name: 'register', plan: upcoming }, ...latest.checks.map(p => ({ name: `results ${p.role} ${p.date}`, plan: p }))];
   // Results first. An event's registered count from the register is skipped when the results step

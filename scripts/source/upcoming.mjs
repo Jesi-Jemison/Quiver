@@ -104,6 +104,28 @@ export function parseUpcomingEvents(html, { sourceUrl = 'https://archersdiary.co
     }
   }
 
+  // 1b. The live page is a list, not a table: each event is a block of text ("Event Info", the
+  // register link, title, date, optional closing date, notes) followed by its register table.
+  const enrolLinks = page.links.filter(l => enrolId(l.href) && !events.has(enrolId(l.href))).sort((a, b) => a.position - b.position);
+  const tablePositions = page.tables.map(t => t.position);
+  for (const [i, link] of enrolLinks.entries()) {
+    const id = enrolId(link.href);
+    if (events.has(id)) continue;
+    const end = Math.min(enrolLinks[i + 1]?.position ?? Infinity, tablePositions.find(p => p > link.position) ?? Infinity);
+    const block = page.texts.filter(t => t.position > link.position && t.position < end && t.text && !/^event info$/i.test(t.text)).map(t => t.text);
+    const rest = block[0] === link.text ? block.slice(1) : block;
+    const dates = rest.map(parseDate);
+    const firstDate = dates.findIndex(Boolean);
+    const date = firstDate >= 0 ? dates[firstDate] : null;
+    const closes = dates.filter(Boolean)[1] ?? null;
+    const notes = rest.filter((t, k) => !dates[k]).join(' ').trim() || null;
+    events.set(id, {
+      source: 'archersdiary', sourceEventId: id, enrolUrl: new URL(link.href, sourceUrl).href, title: link.text, date, closes, notes,
+      registered: null, placesLeft: null, entrants: null, linkPosition: link.position, nestedTables: []
+    });
+    if (!date) issues.push({ code: 'upcoming_date_unreadable', sourceEventId: id, detail: rest.join(' | ') });
+  }
+
   // 2. Register tables: nested in the event's cell, or the next ones after its link.
   const ordered = [...events.values()].sort((a, b) => a.linkPosition - b.linkPosition);
   for (const table of page.tables) {

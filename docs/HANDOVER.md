@@ -2,6 +2,14 @@
 
 Updated 3 December 2026, Sydney. Start here, then read DATA_INTELLIGENCE_ROADMAP.md, QUIVER_FULL_IMPLEMENTATION_PLAN.md and METRIC_DEPENDENCY_ARCHITECTURE.md. Read current GitHub main before editing; this handover is a checkpoint, not permission to overwrite newer work.
 
+## Automatic importer status (4 December 2026)
+
+- Source import (`.github/workflows/source-import.yml`, PR #23, merged) runs Thu/Fri/Sat 20:00, Sun 12:00 and Mon 18:00 Sydney. Secrets `QUIVER_BOT_EMAIL` / `QUIVER_BOT_PASSWORD` (a Data Mage account) are set; a manual apply run succeeded: 93 planned, 93 already present, 0 written, stopped null. The password was shared in chat: rotate it and update the secret.
+- Migration 0004 (registration entry details) is applied to production.
+- Fixed: the live UpcomingEvents.aspx is a list layout, not table rows; registers were previously dropped (`register_without_event`). Parser v2 handles it; register/results title matching ignores league wording. The scheduled cycle rechecks the six newest shoots and fetches missing scoresheets for all of them.
+- Not yet verified live after the parser fix: that the 06/12 register (SWFA 43) is recorded. Check the next Actions run report (`register` events, `review_codes`).
+- Other unmerged `codex/*`, `fix/*`, `feat/*`, `ui/*` branches and draft PR #28 were not merged; check each against main first.
+
 ## Verified release
 
 - Repository: Jesi-Jemison/Quiver (public). Production: https://swfa.jesicat.online.

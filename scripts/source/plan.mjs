@@ -59,6 +59,8 @@ export function dataQualityNotices(review, { event, listing }) {
 }
 
 const titleKey = t => String(t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// "SWFA 43 - Non League" and "SWFA League 43" are the same shoot: compare without the league wording.
+const coreKey = t => titleKey(t).replace(/\b(non|league)\b/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** Name index over member names, original names and every recorded result name. */
 export function memberIndex(quiver) {
@@ -100,6 +102,8 @@ export function matchEvent(quiver, { sourceEventId, date, title }) {
   const sameDay = quiver.events.filter(e => e.event_date === date);
   const sameName = sameDay.filter(e => titleKey(e.event_name) === titleKey(title));
   if (sameName.length === 1) return { event: sameName[0], method: 'date_and_name' };
+  const sameCore = sameDay.filter(e => coreKey(e.event_name) === coreKey(title));
+  if (sameCore.length === 1) return { event: sameCore[0], method: 'date_and_name' };
   if (sameDay.length === 1) return { event: sameDay[0], method: 'date_only', review: true };
   return { event: null, method: sameDay.length ? 'ambiguous_date' : 'not_in_quiver', review: true };
 }

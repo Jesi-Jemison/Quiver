@@ -16,6 +16,10 @@ on:
         description: 'Write the changes (otherwise check only)'
         type: boolean
         default: false
+      backfill:
+        description: 'Optional: comma-separated Archer''s Diary results ids of older shoots to fill in'
+        type: string
+        default: ''
   schedule:
     # GitHub cron is UTC and has no daylight saving, so each slot lists both possible UTC hours and the
     # first step lets only the hour that is really the Sydney slot continue.
@@ -56,7 +60,8 @@ jobs:
           QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
           QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
           APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+          BACKFILL: ${{ inputs.backfill }}
         run: |
           flag=""
           if [ "$APPLY" = "true" ] && [ -n "$QUIVER_BOT_EMAIL" ]; then flag="--apply"; else echo "Check only (apply is off or the automation account isn't set up)."; fi
-          node scripts/run_source_cycle.mjs $flag
+          node scripts/run_source_cycle.mjs $flag ${BACKFILL:+--backfill "$BACKFILL"}

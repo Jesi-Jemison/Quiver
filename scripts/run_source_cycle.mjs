@@ -15,7 +15,7 @@ import { Session } from './source/fetch.mjs';
 import { sydneyToday } from './source/dates.mjs';
 import { loadQuiver } from './source/quiver-data.mjs';
 
-const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, quiver: { type: 'string' }, today: { type: 'string' } } });
+const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, quiver: { type: 'string' }, today: { type: 'string' }, backfill: { type: 'string' } } });
 // Same public configuration the dashboard uses (scripts/check_hosted_source.mjs does the same).
 let url = process.env.SUPABASE_URL, anonKey = process.env.SUPABASE_ANON_KEY;
 if (!url || !anonKey) {
@@ -35,6 +35,6 @@ if (values.apply) {
   if (!email || !password) throw new Error('--apply needs QUIVER_BOT_EMAIL and QUIVER_BOT_PASSWORD (a dedicated Data Mage account).');
   rpc = await signIn({ url, anonKey, email, password });
 }
-const report = await runCycle({ session: new Session(), records, today: values.today ?? sydneyToday(), rpc, apply: values.apply, log: m => console.log(`  ${m}`) });
+const report = await runCycle({ session: new Session(), records, today: values.today ?? sydneyToday(), rpc, apply: values.apply, backfill: (values.backfill ?? '').split(',').map(x => x.trim()).filter(Boolean), log: m => console.log(`  ${m}`) });
 console.log(JSON.stringify(report, null, 2));
 if (report.stopped) { console.error(`Stopped: ${report.stopped.reason}`); process.exit(1); }

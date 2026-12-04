@@ -26,7 +26,7 @@ test('event target details preserve repeated-distance faces and restrict League 
  const h=harness();h.run('state.sourceFacts={events:{"test-event":{shoot_type:"non_league",source_shoot_type:"non_league"}},stages:{a:{event_key:"test-event",member_name:"Test Archer",card_id:"c",stage_index:1,distance_m:20,target_face_raw:"WA 122cm",end_count:5},b:{event_key:"test-event",member_name:"Test Archer",card_id:"c",stage_index:2,distance_m:20,target_face_raw:"WA 80cm",end_count:5}}};');
  const html=h.run('eventSourcePanel("test-event")');assert.match(html,/WA 122cm/);assert.match(html,/WA 80cm/);assert.doesNotMatch(html,/event-league-form/);
  h.run('state.isDataMage=true;state.session={user:{id:"fixture"}};state.data.localMode=false;');
- assert.match(h.run('eventSourcePanel("test-event")'),/Review event type change/);
+ assert.match(h.run('eventSourcePanel("test-event")'),/Save event type/);
 });
 test('Data intelligence opens bounded independent sections without loading whole historical tables',async()=>{
  const h=harness();vm.runInContext(fs.readFileSync(new URL('../intelligence-workspace.js',import.meta.url),'utf8'),h.ctx);

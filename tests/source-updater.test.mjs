@@ -319,7 +319,9 @@ test('a shoot type set by a Data Mage is kept; the source view is still recorded
   assert.deepEqual(tables.quiver_event_source_details[0].competition_divisions, ['DIV 1', 'DIV 2']);
   // Not overridden (matches the source): the results headings replace the register's guess.
   const fresh = { quiver_event_source_details: [{ event_key: 'k42', shoot_type: 'league', source_shoot_type: 'league', shoot_type_source: 'register title' }] };
-  await applyOperations(ops, fakeQuiver(fresh).rpc);
+  const freshPlan = planResults(parseResultsPage(finalResults()), { ...quiver(), eventSource: { k42: fresh.quiver_event_source_details[0] } },
+    { sourceEventId: LEAGUE_RESULTS_ID, date: '2026-11-29' }, { today: '2026-11-30' });
+  await applyOperations(buildOperations(freshPlan).filter(o => o.table === 'quiver_event_source_details'), fakeQuiver(fresh).rpc);
   assert.equal(fresh.quiver_event_source_details[0].shoot_type, 'non_league');
 });
 

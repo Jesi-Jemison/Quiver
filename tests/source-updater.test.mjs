@@ -11,6 +11,7 @@ import { parseScorecardHtml } from '../scripts/source/scorecard.mjs';
 import { applyOperations, buildOperations, registrationId } from '../scripts/source/apply.mjs';
 import { chooseLatest, parseEventResultsList } from '../scripts/source/listing.mjs';
 import { checkLatest } from '../scripts/source/latest.mjs';
+import { runCycle } from '../scripts/source/cycle.mjs';
 import {
   fakeDiary, scoresheet, eventResultsList, resultsPage, sessionHeading, SUNDAY_ENTRANTS, finalResults, handicapResults, LEAGUE_ID, LEAGUE_RESULTS_ID, preEventResults, sundayUpcoming, realShapeUpcoming, unknownLayoutResults, upcomingPage
 } from './fixtures/source-pages.mjs';
@@ -546,4 +547,9 @@ test('the real list-style register page (events as blocks, not table rows) is re
   assert.deepEqual(events.map(e => [e.title, e.date, e.entrants.length]), [['SWFA 43 - Non League', '2026-12-06', 2], ['SWFA 2026 Xmas Fun Shoot', '2026-12-20', 0]]);
   assert.equal(events[0].entrants[1].competition_division, 'DIV 2');
   assert.deepEqual(issues, []);
+});
+
+test('backfill: an id that is not a Quiver event is refused before anything is planned or written', async () => {
+  const { session } = fakeDiary({ 2026: SHIREWOOD_2026 });
+  await assert.rejects(runCycle({ session, records: quiver(), today: '2026-11-28', backfill: ['0aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'], log: () => {} }), /not a Quiver event/);
 });

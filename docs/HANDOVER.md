@@ -8,7 +8,9 @@ Updated 3 December 2026, Sydney. Start here, then read DATA_INTELLIGENCE_ROADMAP
 - Migration 0004 (registration entry details) is applied to production.
 - Fixed: the live UpcomingEvents.aspx is a list layout, not table rows; registers were previously dropped (`register_without_event`). Parser v2 handles it; register/results title matching ignores league wording. The scheduled cycle rechecks the six newest shoots and fetches missing scoresheets for all of them.
 - Not yet verified live after the parser fix: that the 06/12 register (SWFA 43) is recorded. Check the next Actions run report (`register` events, `review_codes`).
-- Other unmerged `codex/*`, `fix/*`, `feat/*`, `ui/*` branches and draft PR #28 were not merged; check each against main first.
+- Event source replay (4 Dec, read-only check against production): 376 events have results. 241 have captured result headings, all single-type, and every one already matches its event row (0 to fill, 0 disagreements, 0 mixed). 135 events (2014-2026, mostly 2020-2024) have no captured heading and stay unknown by design; none of their names say league or non-league. Nothing to apply; setting those 135 needs a Data Mage decision or another evidence source.
+- Old unrelated-history branches were deleted by the owner; only `main` and `feature/quiver-permissions-and-scorecard-ux` (unchecked, looks superseded) remain.
+- Other unmerged `codex/*, `fix/*`, `feat/*`, `ui/*` branches and draft PR #28 were not merged; check each against main first.
 
 ## Verified release
 

@@ -553,3 +553,12 @@ test('backfill: an id that is not a Quiver event is refused before anything is p
   const { session } = fakeDiary({ 2026: SHIREWOOD_2026 });
   await assert.rejects(runCycle({ session, records: quiver(), today: '2026-11-28', backfill: ['0aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'], log: () => {} }), /not a Quiver event/);
 });
+
+test('a distance that was not shot (one blank cell spanning three columns) does not make the row unreadable', () => {
+  const head = ['Archer','Gender','Club','Class','Division','Round','Dist 1','Score','Average','Dist 2','Score','Average','Total','Average','Rating','% GMB','Classification'];
+  const html = `<html><body><select id="ctl00_ddlClub" name="ctl00$ddlClub"><option value="1" selected>Shirewood Forest Archers</option></select><table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>
+    <tr><td>Fictional, Alex</td><td>M</td><td>Shirewood Forest Archers</td><td>Open</td><td>Recurve</td><td>AA 20/40</td><td>20m</td><td>250</td><td>8.33</td><td colspan="3"></td><td>250</td><td>8.33</td><td>30.1</td><td>40.2</td><td></td></tr></table></body></html>`;
+  const parsed = parseResultsPage(html, { sourceUrl: 'https://archersdiary.com/ViewResults.aspx?id=0aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' });
+  assert.equal(parsed.reviews.filter(r => r.code === 'result_row_width').length, 0);
+  assert.equal(parsed.tables[0].rows.length, 1);
+});

@@ -207,7 +207,12 @@ export function parseResultsPage(html, { sourceUrl = 'https://archersdiary.com/V
     }
     const rows = [];
     body.forEach((row, i) => {
-      const cells = rowTexts(row);
+      let cells = rowTexts(row);
+      if (cells.length !== headers.length) {
+        // A distance that wasn't shot is drawn as one cell spanning its Dist/Score/Average columns.
+        const spanned = row.cells.flatMap(c => [clean(c.text), ...Array(Math.max(0, (Number(c.attrs?.colspan) || 1) - 1)).fill('')]);
+        if (spanned.length === headers.length) cells = spanned;
+      }
       if (cells.length !== headers.length) {
         reviews.push({ code: 'result_row_width', tableIndex: table.index, rowIndex: i, 
           // Shape only (words become "w"), so a skipped row can be diagnosed without printing a name.

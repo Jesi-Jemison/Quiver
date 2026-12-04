@@ -340,7 +340,6 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map(),
     const types = [...new Set(sessions.map(x => x.source_shoot_type).filter(Boolean))];
     const sourceType = types.length === 1 ? types[0] : types.length > 1 ? 'mixed' : null;
     const sourceTitles = [...new Set(sessions.map(x => x.event_title).filter(Boolean))];
-    const title = sourceTitles[0] || event.event_name || listing.title;
     const titlePool = [...sourceTitles, event.event_name, listing.title].filter(Boolean);
     const selectedType = titlePool.some(value => shootTypeFromTitle(value) === 'non_league') ? 'non_league' : 'league';
     const saved = quiver.eventSource?.[event.event_key];

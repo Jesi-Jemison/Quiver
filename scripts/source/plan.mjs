@@ -34,8 +34,8 @@ export function newMemberNumber(name, used) {
   return number;
 }
 
-/** Manual event-type selections are sticky; source/default classifications can be refreshed. */
-export const shootTypeOverridden = saved => Boolean(saved?.manual_override || ['Data Mage', 'Manual event list'].includes(saved?.shoot_type_source));
+/** Manual selections are sticky; legacy source disagreements remain overrides, but defaults over missing evidence do not. */
+export const shootTypeOverridden = saved => Boolean(saved?.manual_override || ['Data Mage', 'Manual event list'].includes(saved?.shoot_type_source) || (saved?.shoot_type && saved?.source_shoot_type && saved.shoot_type !== saved.source_shoot_type));
 
 const ISSUE_LABELS = {
   new_archer: 'New archer from Archer\'s Diary', archer_ambiguous: 'Archer name matches several members',

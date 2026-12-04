@@ -1,4 +1,4 @@
-// Replay captured result facts; event names are deliberately not evidence.
+// Replay captured result facts and apply the approved event-title classification rule.
 import { shootTypeOverridden } from './plan.mjs';
 
 export const EVENT_AGGREGATION_VERSION = 'quiver-event-aggregation-1';

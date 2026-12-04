@@ -1,6 +1,6 @@
 # Quiver current status
 
-**Checked:** 4 December 2026, Australia/Sydney  
+**Checked:** 5 December 2026, Australia/Sydney  
 **Production:** [swfa.jesicat.online](https://swfa.jesicat.online)  
 **Repository:** [Jesi-Jemison/Quiver](https://github.com/Jesi-Jemison/Quiver)  
 **This file is the current status index.** Dated reports below are retained as evidence of the state at the time they were written. When they conflict with this checkpoint or the current handover, use this checkpoint.
@@ -45,7 +45,7 @@ The production handover records **5,017 results, 4,976 scorecards, 12,485 stages
 
 1. **Review source/data-quality items:** 817 “Ends need review” rows; one incomplete 29 November scorecard; one new archer; one unknown result layout; one session/round mismatch; and 14 award-history identity matches still needing confirmation. Review the 2016 cards with 18 stages whose source omits target type; do not infer a face type.
 2. **Clear the 26 stale “Unmatched scorecard” notices** in Data Mage. Their missing result rows were backfilled on 4 December; verify the records before clearing the old issue rows.
-3. **Resolve 135 unknown League/Non League event labels.** A read-only source replay found 241 headings that agree with the event records and 135 events with no captured heading. Keep those unknown until a Data Mage decision or source evidence supports a value.
+3. **Resolve 135 unknown League/Non League event labels.** The 135 unresolved events do have stored source titles and session headings. A fresh read-only production check found that none of those captured strings explicitly says “League” or “Non League”; the headings identify rounds/divisions or practice/special sessions but do not settle the field. Keep the values unknown until a Data Mage decision or stronger source evidence supports a value. The other 241 captured classifications agree with their event records.
 4. **Finish archive-wide, per-field QA.** The live site confirms year-level event/result coverage; it does not establish that every event field, scorecard, award, or source relationship has been reconciled.
 
 These are review and evidence gaps, not a remaining bulk capture of the 2014–2026 event archive.
@@ -53,7 +53,7 @@ These are review and evidence gaps, not a remaining bulk capture of the 2014–2
 ### Product and calculations
 
 1. **Complete the metric dependency and publication work (Q28/Q03).** Per-event and per-member completeness checks and the calculator publication pipeline remain unfinished; no sporting derived versions are published.
-2. **Build and verify the calculations:** comparable event ranks and ties, personal bests and improvement milestones, participation/streak awards, attendance denominators, annual standings, and the separate SWFA Rating policy. Do not present a preview or an unevaluated rule as an earned result.
+2. **Build and verify the calculations:** production has six registered metric definitions and 156 readiness evaluations, but zero published derived calculation versions. Attendance, milestone, SWFA Rating and Shirewood Ranking evaluations remain rule-pending; the current production blockers include no verified complete held-event calendar, no versioned milestone engine, and no approved/published ranking or rating calculation. Implement versioned event/member dependencies, calculation workers and publication before presenting ranks/ties, PBs, improvement, participation/streak awards or annual standings as earned results.
 3. **Complete the authorised export centre (Q08/Q09):** paginated CSV and all-time/date-range/per-event XLSX at separate table grains, with row-count and permission checks. The observed round and target CSVs are not a substitute.
 4. **Finish live reconciliation acceptance (Q06):** use controlled examples to verify assignment, save, reopen, correction, reversal and provenance.
 5. **Verify role-specific UX:** no Organiser role has been configured, and the signed-in dashboard has not been accepted for each role. Test both allowed actions and denials before enabling Organiser workflows.

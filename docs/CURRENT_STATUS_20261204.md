@@ -45,19 +45,20 @@ The production handover records **5,017 results, 4,976 scorecards, 12,485 stages
 
 1. **Review source/data-quality items:** 817 “Ends need review” rows; one incomplete 29 November scorecard; one new archer; one unknown result layout; one session/round mismatch; and 14 award-history identity matches still needing confirmation. Review the 2016 cards with 18 stages whose source omits target type; do not infer a face type.
 2. **Clear the 26 stale “Unmatched scorecard” notices** in Data Mage. Their missing result rows were backfilled on 4 December; verify the records before clearing the old issue rows.
-3. **Resolve 135 unknown League/Non League event labels.** The 135 unresolved events do have stored source titles and session headings. A fresh read-only production check found that none of those captured strings explicitly says “League” or “Non League”; the headings identify rounds/divisions or practice/special sessions but do not settle the field. Keep the values unknown until a Data Mage decision or stronger source evidence supports a value. The other 241 captured classifications agree with their event records.
+3. **Apply the approved event-type rule.** The 135 rows were unknown in the 5 December production check. The user has now approved League as the default and Non League when the event title contains “non-league” or “non league”. A feature branch adds the backfill and an audited event-list toggle for Organisers/Data Mages; these changes are not live until the migration and site release are applied.
 4. **Finish archive-wide, per-field QA.** The live site confirms year-level event/result coverage; it does not establish that every event field, scorecard, award, or source relationship has been reconciled.
 
 These are review and evidence gaps, not a remaining bulk capture of the 2014–2026 event archive.
 
 ### Product and calculations
 
-1. **Complete the metric dependency and publication work (Q28/Q03).** Per-event and per-member completeness checks and the calculator publication pipeline remain unfinished; no sporting derived versions are published.
-2. **Build and verify the calculations:** production has six registered metric definitions and 156 readiness evaluations, but zero published derived calculation versions. Attendance, milestone, SWFA Rating and Shirewood Ranking evaluations remain rule-pending; the current production blockers include no verified complete held-event calendar, no versioned milestone engine, and no approved/published ranking or rating calculation. Implement versioned event/member dependencies, calculation workers and publication before presenting ranks/ties, PBs, improvement, participation/streak awards or annual standings as earned results.
-3. **Complete the authorised export centre (Q08/Q09):** paginated CSV and all-time/date-range/per-event XLSX at separate table grains, with row-count and permission checks. The observed round and target CSVs are not a substitute.
-4. **Finish live reconciliation acceptance (Q06):** use controlled examples to verify assignment, save, reopen, correction, reversal and provenance.
-5. **Verify role-specific UX:** no Organiser role has been configured, and the signed-in dashboard has not been accepted for each role. Test both allowed actions and denials before enabling Organiser workflows.
-6. **Review remaining member-facing presentation and signup flow** against Q21/Q24/Q25, including the expired/resend confirmation flow, filters, mobile views and saved changes.
+1. **Release the event type rule and controls (Q07).** Feature branch `feature/event-type-defaults-and-organizer-toggle` contains the title/default rule, production backfill migration and role-gated event-list editor. Apply the migration and release the site before describing the 135 labels as resolved.
+2. **Complete the metric dependency and publication work (Q28/Q03).** Per-event and per-member completeness checks and the calculator publication pipeline remain unfinished; no sporting derived versions are published.
+3. **Build and verify the calculations:** production has six registered metric definitions and 156 readiness evaluations, but zero published derived calculation versions. Attendance, milestone, SWFA Rating and Shirewood Ranking evaluations remain rule-pending; the current production blockers include no verified complete held-event calendar, no versioned milestone engine, and no approved/published ranking or rating calculation. Implement versioned event/member dependencies, calculation workers and publication before presenting ranks/ties, PBs, improvement, participation/streak awards or annual standings as earned results.
+4. **Complete the authorised export centre (Q08/Q09):** paginated CSV and all-time/date-range/per-event XLSX at separate table grains, with row-count and permission checks. The observed round and target CSVs are not a substitute.
+5. **Finish live reconciliation acceptance (Q06):** use controlled examples to verify assignment, save, reopen, correction, reversal and provenance.
+6. **Verify role-specific UX:** no Organiser role has been configured, and the signed-in dashboard has not been accepted for each role. Test both allowed actions and denials before enabling Organiser workflows.
+7. **Review remaining member-facing presentation and signup flow** against Q21/Q24/Q25, including the expired/resend confirmation flow, filters, mobile views and saved changes.
 
 ### Legacy source archive and retirement
 

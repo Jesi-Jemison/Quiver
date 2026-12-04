@@ -1,6 +1,21 @@
 import { readFile } from 'node:fs/promises';
 import { parsePage, digest } from './source-pipeline.mjs';
 const FACE = { '+': 122, '*': 80, '#': 60, '^': 40 };
+// Club outdoor definitions are versioned separately from observed results and
+// the broader supplied comparison table below.
+export async function clubOutdoorRounds() {
+  const source = JSON.parse(await readFile(new URL('../reference/swfa-outdoor-rounds-2022.json', import.meta.url), 'utf8'));
+  const names = new Set();
+  for (const round of source.rounds) {
+    if (names.has(round.round_name) || !round.blocks.length ||
+        round.blocks.reduce((n, block) => n + block.arrows, 0) !== round.arrows ||
+        round.maximum !== round.arrows * 10 ||
+        round.blocks.some(block => !Number.isInteger(block.distance_m) || ![40, 60, 80, 122].includes(block.face_diameter_cm)))
+      throw Error(`Invalid club outdoor round definition: ${round.round_name}`);
+    names.add(round.round_name);
+  }
+  return source.rounds;
+}
 export async function suppliedRounds() {
   const body = await readFile(new URL('../reference/target-rounds-supplied.html', import.meta.url), 'utf8');
   const table = parsePage(body, 'https://archersdiary.com/TargetRounds.aspx').tables[0];
@@ -37,3 +52,4 @@ export function stageObservations(stages) {
       face_diameter_cm: s.face_diameter_cm ?? null, fact_kind: s.fact_kind || 'observed' };
   });
 }
+

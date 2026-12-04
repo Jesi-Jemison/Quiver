@@ -344,8 +344,8 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map(),
     const selectedType = titlePool.some(value => shootTypeFromTitle(value) === 'non_league') ? 'non_league' : 'league';
     const saved = quiver.eventSource?.[event.event_key];
     const manual = shootTypeOverridden(saved);
-    if (manual && sourceType && saved.shoot_type !== selectedType) {
-      review.push({ code: 'shoot_type_changed', detail: `Captured title rule says ${selectedType}; manual selection ${saved.shoot_type} is kept` });
+    if (manual && sourceType && saved.shoot_type !== sourceType) {
+      review.push({ code: 'shoot_type_changed', detail: `Captured headings say ${sourceType}; manual selection ${saved.shoot_type} is kept` });
     }
     changes.push({ action: 'save_event_source', row: {
       event_key: event.event_key, source_shoot_type: sourceType,

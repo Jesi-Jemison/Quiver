@@ -2,7 +2,7 @@
 
 > **Current source of truth:** [Quiver current status, checked 5 December 2026](CURRENT_STATUS_20261204.md). The live event archive contains records for every year from 2014 through 2026 (376 events total). Historical-year availability is not a pending bulk-capture task; per-field evidence review and product backlog items below remain open.
 
-Audited 3 December 2026 against production main `37a6ec1068dfa8897b7c2a35d4996abb4a6f7ce4` (PR #26) and production. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
+Updated 5 December 2026 against production main `920310c5bb7744871606bb120edc5b5f27488b80` (PR #48) and production. Older audit sections explicitly retain their historical dates. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
 
 **Code present is not the same as a working live feature.** Earlier checked lists described branch implementation and overstated product completion. Their original text is retained as [historical notes](archive/DATA_INTELLIGENCE_ROADMAP_20261130.md). This page supersedes their completion and rollout claims.
 
@@ -72,11 +72,40 @@ The five systems are Native Archer's Diary metrics, SWFA Rating, **Shirewood Ran
 
 ## Calculation readiness audit (5 December 2026)
 
-Production contains 6 registered metric definitions and 156 readiness evaluations, with 0 published sporting derived versions. A read-only recalculation of stored result rows found 4,505 positive Attended rows, 512 Registered, did not attend rows, and 4,482 unique member/event attendance pairs. The existing legacy member summary counters differ from this recomputation for 13 lifetime attended-event values, 22 no-show values, and one each of first/last attended dates. All 13 stored lifetime counts are one higher than the distinct event-key recomputation; stored no-show counts are higher by 1 for 14 members, by 2 for 7 members and by 4 for 1 member. The same one member has a different stored first and last date. Row-level causes are not yet established. Do not patch these legacy counters in place: first establish the event/member dependency checks, discrepancy causes, and a versioned atomic publication path. The calculation backlog still has not been published. On 5 December, the signed-in Data Mage workspace dry-run hit a database statement timeout inside `quiver_reconciliation_rows()` while building full arrow reconciliation; the expanded milestone audit remained pending. The UI continued to show 8,600 queued jobs and 0 published versions. Split/optimize reconciliation and the report into bounded stages before retrying. No output from this run was published.
+Production has 6 registered metric definitions and 156 readiness evaluations: 25 ready, 27 missing evidence and 104 rule pending. There are 8,600 queued recalculation jobs and 0 published sporting derived versions.
+
+### Read-only attendance and milestone pass
+
+The stored results contain 5,017 rows: 4,505 positive Attended rows and 512 zero-score registrations. They resolve to 4,482 distinct member/event attended pairs. 202/217 members have at least one positive attended event; 15 have none.
+
+| Lifetime attended-event threshold | Members qualifying | Earliest crossing |
+| ---: | ---: | --- |
+| 1 | 202 | 27 Jul 2014 |
+| 5 | 121 | 14 Sep 2014 |
+| 10 | 90 | 23 Nov 2014 |
+| 25 | 53 | 17 May 2015 |
+| 50 | 35 | 2 Oct 2016 |
+| 100 | 7 | 6 Sep 2020 |
+| 200 | 1 | 22 Mar 2026 |
+| 300, 400, 500, 600, 700, 800, 1,000 | 0 | — |
+
+The separate five-League-shoot marker has 121 qualifying members; its earliest crossing is 14 Sep 2014 and the highest observed count is 224. The overall maximum is 225 distinct attended events for one member. These are read-only provisional counts from stored result rows, not saved milestone evidence, club-validated awards or published derived values.
+
+Existing legacy member summaries differ from recomputation for 13 lifetime counts, 22 no-show counts and one member's first/last attended date. All 13 stored lifetime counts are +1; stored no-show values are +1 for 14 members, +2 for 7 and +4 for 1. The row-level causes remain untraced; do not patch the old columns in place.
+
+### Reconciliation performance and current blocker
+
+PR #48 (`920310c5bb7744871606bb120edc5b5f27488b80`) replaces six-row-per-end lateral expansion with per-end arithmetic and passed CI, including SQL regression suites and importer end-to-end. Migration `20261204142129_optimize_quiver_reconciliation_rows` is applied to production. A direct post-migration reconciliation read completed with the same previous totals: 5,021 groups, 2,255 reconciled, 338,307 expanded verified arrow marks, 2,285,640 points, 0 unknown marks and 10,983 unverified ends. This output has a different grain from the public result-summary total of 337,077 arrows; reconcile that difference before presenting expanded totals publicly.
+
+The signed-in Data Mage “Generate dry-run report” still returns `canceling statement due to statement timeout`. The app did not produce a full dry-run or milestone audit; 8,600 jobs remain queued and no derived versions are published. The remaining blocker is the report's authenticated request staying within the 8-second database statement timeout, so split the report into bounded stages and retry each calculation family separately. No output from the failed run was published.
+
+### Publication safeguards
+
+Do not replace legacy summaries or publish sporting outputs until per-event/member dependencies, discrepancy causes, metric definitions, source/calculation version checks and atomic publication have passed. The held-event calendar is not verified complete; this blocks certified annual-attendance awards, not provisional progress counts. SWFA Rating coefficients and Shirewood Ranking policy are not approved/published; retain those systems as separate versions.
 
 ## Repository branch status (5 December 2026)
 
-There are no open PRs, but nine non-main remote branch references remain. The event-type branch was squash-merged in PR #47; the other branch file states are behind or superseded by main (round-definition code is present on main, and the old source-backfill branch retains the earlier unknown-title policy). No stale branch was deleted during this review.
+There are no open PRs. PR #47's event-type changes and PR #48's reconciliation optimization are merged; the PR #48 database migration is applied to production. Main is at `920310c5bb7744871606bb120edc5b5f27488b80` before this roadmap update. Ten non-main remote refs remain: the merged timeout-fix branch plus nine stale or superseded branches. Branch deletion is still open because this connected GitHub route has no delete-ref capability. No known required changes remain stranded in those branches.
 
 ## Calculation requirements
 

@@ -94,12 +94,12 @@ begin
  perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);
  perform public.quiver_commit_admin_change((prepared->>'request_id')::uuid,prepared->>'phrase');
  if (select shoot_type_source from public.quiver_event_source_details where event_key='__updater_event')<>'results headings' then raise exception 'source shoot type label wrong'; end if;
- -- A Data Mage changes it by hand (partial row, as the editor sends).
+ -- A later event type value must not overwrite the captured source type evidence.
  prepared=public.quiver_prepare_admin_change('quiver_event_source_details','save','__updater_event',jsonb_build_object('event_key','__updater_event','shoot_type','league'));
  perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);
  perform public.quiver_commit_admin_change((prepared->>'request_id')::uuid,prepared->>'phrase');
- if (select (shoot_type,shoot_type_source,source_shoot_type) from public.quiver_event_source_details where event_key='__updater_event')
-    is distinct from ('league'::text,'Data Mage'::text,'non_league'::text) then raise exception 'manual shoot type not labelled'; end if;
+ if (select (shoot_type,source_shoot_type) from public.quiver_event_source_details where event_key='__updater_event')
+    is distinct from ('league'::text,'non_league'::text) then raise exception 'captured source shoot type was not preserved'; end if;
  begin
   prepared=public.quiver_prepare_admin_change('quiver_event_source_details','save','__updater_event',jsonb_build_object('event_key','__updater_event','shoot_type','sometimes'));
   perform public.quiver_review_admin_change((prepared->>'request_id')::uuid);

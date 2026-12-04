@@ -1,0 +1,42 @@
+name: Reviewed event source replay
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Apply the previously reviewed proposal'
+        type: boolean
+        default: false
+      expected_sha256:
+        description: 'Exact proposal SHA256 from a preview run (required for apply)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quiver-reviewed-source-replay
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+      - name: Preview or apply exact reviewed event proposal
+        env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+          EXPECTED_PROPOSAL_SHA256: ${{ inputs.expected_sha256 }}
+          APPLY: ${{ inputs.apply }}
+        run: |
+          if [ "$APPLY" = true ]; then
+            node scripts/replay_event_sources.mjs --apply
+          else
+            node scripts/replay_event_sources.mjs
+          fi
+

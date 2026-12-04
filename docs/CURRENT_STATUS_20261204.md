@@ -1,0 +1,78 @@
+# Quiver current status
+
+**Checked:** 4 December 2026, Australia/Sydney  
+**Production:** [swfa.jesicat.online](https://swfa.jesicat.online)  
+**Repository:** [Jesi-Jemison/Quiver](https://github.com/Jesi-Jemison/Quiver)  
+**This file is the current status index.** Dated reports below are retained as evidence of the state at the time they were written. When they conflict with this checkpoint or the current handover, use this checkpoint.
+
+## What is already in production
+
+### All-year event and result archive
+
+The live event archive was checked directly on 4 December. Its year filter contains every year from 2014 through 2026, and the archive contains 376 recorded events:
+
+| Year | Events |
+| --- | ---: |
+| 2014 | 17 |
+| 2015 | 35 |
+| 2016 | 30 |
+| 2017 | 25 |
+| 2018 | 25 |
+| 2019 | 34 |
+| 2020 | 26 |
+| 2021 | 16 |
+| 2022 | 13 |
+| 2023 | 32 |
+| 2024 | 37 |
+| 2025 | 43 |
+| 2026 | 43 |
+| **Total** | **376** |
+
+This confirms visible event coverage for all 13 years; it does not certify that every source field, award identity, event classification, or arrow has complete evidence.
+
+The production handover records **5,017 results, 4,976 scorecards, 12,485 stages, 75,108 ends, 378 event rows and 217 members**. The event-row count includes two future events; 376 events have results. Imported result coverage is through 29 November 2026. The scheduled source importer is active, and the latest manual apply was an unchanged replay (93 planned, 93 already present, 0 written).
+
+### Current data handling
+
+- Public browsing of events, results, milestones and scorecards is enabled. Data changes and private source review remain restricted to Data Mages.
+- All 46 `quiver_*` tables have row-level security enabled. Staff export and write-gate denial checks passed for signed-out users and signed-in users without a staff role.
+- Member IDs are generated Quiver IDs, not official SWFA membership numbers. Member/source matching and milestone calculations remain provisional where the club has not verified the evidence or rule.
+- The production source updater is scheduled. The source workbook remains a dated snapshot; it is not the live feed.
+
+## What is actually outstanding
+
+### Data review and coverage
+
+1. **Review source/data-quality items:** 817 “Ends need review” rows; one incomplete 29 November scorecard; one new archer; one unknown result layout; one session/round mismatch; and 14 award-history identity matches still needing confirmation. Review the 2016 cards with 18 stages whose source omits target type; do not infer a face type.
+2. **Clear the 26 stale “Unmatched scorecard” notices** in Data Mage. Their missing result rows were backfilled on 4 December; verify the records before clearing the old issue rows.
+3. **Resolve 135 unknown League/Non League event labels.** A read-only source replay found 241 headings that agree with the event records and 135 events with no captured heading. Keep those unknown until a Data Mage decision or source evidence supports a value.
+4. **Finish archive-wide, per-field QA.** The live site confirms year-level event/result coverage; it does not establish that every event field, scorecard, award, or source relationship has been reconciled.
+
+These are review and evidence gaps, not a remaining bulk capture of the 2014–2026 event archive.
+
+### Product and calculations
+
+1. **Complete the metric dependency and publication work (Q28/Q03).** Per-event and per-member completeness checks and the calculator publication pipeline remain unfinished; no sporting derived versions are published.
+2. **Build and verify the calculations:** comparable event ranks and ties, personal bests and improvement milestones, participation/streak awards, attendance denominators, annual standings, and the separate SWFA Rating policy. Do not present a preview or an unevaluated rule as an earned result.
+3. **Complete the authorised export centre (Q08/Q09):** paginated CSV and all-time/date-range/per-event XLSX at separate table grains, with row-count and permission checks. The observed round and target CSVs are not a substitute.
+4. **Finish live reconciliation acceptance (Q06):** use controlled examples to verify assignment, save, reopen, correction, reversal and provenance.
+5. **Verify role-specific UX:** no Organiser role has been configured, and the signed-in dashboard has not been accepted for each role. Test both allowed actions and denials before enabling Organiser workflows.
+6. **Review remaining member-facing presentation and signup flow** against Q21/Q24/Q25, including the expired/resend confirmation flow, filters, mobile views and saved changes.
+
+### Legacy source archive and retirement
+
+The old private `swfa-club-dashboard` repository and its annual workbooks are a separate source-evidence archive. Keep them private and do not delete them yet. The exact source ZIP has been uploaded to owner-only Drive and its reported checksum matches the local archive, but a fresh recovery download has not been verified. The five open PRs in that archived repository (#46 and #58–#61) still need a disposition. Track this gate in [the legacy source inventory](LEGACY_SOURCE_INVENTORY.md) and [issue #45](https://github.com/Jesi-Jemison/Quiver/issues/45).
+
+## Operational follow-up
+
+- Rotate the Data Mage bot password that was shared in chat and replace the repository secret.
+- Keep the scheduled source importer and on-demand historical infill as separate operations. The current production schedule is active; the requested latest-three check/proposal/recalculation/publication workflow is not yet complete end to end.
+- Preserve private source captures, member exports, credentials and identity review details outside Git.
+
+## Current references
+
+- [Implementation handover](HANDOVER.md) — production counts, recent actions, current next steps.
+- [Data intelligence roadmap](DATA_INTELLIGENCE_ROADMAP.md) — prioritised feature backlog.
+- [Full implementation plan](QUIVER_FULL_IMPLEMENTATION_PLAN.md) — requirements and acceptance criteria.
+- [Legacy source inventory](LEGACY_SOURCE_INVENTORY.md) — archive preservation and retirement gates.
+

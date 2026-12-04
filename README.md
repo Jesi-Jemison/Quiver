@@ -1,6 +1,6 @@
 # Quiver
 
-Quiver is the production SWFA club dashboard at https://swfa.jesicat.online, deployed from main. Imported result coverage is through **29 November 2026**. Members, Organisers and Data Mages have distinct access; consequential data administration remains Data Mage-only.
+Quiver is the production SWFA club dashboard at https://swfa.jesicat.online, deployed from main. Imported result coverage is through **29 November 2026**. The live archive shows all 13 years, 2014–2026, with 376 recorded events. See [current status and outstanding work](docs/CURRENT_STATUS_20261204.md). Members, Organisers and Data Mages have distinct access; consequential data administration remains Data Mage-only.
 
 The [SWFA outdoor rounds list](docs/SWFA_OUTDOOR_ROUNDS.md) and [machine-readable 2022 club reference](reference/swfa-outdoor-rounds-2022.json) define the 38 named outdoor target variants supplied by The Ridge. Captured event and scorecard stages remain the source of truth for actual shooting. The older `reference/target-rounds-supplied.html` is comparison evidence for other variants.
 

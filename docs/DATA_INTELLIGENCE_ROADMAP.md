@@ -55,7 +55,7 @@ P0 restores usable access and trustworthy display. P1 completes requested core w
 | Q20 | P2 | Annual attendance/placing points, configured degradation, minimum 50% attendance for records and year-locked standings | Requirements/preview only; separate from source Rating and NRL | G/H |
 | Q21 | P1 | Quiver confirmation subject/body/sender, signup inbox/junk/Supabase guidance, resend and expired-link UX | Signup now names Quiver and explains inbox/junk/spam and Supabase sender; SMTP/templates/resend/expiry remain open | A/C |
 | Q22 | P1 | Latest-three completed events on demand/Sunday; private proposal, reviewed apply, recalc/publication | Read-only hosted checks work; full production sync missing | H |
-| Q23 | P1 | Historical and full-2026 reconciliation, bounded backfill/recovery and per-field coverage | Latest event verified; archive-wide QA unfinished | H |
+| Q23 | P1 | Historical and full-2026 reconciliation, bounded backfill/recovery and per-field coverage | Live archive has 376 events across all years 2014–2026; archive-wide, per-field evidence QA and missing-source review remain open. Do not treat the year archive itself as absent. | H |
 | Q24 | P2 | Home/chart/icon/mobile/calendar/milestone presentation and persisted-save QA | Earlier patches need live acceptance and remaining fixes | Across slices |
 | Q25 | P1 | Member filters/cards/sorts, recent profile and all-time baseline, claims/avatars | Existing implementation needs live acceptance and outstanding fixes | Across slices |
 | Q26 | P1 | Role checks for new admin/export/calculation flows, private evidence and account data, hosted signed-in saves | Foundations exist; each new flow needs success/denial tests | Every slice |

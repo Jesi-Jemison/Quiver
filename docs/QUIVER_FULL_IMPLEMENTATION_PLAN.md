@@ -1,6 +1,6 @@
 # Quiver full implementation plan
 
-Updated 3 December 2026. Product requirements from the owner's screenshots and feedback, checked against production main `37a6ec1068dfa8897b7c2a35d4996abb4a6f7ce4` (PR #26) and the live database. This is a plan, not a claim that the features below have shipped. The live status and ordered backlog are in [the roadmap](DATA_INTELLIGENCE_ROADMAP.md).
+Updated 4 December 2026. The live site has event records in every year from 2014 through 2026; see [current status](CURRENT_STATUS_20261204.md). Historical data presence does not certify per-field source, scorecard, award, or calculation completeness. Product requirements from the owner's screenshots and feedback, checked against production main `37a6ec1068dfa8897b7c2a35d4996abb4a6f7ce4` (PR #26) and the live database. This is a plan, not a claim that the features below have shipped. The live status and ordered backlog are in [the roadmap](DATA_INTELLIGENCE_ROADMAP.md).
 
 ## 1. What the audit establishes
 

@@ -249,7 +249,7 @@ function archersDiaryIcon(value,label="Open Archer’s Diary source") {
 function eventCardIconKey() {
   return `<div class="event-icon-key"><span>${participationIcon("registered")} Registered</span><span>${participationIcon("attended")} Attended</span><span>${archersDiaryMark()} Archer’s Diary source</span></div>`;
 }
-function canEditEventTypes(){return Boolean(state.session&&!state.data?.localMode&&["organizer","data_mage"].includes(state.currentRole));}
+function canEditEventTypes(){return Boolean(state.session&&!state.data?.localMode&&(state.isDataMage||state.currentRole==="organizer"||state.currentRole==="data_mage"));}
 function eventTypeName(value){return value==="non_league"?"Non League":"League";}
 function eventTypeControl(event) {
   const value=state.eventTypes?.[event.event_key]?.shoot_type==="non_league"?"non_league":"league";

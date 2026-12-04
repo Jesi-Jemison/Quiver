@@ -1,0 +1,794 @@
+{
+  "title": "SWFA outdoor target rounds, The Ridge, January 2022",
+  "authority": "versioned club reference; observed event stages take precedence",
+  "rounds": [
+    {
+      "round_name": "WA70/1440",
+      "arrows": 144,
+      "maximum": 1440,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 70,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 60,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 50,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 30,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "WA60/1440",
+      "arrows": 144,
+      "maximum": 1440,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 60,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 40,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 30,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "AA50/1440",
+      "arrows": 144,
+      "maximum": 1440,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 30,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 20,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "AA40/1440",
+      "arrows": 144,
+      "maximum": 1440,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 30,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 30,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 20,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Horsham",
+      "arrows": 144,
+      "maximum": 1440,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 35,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 30,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 25,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "VI Outdoor",
+      "arrows": 144,
+      "maximum": 1440,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 20,
+          "face_diameter_cm": 60
+        },
+        {
+          "arrows": 36,
+          "distance_m": 20,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 20,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 20,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Sydney",
+      "arrows": 120,
+      "maximum": 1200,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 70,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 60,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Intermediate Sydney",
+      "arrows": 120,
+      "maximum": 1200,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 30,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 20,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Brisbane",
+      "arrows": 120,
+      "maximum": 1200,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 70,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 60,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 50,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 30,
+          "distance_m": 40,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Adelaide",
+      "arrows": 120,
+      "maximum": 1200,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 60,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 40,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 30,
+          "distance_m": 30,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Short Adelaide",
+      "arrows": 120,
+      "maximum": 1200,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 30,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 30,
+          "distance_m": 20,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Junior Adelaide",
+      "arrows": 120,
+      "maximum": 1200,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 35,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 30,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 25,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 30,
+          "distance_m": 20,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Perth",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 70,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 60,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "WA60/900",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 60,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Short Canberra",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 30,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Junior Canberra",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 30,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 20,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Golden Gong",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 30,
+          "distance_m": 30,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 25,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 30,
+          "distance_m": 20,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Victoria",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 90,
+          "distance_m": 70,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Grange",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 90,
+          "distance_m": 60,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Melbourne",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 90,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Darwin",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 90,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Geelong",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 90,
+          "distance_m": 30,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Newcastle",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 90,
+          "distance_m": 20,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Holt",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 90,
+          "distance_m": 50,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Samford",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 90,
+          "distance_m": 40,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Drake",
+      "arrows": 90,
+      "maximum": 900,
+      "blocks": [
+        {
+          "arrows": 90,
+          "distance_m": 25,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Townsville",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 70,
+          "face_diameter_cm": 122
+        },
+        {
+          "arrows": 36,
+          "distance_m": 60,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Launceston",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 50,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 30,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Shire",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 50,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 40,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Short Shire",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 40,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 25,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "Junior Shire",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 36,
+          "distance_m": 25,
+          "face_diameter_cm": 80
+        },
+        {
+          "arrows": 36,
+          "distance_m": 20,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "WA70/720",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 72,
+          "distance_m": 70,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "WA60/720",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 72,
+          "distance_m": 60,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "WA50/720",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 72,
+          "distance_m": 50,
+          "face_diameter_cm": 80
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "AA50/720",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 72,
+          "distance_m": 50,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "AA40/720",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 72,
+          "distance_m": 40,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "AA30/720",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 72,
+          "distance_m": 30,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    },
+    {
+      "round_name": "AA20/720",
+      "arrows": 72,
+      "maximum": 720,
+      "blocks": [
+        {
+          "arrows": 72,
+          "distance_m": 20,
+          "face_diameter_cm": 122
+        }
+      ],
+      "reference_version": "SWFA The Ridge 2022-01",
+      "promotion": "club-reference-only"
+    }
+  ]
+}
+

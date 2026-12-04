@@ -2,7 +2,9 @@
 
 Quiver is the production SWFA club dashboard at https://swfa.jesicat.online, deployed from main. Imported result coverage is through **29 November 2026**. Members, Organisers and Data Mages have distinct access; consequential data administration remains Data Mage-only.
 
-The [SWFA outdoor rounds list](docs/SWFA_OUTDOOR_ROUNDS.md) and [machine-readable 2022 club reference](reference/swfa-outdoor-rounds-2022.json) define the 38 named outdoor target variants supplied by The Ridge. Captured event and scorecard stages remain the source of truth for actual shooting. The older `reference/target-rounds-supplied.html` is comparison evidence for other variants.\n\nStart with the [current roadmap](docs/DATA_INTELLIGENCE_ROADMAP.md) and [full implementation plan](docs/QUIVER_FULL_IMPLEMENTATION_PLAN.md). Historical implementation notes do not prove that each workflow works end to end. The latest event is imported; automatic source publication and complete milestone/ranking calculations remain open work.
+The [SWFA outdoor rounds list](docs/SWFA_OUTDOOR_ROUNDS.md) and [machine-readable 2022 club reference](reference/swfa-outdoor-rounds-2022.json) define the 38 named outdoor target variants supplied by The Ridge. Captured event and scorecard stages remain the source of truth for actual shooting. The older `reference/target-rounds-supplied.html` is comparison evidence for other variants.
+
+Start with the [current roadmap](docs/DATA_INTELLIGENCE_ROADMAP.md) and [full implementation plan](docs/QUIVER_FULL_IMPLEMENTATION_PLAN.md). Historical implementation notes do not prove that each workflow works end to end. The latest event is imported; automatic source publication and complete milestone/ranking calculations remain open work.
 
 The first build includes:
 

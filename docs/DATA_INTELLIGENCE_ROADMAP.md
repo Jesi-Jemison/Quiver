@@ -4,6 +4,10 @@ Audited 3 December 2026 against production main `37a6ec1068dfa8897b7c2a35d4996ab
 
 **Code present is not the same as a working live feature.** Earlier checked lists described branch implementation and overstated product completion. Their original text is retained as [historical notes](archive/DATA_INTELLIGENCE_ROADMAP_20261130.md). This page supersedes their completion and rollout claims.
 
+## Automatic importer (4 December 2026)
+
+Live and scheduled; additive-only writes through the reviewed Data Mage workflow. Rechecks six shoots, fetches missing scoresheets (stages, target faces, distances, ends), stores divisions, classification, handicap and rank, and records registered archers. Next: confirm the SWFA 43 register is recorded after the parser fix; per-field coverage audit against current metrics; notice review for provisional members.
+
 ## Verified baseline
 
 - One production main, with Claude's source updater and the scoring workspace merged. Public repo and hosted Actions work.

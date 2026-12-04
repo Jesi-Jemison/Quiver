@@ -48,9 +48,10 @@ export async function checkLatest({ session, records, today, count = 3, scorecar
     const html = await fetchResultsPage(session, listing.url);
     const parsed = parseResultsPage(html, { sourceUrl: listing.url });
     let plan = planResults(parsed, records, listing, { today, createMissingEvent: newest });
-    if (newest && scorecards) {
+    if (scorecards) {
+      // Every checked shoot: any scoresheet Quiver doesn't hold yet is fetched (late uploads), not just the newest's.
       const cards = await fetchMissingCards(session, plan, listing.url);
-      if (cards.size) plan = planResults(parsed, records, listing, { today, cards, createMissingEvent: true });
+      if (cards.size) plan = planResults(parsed, records, listing, { today, cards, createMissingEvent: newest });
     }
     plan.role = newest ? 'newest' : 'recheck';
     plan.source = { page: listing.url, sha256: sha256(html), list: 'EventResults.aspx' };

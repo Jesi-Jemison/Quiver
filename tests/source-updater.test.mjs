@@ -530,3 +530,20 @@ test('combined workbook URL cells are split without discarding original URL iden
 test('a historic diameter-only face preserves unknown type and No X without assuming WA',()=>{const p=parseScorecardHtml(scoresheet([[['10','9','8'],27,27]]).replace('WA 40cm (3 spot)','122cm No X'));assert.equal(p.stages[0].target.target_type,null);assert.equal(p.stages[0].target.face_cm,122);assert.equal(p.stages[0].target.face_variant,'No X');});
 
 test('an empty ranking-details modal is not an archer result table',()=>{const p=parseResultsPage('<table><tr><th>Date</th><th>Event Name</th><th>Score</th><th>Rating</th></tr></table>');assert.equal(p.tables.length,0);assert.equal(p.reviews.length,0);});
+
+test('the real list-style register page (events as blocks, not table rows) is read', () => {
+  const g1 = '09f1a188-7a03-4c11-8d5e-0123456789ab', g2 = '19f1a188-7a03-4c11-8d5e-0123456789ab';
+  const html = `<html><body>
+    <select id="ctl00_ddlClub" name="ctl00$ddlClub"><option value="1" selected>Shirewood Forest Archers</option></select>
+    <div>Event</div><div>Date</div><div>Closes</div><div>Notes</div><div>Registered Archers</div>
+    <div><span>Event Info</span><a href="EventEnrol.aspx?id=${g1}">SWFA 43 - Non League</a><span>SWFA 43 - Non League</span><span>06/12/2026</span><span>Club event</span>
+      <table id="ctl00_mainContent_ListView1_ctrl0_gridArchers"><tr><td>Flight: 1 - DIV 1 - Shire - Shire</td><td>Fictional, Alex</td></tr><tr><td>Flight: 2 - DIV 2 - Shire - Shire</td><td>Example, Sam</td></tr></table></div>
+    <div><span>Event Info</span><a href="EventEnrol.aspx?id=${g2}">SWFA 2026 Xmas Fun Shoot</a><span>SWFA 2026 Xmas Fun Shoot</span><span>20/12/2026</span><span>Club event</span>
+      <table id="ctl00_mainContent_ListView1_ctrl1_gridArchers"><tr><td>No registered archers...</td></tr></table></div>
+  </body></html>`;
+  const { events, issues } = parseUpcomingEvents(html);
+  assert.equal(events.length, 2);
+  assert.deepEqual(events.map(e => [e.title, e.date, e.entrants.length]), [['SWFA 43 - Non League', '2026-12-06', 2], ['SWFA 2026 Xmas Fun Shoot', '2026-12-20', 0]]);
+  assert.equal(events[0].entrants[1].competition_division, 'DIV 2');
+  assert.deepEqual(issues, []);
+});

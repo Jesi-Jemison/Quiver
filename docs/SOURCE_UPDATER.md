@@ -16,7 +16,7 @@ export SUPABASE_URL=...  SUPABASE_ANON_KEY=...
 # Who has registered for upcoming shoots (League 42, 43, Xmas Fun Shoot…)
 node scripts/check_source_updates.mjs upcoming
 
-# Find the newest results itself (no URL needed): the 3 newest shoots, newest in full
+# Find the newest results itself (no URL needed): the 6 newest shoots (about six weeks), scoresheets for all
 node scripts/check_source_updates.mjs latest
 
 # What one published results page would add or change
@@ -102,11 +102,11 @@ The first real test is a check on League 42's real results page, followed by a d
 
 ## Finding the newest results (`latest`)
 
-It opens `EventResults.aspx`, sets Country → Archery NSW → Shirewood Forest Archers → this year by postback, and refuses to continue unless the page confirms Shirewood. It takes the three newest shoots dated up to today (in early January it also reads last year). The **newest** is checked in full: scoresheets are fetched, and an event Quiver has never seen is added (same key scheme as the workbook import) with a notice. The other two are re-checked for late corrections only. Each gets its own private proposal; nothing is written until you apply one. Tested against a fake of the site's filter form. **The real page's field names are not confirmed**, so the first live run is the real test.
+It opens `EventResults.aspx`, sets Country → Archery NSW → Shirewood Forest Archers → this year by postback, and refuses to continue unless the page confirms Shirewood. It takes the newest shoots dated up to today (the scheduled cycle checks six, about six weeks; the `latest` command three) (in early January it also reads last year). Every checked shoot has any scoresheet Quiver lacks fetched (late uploads); the **newest** also adds an event Quiver has never seen (same key scheme as the workbook import) with a notice. Changed scores on existing results become notices, never overwrites. Each gets its own private proposal; nothing is written until you apply one. Tested against a fake of the site's filter form. The real filters were confirmed by live runs on 4 Dec 2026.
 
 ## Automatic schedule
 
-`scripts/run_source_cycle.mjs` is the whole job: it reads the register on UpcomingEvents.aspx and the three newest results from EventResults.aspx, then (with `--apply`) writes only **additive** changes through the reviewed Data Mage workflow:
+`scripts/run_source_cycle.mjs` is the whole job: it reads the register on UpcomingEvents.aspx and the six newest results from EventResults.aspx, then (with `--apply`) writes only **additive** changes through the reviewed Data Mage workflow:
 
 - A shoot that has entrants but isn't in Quiver yet is added, then its register is saved (flight and competition division per entrant).
 - New results, scorecards and ends are inserted. New archers become provisional members with a notice.
@@ -131,3 +131,10 @@ It opens `EventResults.aspx`, sets Country → Archery NSW → Shirewood Forest 
 
 1. **Website.** Show registrations, provisional members and shoot type to Data Mages. Public display waits on the club's decision.
 2. **Merging a provisional member** into an existing one is still a manual Database edit.
+
+## Live findings (4 Dec 2026)
+
+- Source import run with the dedicated Data Mage account succeeded; the three newest shoots (29/11, 22/11, 15/11) were already fully in Quiver (93 planned, 93 already present, 0 written).
+- The real UpcomingEvents.aspx is a **list** (`ListView1_ctrlN`): per event "Event Info", register link, title, date, notes, then a `gridArchers` table. The older table-row parser saw the registers but no events, so nothing was recorded (`register_without_event`). Parser v2 reads this layout (tested with a synthetic copy). Closing date and registered count are not on the page; the count comes from the list length.
+- Register titles can differ from results titles ("SWFA 43 - Non League" vs Quiver's "SWFA League 43"); matching ignores the words league/non and falls back to same-date with a review notice.
+- The cycle report now carries per-step review-code counts, each register event's match method, and, when no events can be read, a names-free description of the page layout.

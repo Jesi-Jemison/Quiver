@@ -147,3 +147,8 @@ PRs #30-#33 merged in order to main at `d05b2b2a67dbaac82a9f050f4c00fa1c413739a1
 ### Production schema checkpoint, 4 December 2026
 
 Migrations 0013-0016 and the follow-up staff export grant migration are applied. The normal isolated PostgreSQL chain and intelligence/RLS plus eight focused SQL regression files passed; 129 Node tests passed. Anonymous staff export execution is now denied in the production catalog. Public member Division projection returns 217 rows. Authenticated UI/export acceptance, the reviewed event-heading proposal, unmatched-source assignments and importer PR #23 remain open. See handover for exact release evidence and next action.
+
+
+### 4 December 2026 production acceptance and canonical references
+
+The reviewed event-heading replay is applied in production and its final preview shows zero changes for 376 covered events. The Data Mage export API passed a full paginated live read, second Events page, unique IDs/count checks and anonymous denial; workbook opening and ordinary role sessions remain to verify. [The 2022 SWFA outdoor round definitions](SWFA_OUTDOOR_ROUNDS.md) now have 38 named variants in a readable list and machine-readable club reference. Actual event stages retain precedence. The old quiver.jesicat.online URL redirects to production. The unused private repo cannot yet be deleted: 24 historical workbook/ZIP files and five open PRs require private archival and reconciliation. [Retirement gate and inventory](LEGACY_SOURCE_INVENTORY.md). Continue source preservation, importer comparison and staff-role/XLSX acceptance before broader metric phases.

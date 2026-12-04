@@ -64,7 +64,11 @@ These are review and evidence gaps, not a remaining bulk capture of the 2014–2
 
 The old private `swfa-club-dashboard` repository and its annual workbooks are a separate source-evidence archive. Keep them private and do not delete them yet. The exact source ZIP has been uploaded to owner-only Drive and its reported checksum matches the local archive, but a fresh recovery download has not been verified. The five open PRs in that archived repository (#46 and #58–#61) still need a disposition. Track this gate in [the legacy source inventory](LEGACY_SOURCE_INVENTORY.md) and [issue #45](https://github.com/Jesi-Jemison/Quiver/issues/45).
 
-## Branch status\n\nThere are no open pull requests. `main` has the event-type change from merged PR #47 and the current calculation notes. Nine non-main remote branch refs remain; their diffs are stale or superseded by newer main content, including the merged event-type feature branch. They have not been deleted, so the repository does not yet have a single-branch cleanup.\n\n## Operational follow-up
+## Branch status
+
+There are no open pull requests. `main` has the event-type change from merged PR #47 and the current calculation notes. Nine non-main remote branch refs remain; their diffs are stale or superseded by newer main content, including the merged event-type feature branch. They have not been deleted, so the repository does not yet have a single-branch cleanup.
+
+## Operational follow-up
 
 - Rotate the Data Mage bot password that was shared in chat and replace the repository secret.
 - Keep the scheduled source importer and on-demand historical infill as separate operations. The current production schedule is active; the requested latest-three check/proposal/recalculation/publication workflow is not yet complete end to end.

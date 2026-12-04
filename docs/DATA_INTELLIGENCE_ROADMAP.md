@@ -142,3 +142,8 @@ PR #33 adds migration 0016 for exact member-number precedence and canonical URL 
 ### Main merge checkpoint
 
 PRs #30-#33 merged in order to main at `d05b2b2a67dbaac82a9f050f4c00fa1c413739a1`. This is code delivery only. Production migrations 0013-0016, PR #27 source proposal replay, authenticated export and live parity checks remain pending. The targeted fixtures passed; historical standalone RLS regression remains failing. Next: investigate that fixture, apply authorised migrations, then verify live staff and public behaviour.
+
+
+### Production schema checkpoint, 4 December 2026
+
+Migrations 0013-0016 and the follow-up staff export grant migration are applied. The normal isolated PostgreSQL chain and intelligence/RLS plus eight focused SQL regression files passed; 129 Node tests passed. Anonymous staff export execution is now denied in the production catalog. Public member Division projection returns 217 rows. Authenticated UI/export acceptance, the reviewed event-heading proposal, unmatched-source assignments and importer PR #23 remain open. See handover for exact release evidence and next action.

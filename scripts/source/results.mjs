@@ -41,7 +41,7 @@ export function parseSessionHeading(texts) {
     competition_division: comma > 0 ? rest.slice(comma + 1).trim() || null : null,
     round_heading: round, date_text: date
   };
-  // "SWFA 42 - Non League" → non_league; "SWFA League 42" → league; otherwise unknown.
+  // A title with “non-league” or “non league” is Non League; other titles use the League default.
   session.source_shoot_type = shootTypeFromTitle(rest);
   const after = texts.slice(index + 1).map(t => t.text).join(' ');
   const pattern = new RegExp(`(${LABELS.map(l => l.replace(/[()]/g, '\\$&')).join('|')}):\\s*(.*?)(?=\\s*(?:${LABELS.map(l => l.replace(/[()]/g, '\\$&')).join('|')}):|$)`, 'g');

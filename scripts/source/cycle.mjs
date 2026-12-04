@@ -7,11 +7,13 @@
 // Any problem stops the run and leaves a notice; nothing is written when a limit is exceeded.
 
 import { buildOperations, applyOperations } from './apply.mjs';
-import { fetchUpcoming } from './fetch.mjs';
-import { checkLatest } from './latest.mjs';
+import { fetchResultsPage, fetchUpcoming, HOST } from './fetch.mjs';
+import { checkLatest, fetchMissingCards } from './latest.mjs';
+import { eventGuid } from './hash.mjs';
+import { parseResultsPage } from './results.mjs';
 import { sha256 } from './hash.mjs';
 import { CLUB } from './fetch.mjs';
-import { planUpcoming } from './plan.mjs';
+import { planResults, planUpcoming } from './plan.mjs';
 import { describeUpcomingStructure, parseUpcomingEvents } from './upcoming.mjs';
 
 export const CYCLE_VERSION = 'quiver-cycle-1';
@@ -34,7 +36,7 @@ export function additiveOnly(ops, today) {
   return { ops: [...kept, ...notices], held: notices.length };
 }
 
-export async function runCycle({ session, records, today, rpc = null, apply = false, scorecards = true, maxChanges = MAX_CHANGES, log = () => {} }) {
+export async function runCycle({ session, records, today, rpc = null, apply = false, scorecards = true, backfill = [], maxChanges = MAX_CHANGES, log = () => {} }) {
   const report = { cycle: CYCLE_VERSION, today, apply, steps: [], written: 0, held_for_review: 0, stopped: null };
 
   // 1. The register.
@@ -53,6 +55,22 @@ export async function runCycle({ session, records, today, rpc = null, apply = fa
   report.register = upcoming.events.map(e => ({ title: e.title, date: e.date, kind: e.kind, entrants: e.entrants?.length ?? 0,
     matched_by: e.event_match ?? null, in_quiver: Boolean(e.quiver_event_key) }));
   plans.push(plans.shift());
+  // Optional one-off backfill: older shoots (by Archer's Diary results id) that Quiver already has but
+  // may be missing result rows for. Same additive-only rules; unknown ids are refused.
+  for (const raw of backfill) {
+    const guid = eventGuid(raw);
+    const event = guid && records.events.find(e => eventGuid(e.event_id) === guid);
+    if (!event) throw new Error('Backfill: an event id is not a Quiver event; nothing recorded.');
+    const url = `${HOST}/ViewResults.aspx?id=0${guid}`;
+    const listing = { sourceEventId: guid, resultsId: `0${guid}`, title: event.event_name, date: event.event_date, url };
+    const parsed = parseResultsPage(await fetchResultsPage(session, url), { sourceUrl: url });
+    let plan = planResults(parsed, records, listing, { today });
+    if (scorecards) {
+      const cards = await fetchMissingCards(session, plan, url);
+      if (cards.size) plan = planResults(parsed, records, listing, { today, cards });
+    }
+    plans.push({ name: `backfill ${event.event_date}`, plan });
+  }
   let all = [];
   for (const { name, plan } of plans) {
     const touched = new Set(all.filter(o => o.table === 'quiver_events').map(o => o.key));
@@ -60,7 +78,8 @@ export async function runCycle({ session, records, today, rpc = null, apply = fa
     // Counts and codes only: never archer names. Event titles and dates are public club information.
     const codes = {};
     for (const r of plan.review ?? []) codes[r.code] = (codes[r.code] ?? 0) + 1;
-    report.steps.push({ name, planned: ops.length, held_for_review: held, review_items: plan.review?.length ?? 0, review_codes: codes });
+    report.steps.push({ name, planned: ops.length, held_for_review: held, review_items: plan.review?.length ?? 0, review_codes: codes,
+      ...(plan.review?.some(r => r.code === 'result_row_width') ? { skipped_row_shapes: plan.review.filter(r => r.code === 'result_row_width').slice(0, 4).map(r => r.detail) } : {}) });
     report.held_for_review += held;
     all = all.concat(ops);
   }

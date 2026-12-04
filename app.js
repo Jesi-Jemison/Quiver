@@ -9,7 +9,7 @@ const state = {
   selectedEvent: null, selectedCard: null, cardsLoaded: false, endsCache: new Map(),
   memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", milestoneLayout: "table", selectedMilestoneId: null, groupBy: "alphabetical", activeTrendPeriod: "yearly", resultSort:"first", navigationHistory:[], poppingHistory:false, darkMode:localStorage.getItem("quiverDarkMode")==="true", distributionView:"bars", eventLayout: "cards", resultLayout: prefersCardResults ? "cards" : "table", memberLayout: prefersCardResults ? "cards" : "table", showUpcoming: true, upcomingCollapsed: false, memberEventFilter: "attended", scorecardLayout: "card",
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
-  loadedViews: new Set(), loadedEventKeys: new Set(), loadedScorecardEvents: new Set(),
+  loadedViews: new Set(), loadedEventKeys: new Set(), loadedScorecardEvents: new Set(), eventTypes: {}, eventTypesLoaded: false,
   memberInsightsCache: null, memberPage: 1, memberGroupFields: [], memberDirectoryDivisions: null, memberDirectoryDivisionLoading: false,
 };
 let dashboardFiltersPinned = localStorage.getItem("quiverDashboardFiltersPinned") !== "false";
@@ -249,9 +249,16 @@ function archersDiaryIcon(value,label="Open Archer’s Diary source") {
 function eventCardIconKey() {
   return `<div class="event-icon-key"><span>${participationIcon("registered")} Registered</span><span>${participationIcon("attended")} Attended</span><span>${archersDiaryMark()} Archer’s Diary source</span></div>`;
 }
+function canEditEventTypes(){return Boolean(state.session&&!state.data?.localMode&&["organizer","data_mage"].includes(state.currentRole));}
+function eventTypeName(value){return value==="non_league"?"Non League":"League";}
+function eventTypeControl(event) {
+  const value=state.eventTypes?.[event.event_key]?.shoot_type==="non_league"?"non_league":"league";
+  if(!canEditEventTypes())return '<span class="event-type-chip" aria-label="Event type: '+eventTypeName(value)+'">'+eventTypeName(value)+'</span>';
+  return '<div class="event-type-editor" data-event-type-editor data-event="'+esc(event.event_key)+'"><label>Event type<select data-event-type-select aria-label="Event type for '+esc(event.event_name)+'"><option value="league" '+(value==="league"?"selected":"") +'>League</option><option value="non_league" '+(value==="non_league"?"selected":"") +'>Non League</option></select></label><button type="button" class="event-type-save" data-save-event-type data-event="'+esc(event.event_key)+'">Save</button></div>';
+}
 function eventListCard(event,upcoming=false) {
   const hasResults=Number(event.attended_count)>0||state.data.results.some(r=>r.event_key===event.event_key);
-  return `<article class="shoot-card" data-action="event" data-event="${esc(event.event_key)}"><div class="shoot-card-top"><span class="event-date-label">${dateLabel(event.event_date)}</span>${badge(upcoming?"Upcoming":hasResults?"Results recorded":"Awaiting results")}</div><h3>${esc(event.event_name)}</h3>${eventParticipation(event,upcoming,true)}<div class="shoot-card-actions">${upcoming||!hasResults?"":`<button type="button" class="source-link stored-link" data-action="event" data-event="${esc(event.event_key)}">Results</button>`}${archersDiaryIcon(event.results_url,upcoming?"Open event on Archer's Diary":"Open original results on Archer's Diary")}</div></article>`;
+  return `<article class="shoot-card" data-action="event" data-event="${esc(event.event_key)}"><div class="shoot-card-top"><span class="event-date-label">${dateLabel(event.event_date)}</span>${badge(upcoming?"Upcoming":hasResults?"Results recorded":"Awaiting results")}</div><h3>${esc(event.event_name)}</h3>${eventTypeControl(event)}${eventParticipation(event,upcoming,true)}<div class="shoot-card-actions">${upcoming||!hasResults?"":`<button type="button" class="source-link stored-link" data-action="event" data-event="${esc(event.event_key)}">Results</button>`}${archersDiaryIcon(event.results_url,upcoming?"Open event on Archer's Diary":"Open original results on Archer's Diary")}</div></article>`;
 }
 function activeCountAt(results, date) {
   const end = String(date || "").slice(0,10);
@@ -657,7 +664,24 @@ function trendSvg(rows) {
 function renderEventCollection(events,upcoming=false) {
   if(!events.length)return `<div class="empty-state">${upcoming?"No future events are included in the current snapshot.":"No events match these filters."}</div>`;
   if(state.eventLayout==="cards")return `<div class="shoot-grid">${events.map(event=>eventListCard(event,upcoming)).join("")}</div>`;
-  return `<div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Registered / attended</th><th>Source</th></tr></thead><tbody>${events.map(event=>`<tr class="clickable" data-action="event" data-event="${esc(event.event_key)}"><td>${dateLabel(event.event_date)}</td><td><span class="member-name">${esc(event.event_name)}</span></td><td>${eventParticipation(event,upcoming)}</td><td>${link(event.results_url,"Original source ↗")}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Type</th><th>Registered / attended</th><th>Source</th></tr></thead><tbody>${events.map(event=>`<tr class="clickable" data-action="event" data-event="${esc(event.event_key)}"><td>${dateLabel(event.event_date)}</td><td><span class="member-name">${esc(event.event_name)}</span></td><td>${eventTypeControl(event)}</td><td>${eventParticipation(event,upcoming)}</td><td>${link(event.results_url,"Original source ↗")}</td></tr>`).join("")}</tbody></table></div>`;
+}
+async function loadEventTypes(force=false){
+  if(state.data?.localMode||(!force&&state.eventTypesLoaded))return;
+  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_event_types",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
+  if(!response.ok)throw Error("Event types are temporarily unavailable.");
+  const rows=await response.json();state.eventTypes=Object.fromEntries((rows||[]).map(row=>[row.event_key,row]));state.eventTypesLoaded=true;
+}
+async function saveEventType(eventKey,type){
+  if(!canEditEventTypes())throw Error("Organizer or Data Mage access is required to change event type.");
+  if(!["league","non_league"].includes(type))throw Error("Choose League or Non League.");
+  requireWritableBackend();
+  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_set_event_type_manual",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event_key:eventKey,p_shoot_type:type})});
+  if(!response.ok){let message="Could not save the event type.";try{const detail=await response.json();message=detail.message||detail.details||message;}catch{}throw Error(message);}
+  const row=await response.json();state.eventTypes||={};state.eventTypes[eventKey]=row;
+  if(state.view==="event-detail"&&state.selectedEvent===eventKey){state.sourceFacts=null;await loadSourceFacts({event:eventKey},true);await renderEventDetail(eventKey);}
+  else renderEvents();
+  notify(eventTypeName(type)+" saved for this event.");
 }
 function renderEvents() {
   const search=state.eventQuery.trim().toLowerCase();
@@ -675,6 +699,12 @@ function renderEvents() {
   $("#event-year")?.addEventListener("change",e=>{state.eventFilters||={};state.eventFilters.year=e.target.value;renderEvents()});
   $("#event-month")?.addEventListener("change",e=>{state.eventFilters||={};state.eventFilters.month=e.target.value;renderEvents()});
   $("#show-upcoming")?.addEventListener("change",e=>{state.showUpcoming=e.target.checked;renderEvents()});
+  content.querySelectorAll("[data-event-type-editor]").forEach(editor=>editor.addEventListener("click",e=>e.stopPropagation()));
+  content.querySelectorAll("[data-save-event-type]").forEach(button=>button.addEventListener("click",async e=>{
+    e.preventDefault();e.stopPropagation();const editor=button.closest("[data-event-type-editor]");
+    const value=editor?.querySelector("[data-event-type-select]")?.value;button.disabled=true;
+    try{await saveEventType(button.dataset.event,value);}catch(error){notify(error.message);}finally{button.disabled=false;}
+  }));
 }
 function compareArcherNames(a,b,by="first"){const parts=n=>{const raw=String(n||"").trim();if(raw.includes(",")){const [last,...first]=raw.split(",");return {first:first.join(" ").trim(),last:last.trim()};}const words=raw.split(/\s+/);return {first:words[0]||"",last:words.slice(1).join(" ")||words[0]||""};};const x=parts(a),y=parts(b);return (by==="last"?x.last.localeCompare(y.last)||x.first.localeCompare(y.first):x.first.localeCompare(y.first)||x.last.localeCompare(y.last));}
 function summarizeResultRows(rows) {
@@ -1369,7 +1399,7 @@ async function ensureViewData(view) {
   const data=state.data;
   if(view==="calendar"&&!state.loadedViews.has("calendar")){const [calendarEvents,clubEvents,responses]=await Promise.all([loadTable("quiver_calendar_events","&order=starts_at.asc"),loadTable("quiver_events"),state.session?loadTable("quiver_calendar_responses",`&user_id=eq.${encodeURIComponent(state.session.user.id)}`):Promise.resolve([])]);state.calendarEvents=calendarEvents;state.data.events=clubEvents;state.calendarResponses=responses;state.loadedViews.add("calendar");}
   if(view==="events"&&!state.loadedViews.has("events")){
-    data.events=await loadTable("quiver_events");state.loadedViews.add("events");
+    data.events=await loadTable("quiver_events");await loadEventTypes();state.loadedViews.add("events");
   }
   if(view==="members"&&!state.loadedViews.has("members")){
     const [members,results]=await Promise.all([loadTable("quiver_members"),loadTable("quiver_results")]);

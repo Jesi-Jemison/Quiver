@@ -1,12 +1,12 @@
 # Quiver roadmap
 
-> **Current source of truth:** [Quiver current status, checked 4 December 2026](CURRENT_STATUS_20261204.md). The live event archive contains records for every year from 2014 through 2026 (376 events total). Historical-year availability is not a pending bulk-capture task; per-field evidence review and product backlog items below remain open.
+> **Current source of truth:** [Quiver current status, checked 5 December 2026](CURRENT_STATUS_20261204.md). The live event archive contains records for every year from 2014 through 2026 (376 events total). Historical-year availability is not a pending bulk-capture task; per-field evidence review and product backlog items below remain open.
 
 Audited 3 December 2026 against production main `37a6ec1068dfa8897b7c2a35d4996abb4a6f7ce4` (PR #26) and production. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
 
 **Code present is not the same as a working live feature.** Earlier checked lists described branch implementation and overstated product completion. Their original text is retained as [historical notes](archive/DATA_INTELLIGENCE_ROADMAP_20261130.md). This page supersedes their completion and rollout claims.
 
-## Automatic importer (4 December 2026)
+## Event type release (5 December 2026)\n\nPR #47 is merged and its Vercel deployment check passed. Production has 378/378 event types: 376 League defaults and 2 Non League values inferred from event titles. The event list has an audited Organiser/Data Mage manual control; complete live role-specific save/deny acceptance when an Organiser role is configured. The importer applies the title rule and retains manual overrides.\n\n## Automatic importer (4 December 2026)
 
 Live and scheduled; additive-only writes through the reviewed Data Mage workflow. Rechecks six shoots, fetches missing scoresheets (stages, target faces, distances, ends), stores divisions, classification, handicap and rank, and records registered archers. Verified live: SWFA 43 register recorded (7), six-shoot recheck, 26 missing results backfilled (5,017 results). Next: Q28 per-event and per-member dependencies; per-field coverage audit against current metrics; review of the new-archer, incomplete-scoresheet, unknown-layout and session-round notices; Organiser role and signed-in UI acceptance.
 
@@ -66,7 +66,7 @@ P0 restores usable access and trustworthy display. P1 completes requested core w
 
 The five systems are Native Archer's Diary metrics, SWFA Rating, **Shirewood Ranking**, Milestones and Data Coverage. Shirewood Ranking owns annual competitive/participation points; its settings must not alter performance ratings or unrelated milestone evidence. Every future metric declares evidence, completeness and sample dependencies and automatically routes missing dependencies to deduplicated Coverage/infill/re-scrape/reconciliation/development work. The [architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) defines version isolation, explicit missing-versus-zero states, provenance, invalidation and acceptance gates. The initial annual readiness framework is deployed; per-result/event/member evidence validation and independently published calculators remain open.
 
-## Calculation requirements
+## Calculation readiness audit (5 December 2026)\n\nProduction contains 6 registered metric definitions and 156 readiness evaluations, with 0 published sporting derived versions. A read-only recalculation of stored result rows found 4,505 positive Attended rows, 512 Registered, did not attend rows, and 4,482 unique member/event attendance pairs. The existing legacy member summary counters differ from this recomputation for 13 lifetime attended-event values, 22 no-show values, and one each of first/last attended dates. Do not patch these legacy counters in place: first establish the event/member dependency checks, row-level discrepancy causes, and a versioned atomic publication path. The calculation backlog still has not been calculated or published.\n\n## Calculation requirements
 
 - Lifetime shoots: one distinct attended club event, not one card/round. Positive result required; zero-score registration is not attendance. Preserve the separate five-official-League-shoot marker.
 - Exact denominations: **1, 5, 10, 25, 50, 100, 200, 300, 400, 500, 600, 700, 800, 1,000**. Retire the unrequested 250 threshold without reusing its historical ID.

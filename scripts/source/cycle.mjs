@@ -79,7 +79,7 @@ export async function runCycle({ session, records, today, rpc = null, apply = fa
     const codes = {};
     for (const r of plan.review ?? []) codes[r.code] = (codes[r.code] ?? 0) + 1;
     report.steps.push({ name, planned: ops.length, held_for_review: held, review_items: plan.review?.length ?? 0, review_codes: codes,
-      ...(plan.review?.some(r => r.code === 'result_row_width') ? { skipped_row_shapes: plan.review.filter(r => r.code === 'result_row_width').slice(0, 4).map(r => ({ headers: r.headers, shape: r.shape })) } : {}) });
+      ...(plan.review?.some(r => r.code === 'result_row_width') ? { skipped_row_shapes: plan.review.filter(r => r.code === 'result_row_width').slice(0, 4).map(r => r.detail) } : {}) });
     report.held_for_review += held;
     all = all.concat(ops);
   }

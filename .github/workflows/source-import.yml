@@ -17,7 +17,7 @@ on:
         type: boolean
         default: false
       backfill:
-        description: 'Optional: comma-separated Archer\'s Diary results ids of older shoots to fill in'
+        description: 'Optional: comma-separated Archer''s Diary results ids of older shoots to fill in'
         type: string
         default: ''
   schedule:

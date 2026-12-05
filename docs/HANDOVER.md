@@ -2,6 +2,13 @@
 
 Updated 5 December 2026, Sydney. Start here, then read [current status](CURRENT_STATUS_20261204.md), DATA_INTELLIGENCE_ROADMAP.md, QUIVER_FULL_IMPLEMENTATION_PLAN.md and METRIC_DEPENDENCY_ARCHITECTURE.md. Read current GitHub main before editing; dated checkpoints below are evidence, not current instructions. The current status and the latest production checkpoint supersede older task lists in this file.
 
+## Checkpoint 5 December 2026, late morning (Sydney)
+
+- Event types: 13 events whose titles are fun shoots, practices, the working bee and a club shoot were wrongly defaulted to League; set to Non League through the audited `quiver_set_event_type_manual` rpc (new dispatch workflow `Set event types`, run 47452360108, 13 audit rows). Production now 363 League / 15 Non League. The title rule and the default should be reviewed: the default League is wrong for any event not named "league" that is really a fun shoot or practice (the title rule only catches "non-league").
+- Scheduled importer: the first Friday run started about 8 hours late and the Sydney-hour gate discarded it (nothing imported). PR #49 removes the gate (runs are idempotent). A manual apply from main then ran cleanly: 212 planned, 8 written, 0 held, not stopped.
+- Reconciliation numbers explained (read-only): `quiver_reconciliation_rows()` returns 5,021 groups against 5,017 results because 26 scorecards carry the round label "Unlabelled round" while their results carry the real round (Genesis 20m, Newcastle, Easter Fun 25m Custom, WA 70/720). They are the 26 results backfilled on 4 Dec; the card side and result side fall into separate groups (26 card-only, 26 result-only). Those 26 card-only groups hold exactly the 1,092 arrow difference (card arrows 338,307 vs result summary arrows 337,215). Fix options (need approval): label those cards' rounds from the matching result, or have the reconciliation match on member and event when a card is "Unlabelled round". A separate 138-arrow gap to the older public summary figure of 337,077 is not yet explained (likely a stale figure).
+- Open: Organiser role and signed-in UI acceptance; 26 stale unmatched-scorecard notices; Q28/Q03 bounded calculation stages and publication.
+
 ## Latest calculation and branch checkpoint (5 December 2026)
 
 - League/Non-League backfill is complete: production has 378/378 event types (376 League, 2 Non League, none blank). The six-week sample covered six events from 24 October to 5 December; all six saved titles matched the rule, with zero non-manual mismatches and zero differing manual overrides. It checked saved title metadata, not a replay of archived raw HTML.

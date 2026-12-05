@@ -21,8 +21,10 @@ on:
         type: string
         default: ''
   schedule:
-    # GitHub cron is UTC and has no daylight saving, so each slot lists both possible UTC hours and the
-    # first step lets only the hour that is really the Sydney slot continue.
+    # GitHub cron is UTC and has no daylight saving, so each slot lists both possible UTC hours. The
+    # importer is idempotent ("already up to date" is skipped), so the second run of a slot is a cheap
+    # no-op. There is deliberately no Sydney-hour gate: GitHub often starts scheduled runs hours late
+    # (the first Friday run started ~8 hours late and a gate would have discarded it).
     # Slots (Sydney): Thu, Fri and Sat 20:00 (who has registered), Sun 12:00 (results), Mon 18:00 (late fixes).
     - cron: '0 9,10 * * 4,5,6'
     - cron: '0 1,2 * * 0'
@@ -40,22 +42,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Is this a Sydney slot?
-        id: when
-        run: |
-          day=$(TZ=Australia/Sydney date +%u); hour=$(TZ=Australia/Sydney date +%H)
-          slot="$day-$hour"
-          case "${{ github.event_name }}:$slot" in
-            workflow_dispatch:*|schedule:4-20|schedule:5-20|schedule:6-20|schedule:7-12|schedule:1-18) echo "run=true" >> "$GITHUB_OUTPUT" ;;
-            *) echo "Sydney is day $day, $hour:00: not a slot (the other daylight-saving hour). Stopping." ;;
-          esac
       - uses: actions/checkout@v4
-        if: steps.when.outputs.run == 'true'
         with:
           sparse-checkout: scripts
           fetch-depth: 1
       - name: Check and import (names are never printed)
-        if: steps.when.outputs.run == 'true'
         env:
           QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
           QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}

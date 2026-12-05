@@ -1,0 +1,25 @@
+# Sets League / Non League for chosen events through the audited rpc (Data Mage automation account).
+name: Set event types
+on:
+  workflow_dispatch:
+    inputs:
+      type: { description: 'league or non_league', required: true, default: 'non_league' }
+      keys: { description: 'Comma-separated event keys', required: true }
+      apply: { description: 'Tick to write; unticked only lists what would change', type: boolean, default: false }
+permissions:
+  contents: read
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts, fetch-depth: 1 }
+      - name: Set types
+        env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+          TYPE: ${{ inputs.type }}
+          KEYS: ${{ inputs.keys }}
+          APPLY: ${{ inputs.apply }}
+        run: node scripts/set_event_types.mjs --type "$TYPE" --keys "$KEYS" ${APPLY:+$([ "$APPLY" = true ] && echo --apply)}

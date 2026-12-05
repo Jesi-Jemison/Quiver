@@ -10,6 +10,10 @@ Updated 5 December 2026 against production main `920310c5bb7744871606bb120edc5b5
 
 PR #47 is merged and its Vercel deployment check passed. Production has 378/378 event types: 376 League defaults and 2 Non League values inferred from event titles. The event list has an audited Organiser/Data Mage manual control; complete live role-specific save/deny acceptance when an Organiser role is configured. The importer applies the title rule and retains manual overrides.
 
+## Update 5 December 2026 (midday)
+
+Done: 13 non-league fun/practice events corrected; importer gate removed; staff Refresh-now queue and button (applied); reconciliation cause found (26 "Unlabelled round" cards). Pending approval to apply: 0003 relabel (merged, unapplied) and 0005 reconciliation matching (prepared). Next: Q28/Q03 bounded calculation stages and first reviewed publication; Organiser role and signed-in acceptance; League-default review.
+
 ## Automatic importer (4 December 2026)
 
 Live and scheduled; additive-only writes through the reviewed Data Mage workflow. Rechecks six shoots, fetches missing scoresheets (stages, target faces, distances, ends), stores divisions, classification, handicap and rank, and records registered archers. Verified live: SWFA 43 register recorded (7), six-shoot recheck, 26 missing results backfilled (5,017 results). Next: Q28 per-event and per-member dependencies; per-field coverage audit against current metrics; review of the new-archer, incomplete-scoresheet, unknown-layout and session-round notices; Organiser role and signed-in UI acceptance.

@@ -5,6 +5,8 @@
 **Repository:** [Jesi-Jemison/Quiver](https://github.com/Jesi-Jemison/Quiver)  
 **This file is the current status index.** Dated reports below are retained as evidence of the state at the time they were written. When they conflict with this checkpoint or the current handover, use this checkpoint.
 
+> Update 5 December midday: see the "Checkpoint 5 December 2026, midday" section of HANDOVER.md for the Refresh-now button, importer schedule, event-type corrections and the pending round relabel/reconciliation migrations.
+
 ## What is already in production
 
 ### All-year event and result archive

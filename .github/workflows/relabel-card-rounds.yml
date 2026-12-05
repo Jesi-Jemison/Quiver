@@ -1,0 +1,20 @@
+# Labels scorecard ends still called "Unlabelled round" from the member's result at the same event (only when unambiguous).
+name: Relabel unlabelled card rounds
+on:
+  workflow_dispatch:
+    inputs:
+      apply: { description: 'Tick to write; unticked is a dry run', type: boolean, default: false }
+permissions:
+  contents: read
+jobs:
+  relabel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts, fetch-depth: 1 }
+      - env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+          APPLY: ${{ inputs.apply }}
+        run: node scripts/relabel_card_rounds.mjs $([ "$APPLY" = true ] && echo --apply)

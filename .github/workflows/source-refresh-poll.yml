@@ -1,0 +1,27 @@
+# Picks up "Refresh now" requests made by Organisers / Data Mages in the dashboard. Every ~10 minutes it
+# signs in as the automation account and, only if a request is waiting, runs the importer once.
+# Public repository: minutes are free. With no request it stops after a few seconds.
+name: Source refresh requests
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: source-import
+  cancel-in-progress: false
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts, fetch-depth: 1 }
+      - name: Run if a refresh was requested (names are never printed)
+        env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+        run: |
+          if [ -z "$QUIVER_BOT_EMAIL" ]; then echo "Automation account not set up."; exit 0; fi
+          node scripts/run_source_cycle.mjs --claim-refresh

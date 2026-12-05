@@ -15,7 +15,7 @@ import { Session } from './source/fetch.mjs';
 import { sydneyToday } from './source/dates.mjs';
 import { loadQuiver } from './source/quiver-data.mjs';
 
-const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, quiver: { type: 'string' }, today: { type: 'string' }, backfill: { type: 'string' } } });
+const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, quiver: { type: 'string' }, today: { type: 'string' }, backfill: { type: 'string' }, 'claim-refresh': { type: 'boolean', default: false } } });
 // Same public configuration the dashboard uses (scripts/check_hosted_source.mjs does the same).
 let url = process.env.SUPABASE_URL, anonKey = process.env.SUPABASE_ANON_KEY;
 if (!url || !anonKey) {
@@ -28,6 +28,17 @@ if (!url || !anonKey) {
 let role;
 try { role = JSON.parse(Buffer.from(anonKey.split('.')[1], 'base64url').toString()).role; } catch {}
 if (role !== 'anon' && !anonKey.startsWith('sb_publishable_')) throw new Error('Only a public read-only API key is permitted');
+// Staff "Refresh now" requests: pick one up (or stop quietly if there is none) and run with apply on.
+let refreshId = null, claimRpc = null;
+if (values['claim-refresh']) {
+  const { QUIVER_BOT_EMAIL: e, QUIVER_BOT_PASSWORD: p } = process.env;
+  if (!e || !p) throw new Error('--claim-refresh needs QUIVER_BOT_EMAIL and QUIVER_BOT_PASSWORD.');
+  claimRpc = await signIn({ url, anonKey, email: e, password: p });
+  refreshId = await claimRpc('quiver_claim_source_refresh', {});
+  if (!refreshId) { console.log('No refresh requested.'); process.exit(0); }
+  values.apply = true;
+  console.log('Refresh requested from the dashboard: running.');
+}
 const records = values.quiver ? JSON.parse(await readFile(values.quiver, 'utf8')) : await loadQuiver({ url, key: anonKey });
 let rpc = null;
 if (values.apply) {
@@ -35,6 +46,14 @@ if (values.apply) {
   if (!email || !password) throw new Error('--apply needs QUIVER_BOT_EMAIL and QUIVER_BOT_PASSWORD (a dedicated Data Mage account).');
   rpc = await signIn({ url, anonKey, email, password });
 }
-const report = await runCycle({ session: new Session(), records, today: values.today ?? sydneyToday(), rpc, apply: values.apply, backfill: (values.backfill ?? '').split(',').map(x => x.trim()).filter(Boolean), log: m => console.log(`  ${m}`) });
+let report;
+try {
+  report = await runCycle({ session: new Session(), records, today: values.today ?? sydneyToday(), rpc, apply: values.apply, backfill: (values.backfill ?? '').split(',').map(x => x.trim()).filter(Boolean), log: m => console.log(`  ${m}`) });
+} catch (error) {
+  if (refreshId) await claimRpc('quiver_finish_source_refresh', { p_request: refreshId, p_ok: false, p_summary: { error: String(error.message).slice(0, 200) } }).catch(() => {});
+  throw error;
+}
+if (refreshId) await claimRpc('quiver_finish_source_refresh', { p_request: refreshId, p_ok: !report.stopped,
+  p_summary: { planned: report.planned ?? null, written: report.written ?? null, held: report.held_for_review ?? null, stopped: report.stopped?.reason ?? null } });
 console.log(JSON.stringify(report, null, 2));
 if (report.stopped) { console.error(`Stopped: ${report.stopped.reason}`); process.exit(1); }

@@ -63,6 +63,7 @@ jobs:
           run tests/sql/enrichment-regression.sql
           run tests/sql/export-regression.sql
           run tests/sql/source-review-identity-regression.sql
+          run tests/sql/refresh-and-relabel-regression.sql
       - name: End-to-end importer test (real database functions, fake website)
         run: |
           # A fresh database with every migration, then the importer end to end.

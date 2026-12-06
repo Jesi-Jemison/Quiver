@@ -42,6 +42,17 @@ Reviews are completed within documented evidence/access limits. Actual restricte
 | 5. Weather and club operations | #56/#57/#60, Q07/Q22/Q24/Q28 | Independent venue Indoor/Outdoor (historical default Outdoor with assumed provenance); verified coordinates, Sydney 08:00-11:30, season and cached historical weather. Target boss/face slots and stage-distance allocation; paid sessions/manual bank reconciliation and unique references. | DST/window aggregation/provenance/missing UV tested; indoor excluded from outdoor exposure; safe allocation conflict/override review; payment never implies attendance. | Verified venues/payee details and club safety approval; optional weather weighting disabled pending validation. Shared weather cache access must be authorised, not assumed. |
 | 6. Integrated acceptance, performance and operations | All phases; #45 legacy retirement, Q22-Q28 | Actual roles and phone tests; P50/P95/bytes/request/DOM profiling at current and 10x scale; atomic multi-page export; source correction/recovery drill; rollback/restore runbooks; schedule/alert ownership; retire superseded legacy work only after unique source/PR reconciliation. | Reviewed PRs, migration provenance, main deployment, route/content parity and signed-in acceptance separately recorded; no unresolved high-severity access leak; complete publication verified. | Legacy archive recovery download/hash and unique old PR work under #45; do not delete archive/branches merely because a newer branch exists. |
 
+## Source accuracy items (5-6 December 2026)
+
+Tracked under Phase 2 (source resilience) with a Phase 1/6 acceptance step. Details are in HANDOVER.md.
+
+| Item | State | Phase |
+| --- | --- | --- |
+| Relabel 26 "Unlabelled round" cards from their single matching result round (`202612050003`, reviewed Data Mage change, audited) | Merged; production apply pending | 2 |
+| Reconciliation matches unlabelled cards to a member's single named result round (`202612050005`) | Merged; apply on request | 2 |
+| Staff Refresh-now button and 10-minute poller (`202612050004`) | Applied; not yet seen as Organiser/Data Mage in a browser; no Organiser account exists | 1/6 |
+| 138-arrow gap to old public figure; 26 stale unmatched-scorecard notices | Open manual data-quality tasks | 2 |
+
 ## Immediate executable sequence
 
 1. Review the focused PR and applied-migration ledger; verify preview is read-only against production. Test the auth layout at real 320/390/430 widths before merging frontend changes.

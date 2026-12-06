@@ -6,6 +6,10 @@ Updated 5 December 2026 against production main `920310c5bb7744871606bb120edc5b5
 
 **Code present is not the same as a working live feature.** Earlier checked lists described branch implementation and overstated product completion. Their original text is retained as [historical notes](archive/DATA_INTELLIGENCE_ROADMAP_20261130.md). This page supersedes their completion and rollout claims.
 
+## 6 December 2026 - consolidated user scope and review handover
+
+New authoritative requirements (not production completion): issues [#53](https://github.com/Jesi-Jemison/Quiver/issues/53) annual mean tenure, [#54](https://github.com/Jesi-Jemison/Quiver/issues/54) permissions (Organisers CAN see all-member performance; Data Coverage/database Data Mage only), [#55](https://github.com/Jesi-Jemison/Quiver/issues/55) calendar year and rolling 12 months, first positive score attendance, [#56](https://github.com/Jesi-Jemison/Quiver/issues/56) target allocation, [#57](https://github.com/Jesi-Jemison/Quiver/issues/57) paid practices and bank-transfer reconciliation, [#58](https://github.com/Jesi-Jemison/Quiver/issues/58) native metrics and RGB/Quiver rating. See [review and implementation specification](REVIEW_SCOPE_20261206.md). Review requirements include full mobile-first UI/UX, data infrastructure, importer resilience, bounded calculation workers, source provenance and performance. Do not confuse proposed or branch-only code with live functionality.
+
 ## Event type release (5 December 2026)
 
 PR #47 is merged and its Vercel deployment check passed. Production has 378/378 event types: 376 League defaults and 2 Non League values inferred from event titles. The event list has an audited Organiser/Data Mage manual control; complete live role-specific save/deny acceptance when an Organiser role is configured. The importer applies the title rule and retains manual overrides.

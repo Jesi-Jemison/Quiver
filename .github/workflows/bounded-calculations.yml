@@ -1,0 +1,37 @@
+name: Bounded attendance calculations
+on:
+  workflow_dispatch:
+    inputs:
+      as_of:
+        description: 'Sydney date YYYY-MM-DD (blank means today)'
+        type: string
+      max_tasks:
+        description: 'Maximum tasks, 1-100. This never publishes.'
+        type: string
+        default: '25'
+permissions:
+  contents: read
+concurrency:
+  group: quiver-attendance-calculations
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage bounded tasks as the automation Data Mage
+        env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+          QUIVER_CALC_AS_OF: ${{ inputs.as_of }}
+          QUIVER_CALC_MAX_TASKS: ${{ inputs.max_tasks }}
+        run: |
+          node --input-type=module -e '
+            const r=await fetch("https://swfa.jesicat.online/api/config");
+            if(!r.ok)throw Error("Configuration unavailable");
+            const c=await r.json();
+            if(c.supabaseUrl!=="https://rvflotbyhkxymmvyhpgo.supabase.co")throw Error("Unexpected database");
+            process.env.SUPABASE_URL=c.supabaseUrl;
+            process.env.SUPABASE_ANON_KEY=c.supabaseAnonKey;
+            await import("./scripts/process_calculations.mjs");'

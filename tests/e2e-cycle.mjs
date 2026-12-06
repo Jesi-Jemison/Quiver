@@ -8,9 +8,14 @@ import { runCycle } from '../scripts/source/cycle.mjs';
 import { fakeDiary, finalResults, LEAGUE_RESULTS_ID, realShapeUpcoming, SHIREWOOD_2026, sundayUpcoming } from './fixtures/source-pages.mjs';
 
 const MAGE = '30000000-0000-0000-0000-0000000000e2';
-const psql = (sql, vars = {}) => execFileSync('psql', ['-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1',
-  ...Object.entries(vars).flatMap(([k, v]) => ['-v', `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`]), '-f', '-'],
-  { input: sql, encoding: 'utf8', maxBuffer: 1 << 28 }).trim();
+// Windows psql can decode -v command-line values through the ANSI codepage.
+// Send fixture literals through UTF-8 stdin, retaining proper SQL quote escaping.
+const psql = (sql, vars = {}) => execFileSync('psql', ['-X', '-A', '-t', '-q', '-v', 'ON_ERROR_STOP=1', '-f', '-'],
+  { input: sql.replace(/:'([a-z_]+)'/g, (_match,key) => {
+      if(!Object.hasOwn(vars,key))throw Error('Missing fixture parameter '+key);
+      const value=typeof vars[key]==='string'?vars[key]:JSON.stringify(vars[key]);
+      return "'"+value.replaceAll("'","''")+"'";
+    }), env:{...process.env,PGCLIENTENCODING:'UTF8'}, encoding: 'utf8', maxBuffer: 1 << 28 }).trim();
 const json = sql => JSON.parse(psql(`select coalesce(jsonb_agg(t),'[]')::text from (${sql}) t;`));
 
 // The signed-in Data Mage, as PostgREST would present them.

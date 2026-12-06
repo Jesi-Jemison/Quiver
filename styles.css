@@ -1214,3 +1214,11 @@ img.member-avatar{background:none;border-radius:12px;object-fit:cover}.member-av
 .event-type-save{min-height:2.25rem;padding:.35rem .7rem;border:0;border-radius:.55rem;background:#315d3a;color:#fff;font:inherit;font-size:.78rem;font-weight:700;cursor:pointer}
 .event-type-save:disabled{opacity:.6;cursor:wait}
 .shoot-card .event-type-editor{margin:.4rem 0 .65rem}
+
+/* Allow grid children to shrink, and keep long/mobile auth forms scrollable. */
+.auth-overlay{align-items:start;padding:max(12px,env(safe-area-inset-top)) 12px;}
+.auth-panel{min-width:0;max-width:100%;max-height:calc(100dvh - 24px);overflow-y:auto;margin:auto;}
+.auth-forms{grid-template-columns:repeat(2,minmax(0,1fr));}
+.auth-forms form,.auth-forms label,.auth-forms input{min-width:0;max-width:100%;}
+.auth-close{width:44px;height:44px;}
+@media(max-width:700px){.auth-forms{grid-template-columns:minmax(0,1fr);}.auth-panel{padding:24px 16px;}.auth-forms input,.auth-forms button{min-height:44px;}}

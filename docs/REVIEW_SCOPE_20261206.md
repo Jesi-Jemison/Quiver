@@ -1,6 +1,7 @@
 # 6 December review and implementation scope
 
-## Registration
+## Club sign-in and registration (clarified 6 December)
+User confirmed the existing SWFA club sign-in is a Google Form with only name and membership number (interpretation of dictated message). Scope the immediate prefill to those two fields; verify which membership identifier the club expects, do not add event/bow/class fields. Find existing link and actual entry IDs, use approved linked profile, preserve user submission, and keep sign-in distinct from Archer's Diary event registration and positive-score attendance. The external enrolment integration is a separate future investigation, not a prerequisite.
 Google Forms officially supports prefilled links: https://support.google.com/docs/answer/2839588?hl=en . Configure actual form field IDs, generate URL-encoded links from authenticated approved archer identity, use verified AA number not Quiver ID, allow member review; URL PII can appear in browser history, avoid analytics logging and never treat prefill as authentication. Archer's Diary enrolment supports name or AA number search (https://archersdiary.com/EventEnrol.aspx?id=18439d44-ace9-4cb9-96e0-dba6fb140062); no documented prefill parameter verified. Use copy-number fallback and request supported integration; do not automate submission or create duplicate registration lists. Native Quiver registration can later unify payment, allocation and check-in.
 
 ## Ranking and performance

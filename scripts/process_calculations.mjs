@@ -11,7 +11,12 @@ const run=process.env.QUIVER_CALC_RUN_ID||await rpc('quiver_start_attendance_run
 console.log(JSON.stringify({run_id:run,max_tasks:max}));
 for(let i=0;i<max;i++){
  const claim=await rpc('quiver_claim_calculation',{p_run:run});
- if(claim.state!=='running'){console.log(JSON.stringify({state:claim.state,processed:i}));break;}
+ if(claim.state!=='running'){
+  console.log(JSON.stringify({state:claim.state,processed:i,
+   ...(claim.failed_tasks==null?{}:{failed_tasks:claim.failed_tasks}),
+   ...(claim.blocked_tasks==null?{}:{blocked_tasks:claim.blocked_tasks})}));
+  break;
+ }
  try{
   const result=await rpc('quiver_process_calculation',{p_task:claim.task_id,p_lease:claim.lease_token});
   console.log(JSON.stringify({state:result.state,elapsed_ms:result.elapsed_ms}));

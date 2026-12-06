@@ -40,14 +40,25 @@ begin
  claim=quiver_claim_calculation(rid);
  if not exists(select 1 from quiver_calculation_tasks where task_id=(second_claim->>'task_id')::uuid and status='failed') then raise exception 'Attempt cap missing'; end if;
  if not exists(select 1 from quiver_calculation_attempts where task_id=(second_claim->>'task_id')::uuid and event='lease_expired') then raise exception 'Lost lease not audited'; end if;
- -- Fixture-only reset of terminal task so this run can finish.
- update quiver_calculation_tasks set status='waiting',attempts=0,available_at=clock_timestamp() where task_id=(second_claim->>'task_id')::uuid;
  if claim->>'state'='running' then perform quiver_process_calculation((claim->>'task_id')::uuid,(claim->>'lease_token')::uuid); end if;
  loop
   n=n+1; if n>1000 then raise exception 'Worker did not converge'; end if;
   claim=quiver_claim_calculation(rid);
-  exit when claim->>'state'='review';
+  exit when claim->>'state'='failed';
   if claim->>'state'<>'running' then raise exception 'Unexpected worker state: %',claim; end if;
+  perform quiver_process_calculation((claim->>'task_id')::uuid,(claim->>'lease_token')::uuid);
+ end loop;
+ if (select status from quiver_calculation_runs where run_id=rid)<>'failed' then raise exception 'Exhausted task did not fail the run'; end if;
+ if claim->>'failed_tasks'<>'1' then raise exception 'Terminal state did not report failed task count: %',claim; end if;
+ denied=false; begin perform quiver_reopen_failed_calculation(rid,(second_claim->>'task_id')::uuid,'   '); exception when others then denied=true; end;
+ if not denied then raise exception 'Blank reopen reason accepted'; end if;
+ if (quiver_reopen_failed_calculation(rid,(second_claim->>'task_id')::uuid,'Synthetic regression retry')->>'state')<>'reopened' then raise exception 'Explicit task reopen failed'; end if;
+ if not exists(select 1 from quiver_calculation_attempts where task_id=(second_claim->>'task_id')::uuid and event='reopened' and error_message='Synthetic regression retry') then raise exception 'Reopen reason was not retained'; end if;
+ loop
+  n=n+1; if n>2000 then raise exception 'Reopened worker did not converge'; end if;
+  claim=quiver_claim_calculation(rid);
+  exit when claim->>'state'='review';
+  if claim->>'state'<>'running' then raise exception 'Unexpected state after reopen: %',claim; end if;
   perform quiver_process_calculation((claim->>'task_id')::uuid,(claim->>'lease_token')::uuid);
  end loop;
  select source_version into v from quiver_calculation_state;
@@ -77,6 +88,10 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','60000000-0000-0000-0000-000000000002',true);
 do $$ begin
  if exists(select 1 from quiver_calculation_tasks) or exists(select 1 from quiver_attendance_publications) then raise exception 'Private calculation leaked'; end if;
+end $$;
+do $$ declare denied boolean=false; begin
+ begin perform quiver_reopen_failed_calculation('00000000-0000-0000-0000-000000000000','00000000-0000-0000-0000-000000000000','member cannot reopen'); exception when others then denied=true; end;
+ if not denied then raise exception 'Member reopened private calculation work'; end if;
 end $$;
 reset role;
 rollback;

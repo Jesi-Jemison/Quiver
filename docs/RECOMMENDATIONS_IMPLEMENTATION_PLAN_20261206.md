@@ -24,7 +24,7 @@ Reviews are completed within documented evidence/access limits. Actual restricte
 | Actual League authority | 363 League / 15 Non League; 13 manual overrides. Older 376/2 checkpoint is historical, not current. No manual values changed here. |
 | Legacy queue | 8,602 queued; 0 attempts/errors; 0 legacy publications; source revision 8,601 |
 | Supersession | Dry-run 8,602 candidates, 0 eligible, 0 applied. Unique unsupported work retained. |
-| Backend code | Repository commit `be3197b` (same tree as local `d85e496`), [draft PR #61](https://github.com/Jesi-Jemison/Quiver/pull/61): leased bounded attendance tasks, errors/checkpoints, version fence, review and atomic private publication; legacy blanket supersession removed |
+| Backend code | [Draft PR #61](https://github.com/Jesi-Jemison/Quiver/pull/61): leased bounded attendance tasks, errors/checkpoints, version fence, review and atomic private publication; legacy blanket supersession removed. Follow-up migration `202612060002_quiver_calculation_terminal_states` now reports exhausted runs as failed and supports an audited, reason-required Data Mage task reopen; hosted SQL validation pending. |
 | Production migration | `20261206041206_quiver_bounded_attendance` applied; grants/function catalog verified. Source data unchanged. |
 | UI quick wins | Repository commit `cbbb5d9` (equivalent changes to local `31fae96`, with normalised line endings): first positive attendance helper, separate registration dates, default pin off, constrained mobile auth layout |
 | Merged / frontend deployed | Neither backend branch nor UI quick wins merged/deployed in this review. Production retains baseline frontend. |

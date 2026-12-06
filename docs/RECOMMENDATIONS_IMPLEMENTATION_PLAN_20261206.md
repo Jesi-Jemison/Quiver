@@ -26,10 +26,10 @@ Reviews are completed within documented evidence/access limits. Actual restricte
 | Supersession | Dry-run 8,602 candidates, 0 eligible, 0 applied. Unique unsupported work retained. |
 | Backend code | Repository commit `be3197b` (same tree as local `d85e496`), [draft PR #61](https://github.com/Jesi-Jemison/Quiver/pull/61): leased bounded attendance tasks, errors/checkpoints, version fence, review and atomic private publication; legacy blanket supersession removed |
 | Production migration | `20261206041206_quiver_bounded_attendance` applied; grants/function catalog verified. Source data unchanged. |
-| UI quick wins | Repository commit `cbbb5d9` (same tree as local `31fae96`): first positive attendance helper, separate registration dates, default pin off, constrained mobile auth layout |
+| UI quick wins | Repository commit `cbbb5d9` (equivalent changes to local `31fae96`, with normalised line endings): first positive attendance helper, separate registration dates, default pin off, constrained mobile auth layout |
 | Merged / frontend deployed | Neither backend branch nor UI quick wins merged/deployed in this review. Production retains baseline frontend. |
 | Worker/publication live | No new attendance run or sporting publication executed. No legacy summary overwrite. Manual worker workflow prepared, no schedule enabled. |
-| Validation | 141 Node tests, migration chain and bounded SQL regression; eleven existing SQL suites; final intelligence regression; UTF-8 importer E2E passed. CSS phone acceptance remains open. |
+| Validation | 141 Node tests, migration chain and bounded SQL regression; eleven existing SQL suites; final intelligence regression; UTF-8 importer E2E passed. GitHub Source updater run 47607752523 passed at report/code head `6cee12f`. CSS phone acceptance remains open. |
 
 ## Six phases, ordered by release dependency
 

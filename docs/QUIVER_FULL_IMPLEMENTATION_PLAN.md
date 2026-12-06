@@ -1,5 +1,7 @@
 # Quiver full implementation plan
 
+> 6 December authority: [consolidated recommendations/six-phase plan](RECOMMENDATIONS_IMPLEMENTATION_PLAN_20261206.md), [review scope](REVIEW_SCOPE_20261206.md) and issue #54 supersede conflicting older visibility, first-seen and task-order wording. First seen/First Club Shoot = first positive-score attended event, registration separate. Privacy remediation and complete calculation-family publication remain outstanding. Backend attendance migration `20261206041206` is applied; PR #61 unmerged; no new sporting publication or legacy supersession. Reports are linked from the consolidated plan and handover.
+
 Updated 5 December 2026. The live site has event records in every year from 2014 through 2026; see [current status](CURRENT_STATUS_20261204.md). Historical data presence does not certify per-field source, scorecard, award, or calculation completeness. The detailed audit baseline below is from 3 December and main `37a6ec1068dfa8897b7c2a35d4996abb4a6f7ce4` (PR #26); it remains historical. Production has advanced; use the [current status](CURRENT_STATUS_20261204.md) for current counts and open tasks. Product requirements from the owner's screenshots and feedback were checked against that 3 December release and live database. This is a plan, not a claim that the features below have shipped. The live status and ordered backlog are in [the roadmap](DATA_INTELLIGENCE_ROADMAP.md).
 
 

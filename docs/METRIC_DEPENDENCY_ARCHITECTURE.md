@@ -1,5 +1,7 @@
 # Metric systems and evidence dependencies
 
+> 6 December implementation checkpoint: [bounded attendance runbook](CALCULATION_QUEUE_REVIEW_20261206.md) and [six-phase plan](RECOMMENDATIONS_IMPLEMENTATION_PLAN_20261206.md). Migration `20261206041206` adds a private attendance family adapter with leases/checkpoints/source fence/review/atomic publication. It conservatively invalidates a full attendance manifest, not a completed selective reverse-dependency DAG. Existing readiness scans remain separate; other sporting adapters, actual publication/adoption and reversible coverage-proven supersession are outstanding. No new publication or legacy supersession has occurred.
+
 Accepted architectural direction, 3 December 2026. This is the next implementation foundation after slices A/B, not a claim that the dependency engine is deployed.
 
 ## Five independent systems

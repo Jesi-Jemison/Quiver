@@ -1,5 +1,11 @@
 # Quiver
 
+## 6 December review and release checkpoint
+
+Start with the [consolidated recommendations and six-phase plan](docs/RECOMMENDATIONS_IMPLEMENTATION_PLAN_20261206.md). Canonical reports: [UI/mobile](docs/DESIGN_UI_MOBILE_REVIEW_20261206.md), [infrastructure/performance](docs/INFRASTRUCTURE_PERFORMANCE_REVIEW_20261206.md), [calculation diagnosis/runbook](docs/CALCULATION_QUEUE_REVIEW_20261206.md), and [preserved data/privacy review](docs/DATA_PRIVACY_REVIEW_20261206.md).
+
+[PR #61](https://github.com/Jesi-Jemison/Quiver/pull/61) contains the focused repair and reports. Backend migration `20261206041206_quiver_bounded_attendance` is applied; its gates/catalog are verified. No new attendance run/publication or legacy supersession occurred. Frontend changes are unmerged and not deployed. Current legacy queue is 8,602 notifications; zero legacy derived versions. #54 privacy enforcement and complete calculation-family replacement remain open. This checkpoint supersedes conflicting older completion/visibility/count claims below.
+
 Quiver is the production SWFA club dashboard at https://swfa.jesicat.online, deployed from main. Imported result coverage is through **29 November 2026**. The live archive shows all 13 years, 2014–2026, with 376 recorded events. See [current status and outstanding work](docs/CURRENT_STATUS_20261204.md). Members, Organisers and Data Mages have distinct access policies; the Organiser role still needs provisioning and signed-in acceptance. Consequential data administration remains Data Mage-only.
 
 The [SWFA outdoor rounds list](docs/SWFA_OUTDOOR_ROUNDS.md) and [machine-readable 2022 club reference](reference/swfa-outdoor-rounds-2022.json) define the 38 named outdoor target variants supplied by The Ridge. Captured event and scorecard stages remain the source of truth for actual shooting. The older `reference/target-rounds-supplied.html` is comparison evidence for other variants.

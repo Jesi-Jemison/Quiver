@@ -1,5 +1,15 @@
 # Quiver implementation handover
 
+## Latest checkpoint - 6 December 2026 review continuation
+
+Read the [consolidated plan/release ledger](RECOMMENDATIONS_IMPLEMENTATION_PLAN_20261206.md), [UI/mobile review](DESIGN_UI_MOBILE_REVIEW_20261206.md), [infrastructure review](INFRASTRUCTURE_PERFORMANCE_REVIEW_20261206.md), [queue runbook](CALCULATION_QUEUE_REVIEW_20261206.md) and [preserved privacy review](DATA_PRIVACY_REVIEW_20261206.md). They supersede conflicting older task ordering, public full-history policy and first-registration/first-seen wording. R1-R9 are retained, not assumed implemented.
+
+PR #61 is a draft, unmerged review branch. Backend migration `20261206041206_quiver_bounded_attendance` is already applied: private leased member/event attendance work, reviewed atomic family publication, old/new invalidation scope, unchanged-write suppression, missing source-table invalidation and removal of blanket legacy supersession. Catalog/grants verified; no worker/publication execution under a real production Data Mage session yet. Do not reapply it. UI positive-attendance dates/pin/auth fixes remain branch-only.
+
+Live checkpoint: 8,602 legacy queued / 0 attempts / 0 derived versions; new attendance runs/publications 0/0; supersession preview 8,602 candidates, 0 eligible/applied. All legacy work retained. Actual event types are 363 League/15 Non League with 13 manual overrides, superseding the older 376/2 count. Counts 217 members, 378 events, 5,017 results, 4,976 cards and 75,108 ends unchanged. Summary discrepancies: 13 attendance, 13 no-shows under distinct-event positive-precedence semantics, one first date and one last date. Native facts/legacy member fields unchanged.
+
+Validation: 141 Node tests; complete PostgreSQL 16 migration chain, new queue SQL, eleven existing SQL suites and final intelligence regression; importer E2E passed with zero unchanged replay writes after correcting Windows fixture encoding. Actual Member/Organiser browser journeys and real-phone visual acceptance are still unverified. Next: #54 safe public/owner/staff read boundary and importer auth migration; actual bounded attendance execution/review/adoption; remaining family adapters before any coverage-proven reversible legacy supersession. Use the six phases in the consolidated plan. No duplicate issues created, no stale branch deleted, no full recalculation forced.
+
 Updated 5 December 2026, Sydney. Start here, then read [current status](CURRENT_STATUS_20261204.md), DATA_INTELLIGENCE_ROADMAP.md, QUIVER_FULL_IMPLEMENTATION_PLAN.md and METRIC_DEPENDENCY_ARCHITECTURE.md. Read current GitHub main before editing; dated checkpoints below are evidence, not current instructions. The current status and the latest production checkpoint supersede older task lists in this file.
 
 ## 6 December 2026 - weather and physical shooting environment

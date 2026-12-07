@@ -1,0 +1,20 @@
+# Fills a result's verified arrows/points/ends from its own verified scorecard when they are still 0 (unambiguous cases only).
+name: Fill result card summaries
+on:
+  workflow_dispatch:
+    inputs:
+      apply: { description: 'Tick to write; unticked is a dry run', type: boolean, default: false }
+permissions:
+  contents: read
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts, fetch-depth: 1 }
+      - env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+          APPLY: ${{ inputs.apply }}
+        run: node scripts/fill_result_card_summaries.mjs $([ "$APPLY" = true ] && echo --apply)

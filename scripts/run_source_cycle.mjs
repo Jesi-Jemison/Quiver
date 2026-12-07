@@ -55,5 +55,11 @@ try {
 }
 if (refreshId) await claimRpc('quiver_finish_source_refresh', { p_request: refreshId, p_ok: !report.stopped,
   p_summary: { planned: report.planned ?? null, written: report.written ?? null, held: report.held_for_review ?? null, stopped: report.stopped?.reason ?? null } });
+// Newly written results start with zero verified arrows/points; fill them from their own verified scorecards.
+// Audited, Data Mage only, and never fatal: the importer's own work is already done.
+if (rpc && !report.stopped && (report.written ?? 0) > 0) {
+  try { console.log(`Summaries: ${JSON.stringify(await rpc('quiver_fill_result_card_summaries', { p_apply: true }))}`); }
+  catch (error) { console.error(`Summaries not filled (non-fatal): ${String(error.message).slice(0, 200)}`); }
+}
 console.log(JSON.stringify(report, null, 2));
 if (report.stopped) { console.error(`Stopped: ${report.stopped.reason}`); process.exit(1); }

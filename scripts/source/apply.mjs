@@ -75,6 +75,9 @@ export function buildOperations(proposal, { now = new Date().toISOString() } = {
       for (const stage of c.stages ?? []) ops.push({ table: 'quiver_scorecard_stages', key: stage.stage_id, kind: 'scorecard_stage', label: `${c.card.member_name} distance ${stage.stage_index}`, mustBeNew: true, row: stage });
       for (const end of c.ends) ops.push({ table: 'quiver_ends', key: end.end_id, kind: 'end', label: `${c.card.member_name} end ${end.line_number}`, mustBeNew: true, row: end });
     }
+    for(const card of proposal.changes.filter(c=>c.notes?.length)){
+      ops.push({table:"quiver_end_source_notes",key:card.card_id,kind:"end_source_notes",notes:card.notes});
+    }
     ops.push(...noticeOps(proposal.data_quality));
     return ops;
   }
@@ -92,6 +95,14 @@ export async function applyOperations(ops, rpc, { onProgress = () => {} } = {}) 
   const done = [];
   const skipped = [];
   for (const op of ops) {
+    if (op.kind === 'end_source_notes') {
+      const saved = await rpc('quiver_save_end_source_notes', { p_card: op.key, p_rows: op.notes });
+      const entry = { table: op.table, key: op.key, kind: op.kind };
+      if (saved) done.push(entry);
+      else skipped.push({ ...entry, reason: 'no new matching notes' });
+      onProgress(done.length, ops.length);
+      continue;
+    }
     let prepared = await rpc('quiver_prepare_admin_change', { p_table: op.table, p_operation: 'save', p_key: op.key, p_row: op.row });
     const before = prepared.before;
     // A shoot type a Data Mage set by hand is never overwritten; the source's view is still recorded.

@@ -1,0 +1,28 @@
+# One reviewed Data Mage correction of a result's verified summary fields (prepare, review, commit; audited).
+name: Reviewed result summary fix
+on:
+  workflow_dispatch:
+    inputs:
+      result: { description: 'result_id (24 hex characters)', required: true }
+      arrows: { description: 'verified arrows', required: true }
+      points: { description: 'verified arrow points', required: true }
+      ends: { description: 'verified ends', required: true }
+      apply: { description: 'Tick to write; unticked is a preview', type: boolean, default: false }
+permissions:
+  contents: read
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts, fetch-depth: 1 }
+      - env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+          RESULT: ${{ inputs.result }}
+          ARROWS: ${{ inputs.arrows }}
+          POINTS: ${{ inputs.points }}
+          ENDS: ${{ inputs.ends }}
+          APPLY: ${{ inputs.apply }}
+        run: node scripts/reviewed_result_fix.mjs --result "$RESULT" --arrows "$ARROWS" --points "$POINTS" --ends "$ENDS" $([ "$APPLY" = true ] && echo --apply)

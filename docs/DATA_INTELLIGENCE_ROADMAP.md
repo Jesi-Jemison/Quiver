@@ -1,10 +1,38 @@
 # Quiver roadmap
 
-> **Current source of truth:** [Quiver current status, checked 5 December 2026](CURRENT_STATUS_20261204.md). The live event archive contains records for every year from 2014 through 2026 (376 events total). Historical-year availability is not a pending bulk-capture task; per-field evidence review and product backlog items below remain open.
+> **Current source of truth:** [Quiver current status, checked 7 December 2026](CURRENT_STATUS_20261204.md). The live event archive contains records for every year from 2014 through 2026 (376 events total). Historical-year availability is not a pending bulk-capture task; per-field evidence review and product backlog items below remain open.
 
-Updated 5 December 2026 against production main `920310c5bb7744871606bb120edc5b5f27488b80` (PR #48) and production. Older audit sections explicitly retain their historical dates. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
+Updated 7 December 2026 against the production results release `4b0bf7a` (PR #62). Older audit sections explicitly retain their historical dates. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
 
 **Code present is not the same as a working live feature.** Earlier checked lists described branch implementation and overstated product completion. Their original text is retained as [historical notes](archive/DATA_INTELLIGENCE_ROADMAP_20261130.md). This page supersedes their completion and rollout claims.
+
+## 7 December 2026 - results release and rating parity
+
+[PR #62](https://github.com/Jesi-Jemison/Quiver/pull/62) is live. [Draft PR #61](https://github.com/Jesi-Jemison/Quiver/pull/61) remains separate. The live legacy queue check found 9,304 queued notifications and zero derived versions. For Q11/Q19/Q20/Q27/Q28, follow the [Rating, %GMB and ranking work prompt](QUIVER_RATING_PARITY_WORK_PROMPT.md). The first slice is effective-dated category benchmarks, independent decimal %GMB and reconciliation. Independent event Rating and ranking publication require separate parity and eligibility checks. Historical end-note capture remains open beyond the two reference events.
+
+## 7 December 2026 - Shirewood calendar-year awards (next work)
+
+The next Shirewood Ranking work is a season/calendar-year award system. Scope, proposed calculations and implementation sequence are in the [SWFA annual rankings implementation prompt](SWFA_ANNUAL_RANKINGS_IMPLEMENTATION_PROMPT.md). This is a supplementary club feature; it must not change Archer's Diary, Archery Australia, imported source results, or official eligibility/ranking rules.
+
+### Ordered next steps
+
+1. **Recover and map current work.** Check main, open PRs, the Q20 preview, Q28/Q03 metric dependencies, existing milestones, data contracts, and role protections. Reconcile this item with active work before implementation.
+2. **Build a historical simulator first.** Use available verified SWFA results from multiple years. Compare fixed placing points, raw event-day standard deviation, and a regularised performance-distance approach. Test subgroup size, scores close together, ties, singleton fields, weak fields, repeat entrants, missing/corrected data, event access, and category changes. Label any synthetic fixtures clearly.
+3. **Validate comparison groups and policy choices.** Keep official competitive categories separate. Confirm which rounds, faces, distances, bow divisions, gender categories, and event types can validly share a scale. Document sparse-data suppression and privacy.
+4. **Implement calculators and a staff preview.** Show rank/placing, points, category, group size, day mean, comparison spread, bonus breakdown, provisional/established status, and why an entry was excluded. Make point rules and calculation versions reproducible.
+5. **Produce calendar-year previews and archived test snapshots.** Use 1 January through 31 December in Australia/Sydney. Keep event performance, consistency, improvement, participation and lifetime milestone XP as separate components; never award performance points for attendance. Preserve joint awards and corrections with an audit trail.
+6. **Review with SWFA and pilot without replacing existing official data.** Publish a clearly labelled preview, gather archer/club feedback, compare outcomes to the existing standings, and revise unintended incentives.
+7. **Request an explicit club decision before activating awards or changing live points.** Record the approved rules, effective season, appeal/correction process, and rollback plan. Until then, the new standings remain a preview.
+
+The requested idea is to retain an understandable “First” placing while giving similar points to nearby performances and smaller rewards when there are few comparators. The prompt contains a candidate regularised above-mean formula for testing: historical comparison spread stabilises the event-day spread, field-size factor reduces sparse-field bonuses, and a solo entry receives no contested-win bonus. Parameters and the comparison scale are candidates, not adopted rules; choose them only after historical sensitivity tests and club review. A day-only standard deviation can exaggerate tiny score gaps in small fields, so it must not be accepted without those checks.
+
+## 6 December 2026 - weather and physical shooting environment
+
+See [issue #60](https://github.com/Jesi-Jemison/Quiver/issues/60). Add independent Indoor/Outdoor venue environment (existing events default Outdoor, explicitly assumed and editable by Organiser/Data Mage), local shooting window 08:00–11:30 Australia/Sydney, Australian meteorological season, historical weather backfill by verified venue coordinates and cached source observations/estimates. Temperature, apparent temperature, weather condition, rain, humidity, cloud, wind speed/direction/gusts and UV where available. Indoor events retain outside context but are excluded from outdoor exposure analysis; no inference from round or event name. Review shared weather cache feasibility, data provenance, hourly-to-window aggregation and missing values. Include weather filters, event/scorecard context and comparable performance analyses in all three review workstreams; optional weather weighting disabled until validated. Not implemented or backfilled yet.
+
+## 6 December 2026 - consolidated user scope and review handover
+
+New authoritative requirements (not production completion): issues [#53](https://github.com/Jesi-Jemison/Quiver/issues/53) annual mean tenure, [#54](https://github.com/Jesi-Jemison/Quiver/issues/54) permissions (Organisers CAN see all-member performance; Data Coverage/database Data Mage only), [#55](https://github.com/Jesi-Jemison/Quiver/issues/55) calendar year and rolling 12 months, first positive score attendance, [#56](https://github.com/Jesi-Jemison/Quiver/issues/56) target allocation, [#57](https://github.com/Jesi-Jemison/Quiver/issues/57) paid practices and bank-transfer reconciliation, [#58](https://github.com/Jesi-Jemison/Quiver/issues/58) native metrics and RGB/Quiver rating. See [review and implementation specification](REVIEW_SCOPE_20261206.md). Review requirements include full mobile-first UI/UX, data infrastructure, importer resilience, bounded calculation workers, source provenance and performance. Do not confuse proposed or branch-only code with live functionality.
 
 ## Event type release (5 December 2026)
 
@@ -71,6 +99,7 @@ P0 restores usable access and trustworthy display. P1 completes requested core w
 | Q26 | P1 | Role checks for new admin/export/calculation flows, private evidence and account data, hosted signed-in saves | Foundations exist; each new flow needs success/denial tests | Every slice |
 | Q27 | P2 | Optional dated Archer's Diary national-ranking snapshots with exact identity/category matching | Not imported; separate from local ranks; confirm scope before enabling | Deferred optional |
 | Q28 | P0 next | Five independent metric systems and reusable completeness dependencies, Coverage issues and routed remediation | Initial persisted readiness/issue-routing framework live; per-event/member dependencies and calculator publication integration remain; see [architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) | Foundation before E/F/G |
+| Q29 | P1 next after Q28/Q03 calculation foundation | SWFA calendar-year Shirewood awards with performance-distance points, consistency, improvement, participation and milestone tracks | Prompt and candidate formula documented; not implemented or adopted. Historical simulator and subgroup validation required before pilot or activation; see [implementation prompt](SWFA_ANNUAL_RANKINGS_IMPLEMENTATION_PROMPT.md) | G + new annual awards slice |
 
 The five systems are Native Archer's Diary metrics, SWFA Rating, **Shirewood Ranking**, Milestones and Data Coverage. Shirewood Ranking owns annual competitive/participation points; its settings must not alter performance ratings or unrelated milestone evidence. Every future metric declares evidence, completeness and sample dependencies and automatically routes missing dependencies to deduplicated Coverage/infill/re-scrape/reconciliation/development work. The [architecture](METRIC_DEPENDENCY_ARCHITECTURE.md) defines version isolation, explicit missing-versus-zero states, provenance, invalidation and acceptance gates. The initial annual readiness framework is deployed; per-result/event/member evidence validation and independently published calculators remain open.
 

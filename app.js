@@ -182,13 +182,11 @@ function activeMember(member) {
 
 function memberInsights(memberNumber, sourceRows = null) {
   const rows = (sourceRows ?? state.data?.results ?? []).filter(r=>String(r.member_number)===String(memberNumber)).filter(r=>r.event_date).sort((a,b)=>String(a.event_date).localeCompare(String(b.event_date)));
-  const firstSeen = rows[0]?.event_date || null;
-  const lastSeen = rows.at(-1)?.event_date || null;
-  const lastSeenDate = lastSeen ? new Date(String(lastSeen).slice(0,10) + "T12:00:00Z") : null;
-  const cutoffDate = lastSeenDate ? new Date(lastSeenDate) : null;
+  const attendedRows = rows.filter(r=>Number(r.score)>0);
+  const firstSeen = attendedRows[0]?.event_date || null;
+  const lastSeen = attendedRows.at(-1)?.event_date || null;
   const cutoff = QI.previousYear(lastSeen);
   const recentRows = rows.filter(r=>r.event_date>=cutoff && r.event_date<=lastSeen);
-  const attendedRows = rows.filter(r=>Number(r.score)>0);
   const countByEvent = (items,key) => {
     const counts = new Map();
     for (const row of items) { const value=String(row[key]||"").trim(); if(!value) continue; const event=row.event_key||String(row.event_date)+"|"+String(row.event_name); const set=counts.get(value)||new Set(); set.add(event); counts.set(value,set); }
@@ -201,7 +199,7 @@ function memberInsights(memberNumber, sourceRows = null) {
     event.rows.push(row); const score=Number(row.score); if(Number.isFinite(score)) event.score+=score;
     const round=row.round_name||"Unlabelled round"; event.rounds.set(round,(event.rounds.get(round)||0)+(Number.isFinite(score)?score:0));
     if(score>0)event.attended=true;
-    event.noShow=event.noShow||score===0;
+    event.noShow=event.noShow||(row.score!=null&&String(row.score).trim()!==""&&score===0);
     eventMap.set(key,event);
   }
   const memberEvents=[...eventMap.values()].map(event=>({...event,noShow:!event.attended&&event.noShow,rounds:[...event.rounds].map(([name,score])=>({name,score})).sort((a,b)=>a.name.localeCompare(b.name))})).sort((a,b)=>String(b.event_date).localeCompare(String(a.event_date)));
@@ -349,11 +347,16 @@ function valuesFor(key) {
 function selectFilter(label, id, values, current = "All") {
   return `<label class="filter-label"><span class="filter-field-label">${esc(label)}</span><select class="filter-select" id="${esc(id)}"><option value="All">${esc(label)}: All</option>${values.map(v => `<option value="${esc(v)}" ${current === v ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
 }
-function resultFilters(prefix, filters) {
-  return `${selectFilter("Bow Type", `${prefix}-division`, valuesFor("division"), filters.division || "All")}${selectFilter("Class", `${prefix}-class`, valuesFor("class_name"), filters.class_name || "All")}${selectFilter("Gender", `${prefix}-gender`, valuesFor("gender"), filters.gender || "All")}${selectFilter("Round", `${prefix}-round`, valuesFor("round_name"), filters.round_name || "All")}${selectFilter("Competition Division",`${prefix}-competition`,[...new Set((state.data.results||[]).map(competitionDivisionFor))],filters.competition_division||"All")}`;
+const resultDimensions={division:"Bow Type",competition_division:"Division",class_name:"Class",gender:"Gender"};
+const resultDimension=(row,key)=>key==="competition_division"?competitionDivisionFor(row):key==="division"?bowTypeFor(row):row[key];
+const compareDimension=(a,b)=>String(a||"").localeCompare(String(b||""),undefined,{numeric:true});
+function resultFilters(prefix,filters,rows=state.data.results||[]){
+  const ids={division:"division",competition_division:"competition",class_name:"class",gender:"gender"};
+  return Object.entries(resultDimensions).map(([key,label])=>selectFilter(label,prefix+"-"+ids[key],
+    [...new Set(rows.map(row=>resultDimension(row,key)).filter(Boolean))].sort(compareDimension),filters[key]||"All")).join("");
 }
-function matchesResultFilters(row, filters) {
-  return ["division", "class_name", "gender", "round_name", "competition_division"].every(key => !filters[key] || filters[key] === "All" || (key==="competition_division"?competitionDivisionFor(row):key==="division"?bowTypeFor(row):row[key]) === filters[key]);
+function matchesResultFilters(row,filters){
+  return Object.keys(resultDimensions).every(key=>!filters[key]||filters[key]==="All"||resultDimension(row,key)===filters[key]);
 }
 function totalAccuracy(members) {
   let arrows = 0;
@@ -510,7 +513,7 @@ function renderOverview() {
   const histogram=state.dashboardHistogram?.key===dashboardHistogramKey(filters)?state.dashboardHistogram:null;
   const bins=histogram?.bins||[],maxBin=Math.max(1,...bins.map(b=>b.count)),plottedArrows=bins.reduce((sum,bin)=>sum+Number(bin.count||0),0);
   const filterMarkup=`<section class="panel dashboard-filters ${dashboardFiltersPinned?"is-pinned":""}" aria-label="Dashboard filters"><div class="dashboard-filter-heading"><div><h2>Filter the dashboard</h2><p>Choose a year, or select Custom range to enter dates. Reset restores all years and categories.</p></div><div class="dashboard-filter-actions"><button type="button" class="secondary-button dashboard-pin-button" id="dashboard-pin" aria-pressed="${dashboardFiltersPinned}" title="${dashboardFiltersPinned?"Filters stay visible while you scroll":"Keep filters visible while you scroll"}">${dashboardFiltersPinned?"Unpin filters":"Pin filters"}</button><button type="button" class="secondary-button" id="dashboard-reset">Reset filters</button></div></div><div class="dashboard-filter-fields">${yearControl}${dateControls}${selectFilter("Class","dashboard-class",options("class_name"),filters.class_name)}${selectFilter("Bow Type","dashboard-division",options("division"),filters.division)}${selectFilter("Gender","dashboard-gender",options("gender"),filters.gender)}</div></section>`;
-  const arrowChart=histogram?.error?`<div class="callout">${esc(histogram.error)} <button class="subtle-link" id="dashboard-retry-arrows">Retry</button></div>`:!histogram?.bins?'<div class="empty-state">Loading the matching verified arrow scores…</div>':plottedArrows===0?'<div class="empty-state">No verified arrows match these filters.</div>':`<div class="group-tabs distribution-toggle" aria-label="Arrow chart display"><button class="group-tab ${state.distributionView==="bars"?"active":""}" data-action="distribution-view" data-view="bars">Score bars</button><button class="group-tab ${state.distributionView==="target"?"active":""}" data-action="distribution-view" data-view="target">Target view</button></div>${state.distributionView==="bars"?`<div class="score-bars">${bins.map(b=>`<div class="score-col" ${chartTotal(b.label,b.count,"verified arrows")}><b style="height:${Number(b.count)?Math.max(3,Math.round(b.count/maxBin*128)):0}px"></b><span>${b.label}</span></div>`).join("")}</div>`:`${distributionTarget(bins,histogram.xs,histogram.misses)}`}${chartSummary(bins,"label","count","Arrow score totals")}<div class="score-legend"><span class="score-chip">M misses: ${number(histogram.misses)}</span><span class="score-chip">X tens: ${number(histogram.xs)}</span></div><p class="small-muted">Expanded scorecard marks: ${number(plottedArrows)}.${plottedArrows===model.arrows?"":" Result summaries and expanded scorecards currently have different coverage."}</p>`;
+  const arrowChart=histogram?.error?`<div class="callout">${esc(histogram.error)} <button class="subtle-link" id="dashboard-retry-arrows">Retry</button></div>`:!histogram?.bins?'<div class="empty-state">Loading the matching verified arrow scores…</div>':plottedArrows===0?'<div class="empty-state">No verified arrows match these filters.</div>':`<div class="group-tabs distribution-toggle" aria-label="Arrow chart display"><button class="group-tab ${state.distributionView==="bars"?"active":""}" data-action="distribution-view" data-view="bars">Score bars</button><button class="group-tab ${state.distributionView==="target"?"active":""}" data-action="distribution-view" data-view="target">Target view</button></div>${state.distributionView==="bars"?`<div class="score-bars">${bins.map(b=>`<div class="score-col" ${chartTotal(b.label,b.count,"verified arrows")}>${arrowStack(b.count,Number(b.score??b.label)===10?histogram.xs:0,Number(b.count)?Math.max(3,Math.round(b.count/maxBin*128)):0)}<span>${b.label}</span></div>`).join("")}</div>`:`${distributionTarget(bins,histogram.xs,histogram.misses,6)}`}${chartSummary(bins,"label","count","Arrow score totals")}<div class="score-legend"><span class="score-chip">M misses: ${number(histogram.misses)}</span><span class="score-chip">10s: ${number(Math.max(0,(bins.find(b=>Number(b.score??b.label)===10)?.count||0)-histogram.xs))}</span><span class="score-chip">Xs: ${number(histogram.xs)}</span></div><p class="small-muted">Expanded scorecard marks: ${number(plottedArrows)}.${plottedArrows===model.arrows?"":" Result summaries and expanded scorecards currently have different coverage."}</p>`;
   content.innerHTML=`${head("The club at a glance","Explore the club records with one set of filters.","Shirewood Forest Archers","")}${filterMarkup}<div class="kpi-grid dashboard-kpis">${kpi("Memberships (Total)",number(model.totalMembers),"Distinct members in the selection")}${kpi("Memberships (Active)",number(model.active),"Positive score in the latest 12 months of the selection")}${kpi("Events",number(model.events.length),"Distinct shoots matching the filters")}${kpi("Accuracy",pct(model.accuracy),"Verified arrow points / possible points")}${kpi("Arrows",number(model.arrows),"Verified arrows in matching result summaries")}</div>
   <section class="panel dashboard-chart-panel">${panelTitle("Active members over time","Distinct members with a positive result in the preceding 12 months, within the selected filters.",`<label class="filter-label"><span class="filter-field-label">Trend interval</span><select class="filter-select" id="active-period"><option value="yearly" ${state.activeTrendPeriod==="yearly"?"selected":""}>Yearly</option><option value="monthly" ${state.activeTrendPeriod==="monthly"?"selected":""}>Monthly · last 24 months</option></select></label>`)}${trend.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Filtered active members over time">${trendSvg(trend)}</svg>`:'<div class="empty-state">No attended results match these filters.</div>'}</section>
   <section class="panel dashboard-chart-panel">${panelTitle("Most common bow types","Members grouped by their most frequent attended bow type within the selection. Each member is counted once.")}${bowDivisionColumns(model.divisionRows)}</section>
@@ -574,11 +577,29 @@ function groupDirectoryMembers(members,summaries,results,fields,divisionLookup=n
   }
   return [...buckets].sort(([a],[b])=>a.localeCompare(b)).map(([label,items])=>({label,members:items}));
 }
+async function loadDivisionRecommendations(){
+  if(state.data?.localMode||!canManageClubRecords()||state.divisionRecommendations)return;
+  try{
+    const rows=await achievementRpc("quiver_division_recommendations",{});
+    state.divisionRecommendations=new Map(rows.map(row=>[String(row.member_number),row]));
+  }catch{state.divisionRecommendationsError=true;}
+}
+function divisionRecommendationMarkup(memberNumber){
+  if(!canManageClubRecords())return "";
+  const recommendation=state.divisionRecommendations?.get(String(memberNumber));
+  return recommendation?`<span class="score-chip division-recommendation">Review for Div ${recommendation.division-1} (${recommendation.qualifying} of last 5 shoots)</span>`:"";
+}
+function directoryDivision(member,summaries){
+  const row=summaries.get(member.member_number)?.memberEvents.find(event=>event.attended&&event.rows.some(item=>/^DIV [123]$/i.test(competitionDivisionFor(item))))?.rows.find(item=>/^DIV [123]$/i.test(competitionDivisionFor(item)));
+  return row?competitionDivisionFor(row):state.memberDirectoryDivisions?.get(String(member.member_number));
+}
 function renderMembers() {
   if(!state.data.localMode&&!state.memberDirectoryDivisions&&!state.memberDirectoryDivisionLoading&&!state.memberDirectoryDivisionError)void loadMemberDirectoryDivisions();
   const d=state.data; const search=state.memberQuery.trim().toLowerCase();
   const summaries=memberInsightsIndex();
-  const filters={division:"All",class_name:"All",gender:"All",activeOnly:false,...state.memberFilters};
+  const filters={division:"All",competition_division:"All",class_name:"All",gender:"All",activeOnly:false,...state.memberFilters};
+  const clubDivisions=[...new Set(d.members.map(member=>directoryDivision(member,summaries)).filter(Boolean))].sort(compareDimension);
+  const directoryFields={division:"Bow Type",competition_division:"Division",class_name:"Class",gender:"Gender"};
   const divisions=[...new Set([...summaries.values()].map(x=>x.recentDivision).filter(x=>x&&x!=="—"))].sort();
   const classes=[...new Set([...summaries.values()].map(x=>x.latestClass).filter(x=>x&&x!=="—"))].sort();
   let members=(d.members||[]).filter(member=>{
@@ -586,6 +607,7 @@ function renderMembers() {
     const rows=summary?.rows||[];
     if(search&&!`${member.name} ${member.member_number} ${member.original_name||""}`.toLowerCase().includes(search))return false;
     if(filters.division!=="All"&&summary?.recentDivision!==filters.division)return false;
+    if(filters.competition_division!=="All"&&directoryDivision(member,summaries)!==filters.competition_division)return false;
     if(filters.class_name!=="All"&&summary?.latestClass!==filters.class_name)return false;
     if(filters.gender!=="All"&&member.last_gender!==filters.gender)return false;
     if(filters.activeOnly&&!activeMember(member))return false;
@@ -596,17 +618,35 @@ function renderMembers() {
   const pageStart=(state.memberPage-1)*pageSize,visibleMembers=members.slice(pageStart,pageStart+pageSize);
   const memberGroups=groupDirectoryMembers(visibleMembers,summaries,d.results||[],state.memberGroupFields,state.memberDirectoryDivisions);
   const pagination=pageCount>1?'<nav class="member-pagination" aria-label="Member list pages"><button type="button" class="secondary-button" data-member-page="prev" '+(state.memberPage===1?'disabled':'')+'>Previous</button><span>Page '+state.memberPage+' of '+pageCount+' · showing '+(pageStart+1)+'–'+Math.min(pageStart+pageSize,members.length)+' of '+number(members.length)+' members</span><button type="button" class="secondary-button" data-member-page="next" '+(state.memberPage===pageCount?'disabled':'')+'>Next</button></nav>':'';
-  const memberTable=`<table><thead><tr><th>Member</th><th>Activity</th><th>Registered</th><th>Attended</th><th>First seen</th><th>Last seen</th><th>Frequent division · latest 12 months</th><th>Last recorded class</th><th>Avg / accuracy</th></tr></thead><tbody>${members.length?memberGroups.map(group=>`${state.memberGroupFields.length?`<tr><th colspan="9" scope="colgroup">${esc(group.label)} (${number(group.members.length)} on this page)</th></tr>`:""}${group.members.map(member=>{const summary=summaries.get(member.member_number);return `<tr class="clickable" data-action="member" data-member="${esc(member.member_number)}"><td><span class="member-identity">${memberAvatar(member)}<span><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></span></span></td><td>${badge(activeMember(member)?"Active":"Inactive")}</td><td>${number(summary.registered)}</td><td>${number(summary.attended)}</td><td>${dateLabel(summary.firstSeen)}</td><td>${dateLabel(summary.lastSeen)}</td><td>${esc(summary.recentDivision)}${summary.recentDivisionCounts[0]?`<div class="small-muted">${number(summary.recentDivisionCounts[0].count)} recorded events</div>`:""}</td><td>${esc(summary.latestClass)}</td><td><span class="score-value">${number(member.average_arrow_score,2)}</span><div class="small-muted">${pct(member.overall_accuracy)}</div></td></tr>`}).join("")}`).join(""):`<tr><td class="empty-row" colspan="9">No members match these filters.</td></tr>`}</tbody></table>`;
-  const memberCards=members.length?memberGroups.map(group=>`${state.memberGroupFields.length?`<h3 class="member-group-heading">${esc(group.label)} (${number(group.members.length)} on this page)</h3>`:""}${group.members.map(member=>{const summary=summaries.get(member.member_number);return `<button type="button" class="member-directory-card clickable" data-action="member" data-member="${esc(member.member_number)}"><div class="member-directory-card-head"><span class="member-identity">${memberAvatar(member)}<span><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></span></span>${badge(activeMember(member)?"Active":"Inactive")}</div><div class="member-directory-card-stats"><div><small>Registered</small><strong>${number(summary.registered)}</strong></div><div><small>Attended</small><strong>${number(summary.attended)}</strong></div><div><small>Average arrow</small><strong>${number(member.average_arrow_score,2)}</strong></div><div><small>Accuracy</small><strong>${pct(member.overall_accuracy)}</strong></div><div><small>Frequent Bow Type</small><strong>${esc(summary.recentDivision)}</strong></div><div><small>Last class</small><strong>${esc(summary.latestClass)}</strong></div></div><div class="member-directory-card-dates"><span>First seen <b>${dateLabel(summary.firstSeen)}</b></span><span>Last seen <b>${dateLabel(summary.lastSeen)}</b></span></div></button>`}).join("")}`).join(""):`<div class="empty-state">No members match these filters.</div>`;
+  const memberTable=`<table><thead><tr><th>Member</th><th>Activity</th><th>Registered</th><th>Attended</th><th>First seen</th><th>Last seen</th><th>Frequent bow type</th><th>Last recorded class</th><th>Avg / accuracy</th></tr></thead><tbody>${members.length?memberGroups.map(group=>`${state.memberGroupFields.length?`<tr><th colspan="9" scope="colgroup">${esc(group.label)} (${number(group.members.length)} on this page)</th></tr>`:""}${group.members.map(member=>{const summary=summaries.get(member.member_number);return `<tr class="clickable" data-action="member" data-member="${esc(member.member_number)}"><td><span class="member-identity">${memberAvatar(member)}<span><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></span></span></td><td>${badge(activeMember(member)?"Active":"Inactive")}${divisionRecommendationMarkup(member.member_number)}</td><td>${number(summary.registered)}</td><td>${number(summary.attended)}</td><td>${dateLabel(summary.firstSeen)}</td><td>${dateLabel(summary.lastSeen)}</td><td>${esc(summary.recentDivision)}${summary.recentDivisionCounts[0]?`<div class="small-muted">${number(summary.recentDivisionCounts[0].count)} recorded events</div>`:""}</td><td>${esc(summary.latestClass)}</td><td><span class="score-value">${number(member.average_arrow_score,2)}</span><div class="small-muted">${pct(member.overall_accuracy)}</div></td></tr>`}).join("")}`).join(""):`<tr><td class="empty-row" colspan="9">No members match these filters.</td></tr>`}</tbody></table>`;
+  const memberCards=members.length?memberGroups.map(group=>`${state.memberGroupFields.length?`<h3 class="member-group-heading">${esc(group.label)} (${number(group.members.length)} on this page)</h3>`:""}${group.members.map(member=>{const summary=summaries.get(member.member_number);return `<button type="button" class="member-directory-card clickable" data-action="member" data-member="${esc(member.member_number)}"><div class="member-directory-card-head"><span class="member-identity">${memberAvatar(member)}<span><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></span></span>${badge(activeMember(member)?"Active":"Inactive")}</div>${divisionRecommendationMarkup(member.member_number)}<div class="member-directory-card-stats"><div><small>Registered</small><strong>${number(summary.registered)}</strong></div><div><small>Attended</small><strong>${number(summary.attended)}</strong></div><div><small>Average arrow</small><strong>${number(member.average_arrow_score,2)}</strong></div><div><small>Accuracy</small><strong>${pct(member.overall_accuracy)}</strong></div><div><small>Frequent Bow Type</small><strong>${esc(summary.recentDivision)}</strong></div><div><small>Last class</small><strong>${esc(summary.latestClass)}</strong></div></div><div class="member-directory-card-dates"><span>First seen <b>${dateLabel(summary.firstSeen)}</b></span><span>Last seen <b>${dateLabel(summary.lastSeen)}</b></span></div></button>`}).join("")}`).join(""):`<div class="empty-state">No members match these filters.</div>`;
   const layoutToggle=`<div class="group-tabs member-layout-toggle" role="group" aria-label="Member list layout"><button type="button" class="group-tab ${state.memberLayout==="table"?"active":""}" data-member-layout="table" aria-pressed="${state.memberLayout==="table"}">Table</button><button type="button" class="group-tab ${state.memberLayout==="cards"?"active":""}" data-member-layout="cards" aria-pressed="${state.memberLayout==="cards"}">Cards</button></div>`;
-  content.innerHTML=`${head("Member directory","Search members and compare their activity, attendance history, latest class and most frequent recent division.","Members")}<section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="member-search" value="${esc(state.memberQuery)}" placeholder="Search name or member number" /></div>${selectFilter("Division · latest 12 months","member-division",divisions,filters.division)}${selectFilter("Last class","member-class",classes,filters.class_name)}${selectFilter("Gender","member-gender",[...new Set(d.members.map(m=>m.last_gender).filter(Boolean))].sort(),filters.gender)}<label class="active-members-toggle"><input id="member-active-only" type="checkbox" ${filters.activeOnly?"checked":""}>Active members only</label>${layoutToggle}</div><fieldset class="control-set member-group-controls"><legend>Group members (select more than one)</legend><div class="group-tabs">${[["bow","Bow Type"],["division","Club Division"],["gender","Gender"],["class_name","Class"]].map(([field,label])=>`<button type="button" class="group-tab ${state.memberGroupFields.includes(field)?"active":""}" data-member-group="${field}" aria-pressed="${state.memberGroupFields.includes(field)}">${label}</button>`).join("")}</div></fieldset>${state.memberLayout==="cards"?`<div class="member-directory-cards">${memberCards}</div>`:`<div class="table-scroll">${memberTable}</div>`}${pagination}<div class="table-toolbar"><span class="small-muted">${number(members.length)} members shown. Division frequency counts distinct recorded events in the 12 months ending with each member last appearing in the records.</span></div></section>`;
+  content.innerHTML=`${head("Member directory","Search members and compare their activity, attendance history, latest class and most frequent recent division.","Members")}<section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="member-search" value="${esc(state.memberQuery)}" placeholder="Search name or member number" /></div>${selectFilter("Bow Type","member-division",divisions,filters.division)}${selectFilter("Division","member-competition",clubDivisions,filters.competition_division)}<label class="filter-label">Sort by<select class="filter-select" id="member-sort"><option value="name">Name</option>${Object.entries(directoryFields).map(([key,label])=>`<option value="${key}" ${state.memberSort===key?"selected":""}>${label}</option>`).join("")}</select></label>${selectFilter("Last class","member-class",classes,filters.class_name)}${selectFilter("Gender","member-gender",[...new Set(d.members.map(m=>m.last_gender).filter(Boolean))].sort(),filters.gender)}<label class="active-members-toggle"><input id="member-active-only" type="checkbox" ${filters.activeOnly?"checked":""}>Active members only</label>${layoutToggle}</div><fieldset class="control-set member-group-controls"><legend>Group members (select more than one)</legend><div class="group-tabs">${[["bow","Bow Type"],["division","Club Division"],["gender","Gender"],["class_name","Class"]].map(([field,label])=>`<button type="button" class="group-tab ${state.memberGroupFields.includes(field)?"active":""}" data-member-group="${field}" aria-pressed="${state.memberGroupFields.includes(field)}">${label}</button>`).join("")}</div></fieldset>${state.memberLayout==="cards"?`<div class="member-directory-cards">${memberCards}</div>`:`<div class="table-scroll">${memberTable}</div>`}${pagination}<div class="table-toolbar"><span class="small-muted">${number(members.length)} members shown. Division frequency counts distinct recorded events in the 12 months ending with each member last appearing in the records.</span></div></section>`;
 
   $("#member-search")?.addEventListener("input",e=>{state.memberQuery=e.target.value;state.memberPage=1;renderMembers();const input=$("#member-search");input.focus();input.setSelectionRange(input.value.length,input.value.length)});
-  for(const [id,key] of [["member-division","division"],["member-class","class_name"],["member-gender","gender"]]){$("#"+id)?.addEventListener("change",event=>{state.memberFilters={...filters,[key]:event.target.value};state.memberPage=1;renderMembers();});}
+  for(const [id,key] of [["member-division","division"],["member-competition","competition_division"],["member-class","class_name"],["member-gender","gender"]]){$("#"+id)?.addEventListener("change",event=>{state.memberFilters={...filters,[key]:event.target.value};state.memberPage=1;renderMembers();});}
+  $("#member-sort")?.addEventListener("change",event=>{state.memberSort=event.target.value;state.memberPage=1;renderMembers();});
   $("#member-active-only")?.addEventListener("change",event=>{state.memberFilters={...filters,activeOnly:event.target.checked};state.memberPage=1;renderMembers()});
   $(".member-layout-toggle")?.addEventListener("click",event=>{const button=event.target.closest("[data-member-layout]");if(!button)return;state.memberLayout=button.dataset.memberLayout;renderMembers();});
   $(".member-group-controls")?.addEventListener("click",event=>{const field=event.target.closest("[data-member-group]")?.dataset.memberGroup;if(!field)return;state.memberGroupFields=state.memberGroupFields.includes(field)?state.memberGroupFields.filter(value=>value!==field):[...state.memberGroupFields,field];state.memberPage=1;renderMembers();});
   $(".member-pagination")?.addEventListener("click",event=>{const button=event.target.closest("[data-member-page]");if(!button||button.disabled)return;state.memberPage+=button.dataset.memberPage==="next"?1:-1;renderMembers();});
+}
+function divisionBadgesMarkup(memberNumber){
+  const rows=state.sourceFacts?.achievements?.[memberNumber]?.division_badges||[];
+  if(!rows.length)return "";
+  const labels={first:"First shoot",five:"Five shoots",above:"Shot above main division"};
+  return `<section class="panel"><h2>Division badges</h2><div class="member-badge-list">${rows.map(row=>`<span class="member-badge"><strong>Div ${number(row.division)} &middot; ${labels[row.kind]}</strong><small>${dateLabel(row.event_date)} &middot; Provisional</small></span>`).join("")}</div></section>`;
+}
+function memberAchievementChart(info,memberNumber){
+  const counts=new Map();
+  for(const event of info.memberEvents){
+    const labels=new Set(event.rows.filter(row=>Number(row.score)>0).map(resultClassification).filter(Boolean));
+    for(const label of labels)counts.set(label,(counts.get(label)||0)+1);
+  }
+  const rows=[...counts].map(([label,count])=>({label,count}));
+  const max=Math.max(1,...rows.map(row=>row.count));
+  const extras=state.sourceFacts?.achievements?.[memberNumber];
+  return `<section class="panel"><h2>Classifications and awards</h2>${rows.length?`<div class="classification-columns" role="group" aria-label="Attended shoots by classification">${rows.map(row=>`<div ${chartTotal(row.label,row.count,"shoots")}><strong>${row.count}</strong><i style="height:${80*row.count/max}px"></i><span>${esc(row.label)}</span></div>`).join("")}</div>${chartSummary(rows,"label","count","Classification counts")}`:"<p>No source classifications recorded.</p>"}${extras?`<p>Bronze All Gold &middot; <strong>${number(extras.bronze_all_gold)} recorded ends</strong></p>`:""}</section>`;
 }
 function renderMemberProfile(memberNumber,returnMarkup=false) {
   const personalProfile=state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===memberNumber;
@@ -622,6 +662,8 @@ function renderMemberProfile(memberNumber,returnMarkup=false) {
   const visibleEvents=state.memberEventFilter==="all"?info.memberEvents:info.memberEvents.filter(event=>event.attended);
   const frequencyTable=(title,rows,label)=>`<section class="member-frequency"><h3>${title}</h3><div class="table-scroll"><table><thead><tr><th>${label}</th><th>Attended events</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.name)}</td><td>${number(row.count)}</td></tr>`).join("")||`<tr><td colspan="2" class="empty-row">No attended records</td></tr>`}</tbody></table></div></section>`;
   let profileHtml=`<div class="profile-top">${memberAvatar(member,true)}<div class="profile-heading"><div class="eyebrow">Member profile · ${esc(member.member_number)}</div><h1>${esc(member.name)}</h1><p>Membership length: <strong>${QI.membership(info.firstSeen,info.lastSeen).label}</strong> (first through last seen, inclusive)</p><p>First seen ${dateLabel(info.firstSeen)} · Last seen ${dateLabel(info.lastSeen)}</p></div><button class="icon-text-button" data-action="view" data-view="${personalProfile?"my-archer":"members"}">${controlIcon("back")}<span>${personalProfile?"Back to Archer Profile":"Back to members"}</span></button></div><div class="profile-kpis"><div class="mini-stat"><span>Activity</span><b>${activeMember(member)?"Active":"Inactive"}</b><small>12 months to snapshot date</small></div><div class="mini-stat"><span>Registered events</span><b>${number(info.registered)}</b><small>Distinct event entries</small></div><div class="mini-stat"><span>Attended events</span><b>${number(info.attended)}</b><small>At least one score above zero</small></div><div class="mini-stat"><span>Club attendance</span><b>${pct(info.attendanceRate)}</b><small>${number(info.attendedInRange)} of ${number(info.clubEvents)} club events between first and last seen</small></div><div class="mini-stat"><span>No-show rate</span><b>${pct(info.noShowRate)}</b><small>${number(info.noShows)} zero-score events of ${number(info.registered)} registrations</small></div><div class="mini-stat"><span>Average arrow</span><b>${number(member.average_arrow_score,2)}</b><small>Out of 10</small></div><div class="mini-stat"><span>Overall accuracy</span><b>${pct(member.overall_accuracy)}</b><small>${number(member.verified_arrows)} verified arrows</small></div></div><div class="grid-two"><section class="panel">${panelTitle("Performance over time","Combined event scores for attended shoots")}${trendRows.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Member score trend">${trendSvg(trendRows)}</svg>`:`<div class="empty-state">No attended scores are available to plot.</div>`}</section><section class="panel">${panelTitle("Recent shooting profile",`12 months from ${dateLabel(QI.previousYear(info.lastSeen))} through ${dateLabel(info.lastSeen)}. Window ends at this member's last seen date.`)}<div class="recent-profile-grid"><div class="coverage-stat"><b>${esc(info.recentDivision)}</b><span>Most frequent Bow Type · latest 12 months</span></div><div class="coverage-stat"><b>${esc(info.latestClass)}</b><span>Last recorded class</span></div><div class="coverage-stat"><b>${esc(member.last_gender||"—")}</b><span>Latest recorded gender</span></div><div class="coverage-stat"><b>${esc(member.last_round||"—")}</b><span>Latest recorded round</span></div><div class="coverage-stat"><b>${number(distribution.M||0)}</b><span>Recorded misses (M)</span></div><div class="coverage-stat"><b>${number(distribution.X||0)}</b><span>Special X tens</span></div></div></section></div>${profileArrowComparisonMarkup(memberNumber)}<section class="panel member-history-panel">${panelTitle("Bow type and class history","Counts are distinct attended events across all available years.")}<div class="member-frequency-grid">${frequencyTable("Bow Types",info.divisionCounts,"Bow Type")}${frequencyTable("Classes",info.classCounts,"Class")}</div></section><section class="panel table-panel member-events-panel">${panelTitle("Event history",state.memberEventFilter==="all"?"All registered events, including zero-score no-shows.":"All attended events. Switch to registrations to include no-shows.",`<div class="group-tabs"><button class="group-tab ${state.memberEventFilter==="attended"?"active":""}" data-action="member-events-filter" data-filter="attended">Attended</button><button class="group-tab ${state.memberEventFilter==="all"?"active":""}" data-action="member-events-filter" data-filter="all">All registrations</button></div>`)}<div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Status</th><th>Round scores</th><th>Overall</th><th>Stored event results</th><th>Scorecards and original links</th></tr></thead><tbody>${visibleEvents.length?visibleEvents.map(event=>`<tr><td>${dateLabel(event.event_date)}</td><td><span class="member-name">${esc(event.event_name)}</span></td><td>${badge(event.attended?"Attended":event.noShow?"Registered, did not attend":"Registration recorded")}</td><td>${event.rounds.map(round=>`<span class="round-score-chip">${esc(round.name)}: ${number(round.score)}</span>`).join("")||"—"}</td><td class="score-value">${number(event.score)}</td><td>${storedResultsButton(event.event_key)} ${archersDiaryIcon(event.results_url,"Open original results on Archer's Diary")}</td><td>${resultScorecardLinks(event.rows)}</td></tr>`).join(""):`<tr><td colspan="7" class="empty-row">${state.memberEventFilter==="attended"&&info.memberEvents.length?"No attended events are recorded. Switch to All registrations to review no-shows.":"No event registrations are recorded for this member."}</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">Club attendance rate = attended events divided by all events recorded between first and last seen. No-show rate = zero-score registered events divided by all events registered.</span></div></section><section class="panel" style="margin-bottom:16px">${panelTitle("Attendance milestones","Progress is calculated from distinct attended events in the records.")}<div class="milestone-grid">${journeyRules.map(rule=>{const target=Number(rule.threshold);const done=info.attended;const ratio=Math.min(100,Math.round(done/target*100));return `<article class="milestone-card"><div class="milestone-top">${milestoneIcon(rule)}${badge(done>=target?"Threshold met":"In progress")}</div><h3>${esc(rule.milestone_name||rule.milestone_id)}</h3><p>${number(Math.min(done,target))} of ${number(target)} attended shoots${done>=target?" · first met by current snapshot":""}</p><div class="progress-track"><div class="progress-fill" style="width:${ratio}%"></div></div></article>`}).join("")||`<div class="empty-state">No attendance-threshold milestones are listed.</div>`}</div></section>`;
+  profileHtml+=memberAchievementChart(info,memberNumber);
+  profileHtml+=divisionBadgesMarkup(memberNumber);
   profileHtml+=verifiedSourceLinksMarkup(null,memberNumber);
   if(state.isDataMage)profileHtml+=`<section class="panel"><button class="secondary-button" id="manage-member-record">Manage member record</button><p class="small-muted">Review fields, dependent records and controlled deletion.</p></section>`;
   profileHtml=profileSections(profileHtml);
@@ -707,38 +749,48 @@ function renderEvents() {
   }));
 }
 function compareArcherNames(a,b,by="first"){const parts=n=>{const raw=String(n||"").trim();if(raw.includes(",")){const [last,...first]=raw.split(",");return {first:first.join(" ").trim(),last:last.trim()};}const words=raw.split(/\s+/);return {first:words[0]||"",last:words.slice(1).join(" ")||words[0]||""};};const x=parts(a),y=parts(b);return (by==="last"?x.last.localeCompare(y.last)||x.first.localeCompare(y.first):x.first.localeCompare(y.first)||x.last.localeCompare(y.last));}
+function normalizeResultClassification(value) {
+  const label = String(value ?? '').trim();
+  return /^(?:n\/?a|[-\u2013\u2014]|)$/i.test(label) ? null : label;
+}
+
+function attendance(rows) {
+  const people = new Map();
+  for (const row of rows) {
+    if (row.score == null || String(row.score).trim() === '') continue;
+    const score = Number(row.score);
+    if (!Number.isFinite(score) || score < 0) continue;
+    const key = row.member_number || row.member_name;
+    people.set(key, Boolean(people.get(key)) || score > 0);
+  }
+  const attended = [...people.values()].filter(Boolean).length;
+  return {registered: people.size, attended, noShows: people.size - attended};
+}
+
+function resultClassification(row){return normalizeResultClassification(row.classification);}
 function summarizeResultRows(rows) {
   const members=new Map();
   for(const row of rows){
     const key=row.member_number||row.member_name;
-    const item=members.get(key)||{member_number:row.member_number,member_name:row.member_name,event_key:row.event_key,rows:[],rounds:new Map(),overall:0,attended:false,zero:false,divisions:new Set(),classes:new Set(),average:row.average,rating:row.rating,gmb_percent:row.gmb_percent,classification:row.classification};
-    for(const field of ["average","rating","gmb_percent","classification"])if(item[field]==null&&row[field]!=null)item[field]=row[field];
-    item.rows.push(row); const score=Number(row.score);
-    if(Number.isFinite(score)){item.overall+=score;const round=row.round_name||"Unlabelled round";item.rounds.set(round,(item.rounds.get(round)||0)+score);if(score>0)item.attended=true;if(score===0)item.zero=true;}
-    if(row.division)item.divisions.add(bowTypeFor(row));if(row.class_name)item.classes.add(row.class_name);
+    const item=members.get(key)||{member_number:row.member_number,member_name:row.member_name,event_key:row.event_key,rows:[],overall:0,attended:false,zero:false,divisions:new Set(),classes:new Set(),average:row.average,rating:row.rating,gmb_percent:row.gmb_percent,classifications:new Set()};
+    for(const field of ["average","rating","gmb_percent"])if(item[field]==null&&row[field]!=null)item[field]=row[field];
+    item.rows.push(row); const score=row.score==null||String(row.score).trim()===""?NaN:Number(row.score);
+    const label=resultClassification(row);if(label)item.classifications.add(label);
+    if(Number.isFinite(score)){item.overall+=score;if(score>0)item.attended=true;if(score===0)item.zero=true;}
+    item.divisions.add(bowTypeFor(row));if(row.class_name)item.classes.add(row.class_name);
     members.set(key,item);
   }
-  return [...members.values()].map(item=>({...item,status:item.attended?"Attended":item.zero?"Registered, did not attend":"Unknown",rounds:[...item.rounds].map(([name,score])=>({name,score})).sort((a,b)=>a.name.localeCompare(b.name)),divisions:[...item.divisions].sort(),classes:[...item.classes].sort()})).sort((a,b)=>compareArcherNames(a.member_name,b.member_name,state.resultSort));
+  return [...members.values()].map(item=>({...item,status:item.attended?"Attended":item.zero?"Registered, did not attend":"Unknown",divisions:[...item.divisions].sort(),classes:[...item.classes].sort()})).sort((a,b)=>compareArcherNames(a.member_name,b.member_name,state.resultSort));
 }
 function formatResultStat(value,digits=0,suffix=""){const n=Number(value);return value==null||value===""||!Number.isFinite(n)?"—":`${n.toFixed(digits)}${suffix}`;}
-function memberResultDetails(item){
-  const stages=Object.values(state.sourceFacts?.stages||{}).filter(stage=>stage.event_key===item.event_key&&String(stage.member_number)===String(item.member_number)).sort((a,b)=>String(a.card_id).localeCompare(String(b.card_id))||a.stage_index-b.stage_index);
-  const resultRows=item.rows.map(row=>{
-    const facts=state.sourceFacts?.rows?.[row.result_id]||{};
-    const recorded=row.score==null?"Not recorded":number(row.score);
-    return `<li><strong>${esc(row.round_name||"Round not recorded")}</strong> · Recorded result total: ${recorded} · Bow Type: ${esc(bowTypeFor(row))} · Club Division: ${esc(competitionDivisionFor(row))} · Class: ${esc(row.class_name||"Not recorded")} · Gender: ${esc(row.gender||"Not recorded")} · %GMB: ${formatResultStat(row.gmb_percent,2,"%")} · Classification: ${esc(row.classification||"Not recorded")} · Actual shooting points: ${formatResultStat(facts.source_actual_score)} · Adjusted total: ${formatResultStat(facts.source_adjusted_total)} · PB: Not calculated</li>`;
-  });
-  const stageRows=stages.map(stage=>`<li>${esc(stage.round_name||"Round not recorded")} · Stage ${number(stage.stage_index)} · ${stage.distance_m==null?"Distance not recorded":number(stage.distance_m)+"m"} · ${esc(stage.target_face_raw||[stage.target_type,stage.target_face_cm==null?null:stage.target_face_cm+"cm",stage.target_face_variant].filter(Boolean).join(" ")||"Target not recorded")} · Source stage total: ${formatResultStat(stage.source_total)}${stage.calculated_total==null?"":" · Verified arrow total: "+formatResultStat(stage.calculated_total)}</li>`);
-  return `<details class="member-result-details"><summary>Individual results (${resultRows.length}) and recorded stages (${stageRows.length})</summary><p class="small-muted">A result total may cover several stages. Stage totals are shown separately; no round total is inferred from a combined result. Classification is a source label, not an issued award.</p><ul>${resultRows.join("")}</ul>${stageRows.length?`<h4>Source stage breakdown</h4><ul>${stageRows.join("")}</ul>`:"<p>Stage dimensions are not available for this member.</p>"}</details>`;
-}
 function resultScorecardLinks(rows) {
   const seen=new Set();
   const cards=rows.filter(row=>row.member_number).filter(row=>{const key=String(row.event_key)+"|"+String(row.member_number);if(seen.has(key))return false;seen.add(key);return true;}).map(row=>`<div class="source-pair">${storedScorecardButton(row.event_key,row.member_number,row.scorecard_url,"Open stored scorecard")}${archersDiaryIcon(row.scorecard_url,"Open original scorecard on Archer's Diary")}</div>`);
   return cards.length?cards.join(""):"—";
 }
-function renderResultMembers(entries,roundNames) {
-  if(state.resultLayout==="cards")return `<div class="result-card-grid">${entries.map(item=>`<article class="member-result-card"><div class="result-card-top">${item.member_number?`<button class="member-profile-link member-identity" data-action="member" data-member="${esc(item.member_number)}">${memberAvatar((state.data.members||[]).find(member=>String(member.member_number)===String(item.member_number))||{})}<strong class="member-name">${esc(item.member_name)}</strong><span class="member-id">#${esc(item.member_number)}</span></button>`:`<strong class="member-name">${esc(item.member_name)}</strong>`}${badge(item.status)}</div><div class="result-overall"><span>Overall · Avg · %GMB</span><strong>${number(item.overall)} · ${formatResultStat(item.average,2)} · ${formatResultStat(item.gmb_percent,1,"%")}</strong></div><div class="small-muted">Rating: ${esc(item.rating||"—")} · Classification: ${esc(item.classification||"—")}</div>${memberResultDetails(item)}<div class="small-muted">${[item.divisions.join(", "),item.classes.join(", ")].filter(Boolean).map(esc).join(" · ")||"Division/class not recorded"}</div><div class="small-muted">Competition Division: ${esc([...new Set(item.rows.map(competitionDivisionFor))].join(", "))}</div><div class="result-card-links">${resultScorecardLinks(item.rows)}</div></article>`).join("")}</div>`;
-  return `<div class="table-scroll"><table><thead><tr><th>Member</th><th>Bow Type</th><th>Competition Division</th><th>Class</th><th>Individual results and stages</th><th>Overall</th><th>Average</th><th>Rating</th><th>%GMB</th><th>Classification</th><th>Status</th><th>Scorecards</th></tr></thead><tbody>${entries.map(item=>`<tr><td>${item.member_number?`<button class="member-profile-link member-identity" data-action="member" data-member="${esc(item.member_number)}">${memberAvatar((state.data.members||[]).find(member=>String(member.member_number)===String(item.member_number))||{})}<span class="member-name">${esc(item.member_name)}</span><span class="member-id">#${esc(item.member_number)}</span></button>`:`<span class="member-name">${esc(item.member_name)}</span>`}</td><td>${esc(item.divisions.join(", ")||"—")}</td><td>${esc([...new Set(item.rows.map(competitionDivisionFor))].join(", "))}</td><td>${esc(item.classes.join(", ")||"—")}</td><td>${memberResultDetails(item)}</td><td class="score-value">${number(item.overall)}</td><td>${formatResultStat(item.average,2)}</td><td>${esc(item.rating||"—")}</td><td>${formatResultStat(item.gmb_percent,1,"%")}</td><td>${esc(item.classification||"—")}</td><td>${badge(item.status)}</td><td>${resultScorecardLinks(item.rows)}</td></tr>`).join("")||`<tr><td colspan="12" class="empty-row">No member results in this group.</td></tr>`}</tbody></table></div>`;
+function renderResultMembers(entries) {
+  if(state.resultLayout==="cards")return `<div class="result-card-grid">${entries.map(item=>`<article class="member-result-card"><div class="result-card-top">${item.member_number?`<button class="member-profile-link member-identity" data-action="member" data-member="${esc(item.member_number)}">${memberAvatar((state.data.members||[]).find(member=>String(member.member_number)===String(item.member_number))||{})}<strong class="member-name">${esc(item.member_name)}</strong><span class="member-id">#${esc(item.member_number)}</span></button>`:`<strong class="member-name">${esc(item.member_name)}</strong>`}${badge(item.status)}</div><div class="result-overall"><span>Overall · Avg · %GMB</span><strong>${number(item.overall)} · ${formatResultStat(item.average,2)} · ${formatResultStat(item.gmb_percent,1,"%")}</strong></div><div class="small-muted">Rating: ${esc(item.rating??"\u2013")} · Classification: ${esc([...item.classifications].join(", ")||"\u2013")}</div><div class="small-muted">${[item.divisions.join(", "),item.classes.join(", ")].filter(Boolean).map(esc).join(" · ")||"Division/class not recorded"}</div><div class="small-muted">Competition Division: ${esc([...new Set(item.rows.map(competitionDivisionFor))].join(", "))}</div><div class="result-card-links">${resultScorecardLinks(item.rows)}</div></article>`).join("")}</div>`;
+  return `<div class="table-scroll"><table><thead><tr><th>Member</th><th>Bow Type</th><th>Competition Division</th><th>Class</th><th>Overall</th><th>Average</th><th>Rating</th><th>%GMB</th><th>Classification</th><th>Status</th><th>Scorecards</th></tr></thead><tbody>${entries.map(item=>`<tr><td>${item.member_number?`<button class="member-profile-link member-identity" data-action="member" data-member="${esc(item.member_number)}">${memberAvatar((state.data.members||[]).find(member=>String(member.member_number)===String(item.member_number))||{})}<span class="member-name">${esc(item.member_name)}</span><span class="member-id">#${esc(item.member_number)}</span></button>`:`<span class="member-name">${esc(item.member_name)}</span>`}</td><td>${esc(item.divisions.join(", ")||"—")}</td><td>${esc([...new Set(item.rows.map(competitionDivisionFor))].join(", "))}</td><td>${esc(item.classes.join(", ")||"—")}</td><td class="score-value">${number(item.overall)}</td><td>${formatResultStat(item.average,2)}</td><td>${esc(item.rating??"\u2013")}</td><td>${formatResultStat(item.gmb_percent,1,"%")}</td><td>${esc([...item.classifications].join(", ")||"\u2013")}</td><td>${badge(item.status)}</td><td>${resultScorecardLinks(item.rows)}</td></tr>`).join("")||`<tr><td colspan="11" class="empty-row">No member results in this group.</td></tr>`}</tbody></table></div>`;
 }
 async function loadVerifiedSourceLinks(eventKey=null,memberNumber=null){
  if(state.data?.localMode)return;
@@ -754,20 +806,29 @@ async function renderEventDetail(eventKey) {
   const event=state.data.events.find(x=>x.event_key===eventKey);
   if(!event){state.view="events";state.selectedEvent=null;render();return;}
   const all=state.data.results.filter(r=>r.event_key===eventKey);
-  const filters=state.eventDetailFilters||{division:"All",class_name:"All",gender:"All",round_name:"All"};
+  const filters=state.eventDetailFilters||{};
   const filtered=all.filter(r=>matchesResultFilters(r,filters));
-  const roundNames=[...new Set(all.map(r=>r.round_name||"Unlabelled round"))].sort((a,b)=>a.localeCompare(b));
-  const allMembers=new Map(summarizeResultRows(all).map(item=>[item.member_number||item.member_name,item]));
-  const field=state.groupBy==="division"?"division":state.groupBy==="class"?"class_name":state.groupBy==="round"?"round_name":null;
+  const counts=attendance(all);
+  const eventCounts=all.length?counts:{registered:event.registered_count,attended:event.attended_count,noShows:event.no_show_count};
   const buckets=new Map();
-  for(const row of filtered){const label=field?(row[field]||"Not recorded"):"All results · alphabetical";buckets.set(label,[...(buckets.get(label)||[]),row]);}
-  const groups=[...buckets].sort((a,b)=>state.groupBy==="alphabetical"?0:a[0].localeCompare(b[0])).map(([label,items])=>{
-    const keys=[...new Set(items.map(row=>row.member_number||row.member_name))];
-    const entries=keys.map(key=>allMembers.get(key)).filter(Boolean).sort((a,b)=>compareArcherNames(a.member_name,b.member_name,state.resultSort));
-    return {label,entries};
-  });
-  content.innerHTML=`<div class="page-head"><div><div class="eyebrow">Event detail · ${dateLabel(event.event_date)}</div><h1>${esc(event.event_name)}</h1><p>Recorded results by member, with source stage totals and dimensions where available.</p></div><button class="icon-text-button" data-action="view" data-view="events">${controlIcon("back")}<span>Back to events</span></button></div><div class="event-detail-meta"><span class="score-chip">${number(event.registered_count)} registered</span><span class="score-chip">${number(event.attended_count)} attended</span><span class="score-chip">${number(event.no_show_count)} no-shows</span>${archersDiaryIcon(event.results_url,"Open original results on Archer's Diary")}</div><section id="event-results" class="panel table-panel"><div class="results-controls"><div class="results-filter-row"><div class="control-description"><strong>Filter results</strong><p>Narrow which results are shown.</p></div><div class="filter-fields">${resultFilters("event-detail",filters)}</div></div><div class="results-organise-row"><fieldset class="control-set"><legend>Group by</legend><p>Arrange matching results into sections.</p><div class="group-tabs" aria-label="Group results">${["alphabetical","division","class","round"].map(value=>`<button type="button" class="group-tab ${state.groupBy===value?"active":""}" aria-pressed="${state.groupBy===value}" data-action="group" data-group="${value}">${value==="alphabetical"?"No grouping":value==="division"?"Bow Type":value[0].toUpperCase()+value.slice(1)}</button>`).join("")}</div></fieldset><fieldset class="control-set"><legend>Sort by</legend><div class="group-tabs" aria-label="Sort results"><button type="button" class="group-tab ${state.resultSort==="first"?"active":""}" data-action="result-sort" data-sort="first">First name A–Z</button><button type="button" class="group-tab ${state.resultSort==="last"?"active":""}" data-action="result-sort" data-sort="last">Last name A–Z</button></div></fieldset><fieldset class="control-set"><legend>Display</legend><div class="group-tabs" aria-label="Results layout"><button type="button" class="group-tab ${state.resultLayout==="table"?"active":""}" data-action="result-layout" data-layout="table">Table</button><button type="button" class="group-tab ${state.resultLayout==="cards"?"active":""}" data-action="result-layout" data-layout="cards">Cards</button></div></fieldset></div></div>${groups.map(group=>{const key=JSON.stringify([eventKey,state.groupBy,group.label]);return `<details class="result-group" data-result-group="${esc(key)}" ${state.collapsedResultGroups?.has(key)?"":"open"}><summary><h2>${esc(group.label)} <span class="small-muted">· ${group.entries.length} members</span></h2></summary><div class="result-group-body">${renderResultMembers(group.entries,roundNames)}</div></details>`;}).join("")||`<div class="empty-state">No results in this view. Try clearing a filter or selecting another group.</div>`}</section>${eventSourcePanel(eventKey)}${verifiedSourceLinksMarkup(eventKey)}<p class="small-muted">${number(filtered.length)} result rows for ${number(summarizeResultRows(filtered).length)} members shown. Overall adds recorded result totals for this event; a combined card is counted once. A zero score means registered but did not attend.</p>`;
+  for(const row of filtered){
+    const label=state.groupBy==="alphabetical"?"All results":resultDimension(row,state.groupBy)||"Not recorded";
+    if(!buckets.has(label))buckets.set(label,[]);
+    buckets.get(label).push(row);
+  }
+  const groups=[...buckets].sort(([a],[b])=>compareDimension(a,b)).map(([label,items])=>({
+    label,entries:summarizeResultRows(items).sort((a,b)=>{
+      const sort=state.resultSort;
+      if(sort==="first"||sort==="last")return compareArcherNames(a.member_name,b.member_name,sort);
+      return compareDimension(resultDimension(a.rows[0],sort),resultDimension(b.rows[0],sort))||compareArcherNames(a.member_name,b.member_name);
+    })
+  }));
+  content.innerHTML=`<div class="page-head"><div><div class="eyebrow">Event detail · ${dateLabel(event.event_date)}</div><h1>${esc(event.event_name)}</h1><p>Recorded results by member.</p></div><button class="icon-text-button" data-action="view" data-view="events">${controlIcon("back")}<span>Back to events</span></button></div><div class="event-detail-meta"><span class="score-chip">${number(eventCounts.registered)} registered</span><span class="score-chip">${number(eventCounts.attended)} attended</span><span class="score-chip">${number(eventCounts.noShows)} no-shows</span>${archersDiaryIcon(event.results_url,"Open original results on Archer's Diary")}</div><section id="event-results" class="panel table-panel"><div class="results-controls"><div class="results-filter-row"><div class="control-description"><strong>Filter results</strong><p>Narrow which results are shown.</p></div><div class="filter-fields">${resultFilters("event-detail",filters,all)}</div></div><div class="results-organise-row"><fieldset class="control-set"><legend>Group by</legend><p>Arrange matching results into sections.</p><div class="group-tabs" aria-label="Group results">${["alphabetical",...Object.keys(resultDimensions)].map(value=>`<button type="button" class="group-tab ${state.groupBy===value?"active":""}" aria-pressed="${state.groupBy===value}" data-action="group" data-group="${value}">${value==="alphabetical"?"No grouping":resultDimensions[value]}</button>`).join("")}</div></fieldset><fieldset class="control-set"><legend>Sort by</legend><div class="group-tabs" aria-label="Sort results"><button type="button" class="group-tab ${state.resultSort==="first"?"active":""}" data-action="result-sort" data-sort="first">First name A–Z</button><button type="button" class="group-tab ${state.resultSort==="last"?"active":""}" data-action="result-sort" data-sort="last">Last name A–Z</button>${Object.entries(resultDimensions).map(([value,label])=>`<button type="button" class="group-tab ${state.resultSort===value?"active":""}" aria-pressed="${state.resultSort===value}" data-action="result-sort" data-sort="${value}">${label}</button>`).join("")}</div></fieldset><fieldset class="control-set"><legend>Display</legend><div class="group-tabs" aria-label="Results layout"><button type="button" class="group-tab ${state.resultLayout==="table"?"active":""}" data-action="result-layout" data-layout="table">Table</button><button type="button" class="group-tab ${state.resultLayout==="cards"?"active":""}" data-action="result-layout" data-layout="cards">Cards</button></div></fieldset></div></div>${groups.map(group=>{const key=JSON.stringify([eventKey,state.groupBy,group.label]);return `<details class="result-group" data-result-group="${esc(key)}" ${state.collapsedResultGroups?.has(key)?"":"open"}><summary><h2>${esc(group.label)} <span class="small-muted">· ${group.entries.length} members</span></h2></summary><div class="result-group-body">${renderResultMembers(group.entries)}</div></details>`;}).join("")||`<div class="empty-state">No results in this view. Try clearing a filter or selecting another group.</div>`}</section>${eventSourcePanel(eventKey)}${verifiedSourceLinksMarkup(eventKey)}<p class="small-muted">${number(filtered.length)} result rows for ${number(summarizeResultRows(filtered).length)} members shown. Overall adds recorded result totals for this event; a combined card is counted once. A zero score means registered but did not attend.</p>`;
   content.querySelector('#event-league-form')?.addEventListener('submit',saveEventLeague);
+  void loadEventClaims(event).then(()=>{
+    const panel=state.view==="event-detail"&&state.selectedEvent===eventKey?$("#event-claims"):null;
+    if(panel)panel.innerHTML=eventClaimsMarkup(eventKey);
+  });
   content.querySelector('#retry-source-facts')?.addEventListener('click',async()=>{await loadSourceFacts({event:eventKey},true);await renderEventDetail(eventKey);});
   content.querySelectorAll('[data-action="stored-card"]').forEach(button=>button.addEventListener("click",event=>{event.preventDefault();event.stopPropagation();void openStoredScorecard(button.dataset.event,button.dataset.member,button.dataset.scorecardUrl);}));
   content.querySelectorAll("[data-result-group]").forEach(section=>section.addEventListener("toggle",()=>{
@@ -779,7 +840,6 @@ async function renderEventDetail(eventKey) {
   bindFilter("event-detail-competition","competition_division",render,"eventDetailFilters");
   bindFilter("event-detail-class","class_name",render,"eventDetailFilters");
   bindFilter("event-detail-gender","gender",render,"eventDetailFilters");
-  bindFilter("event-detail-round","round_name",render,"eventDetailFilters");
 }
 async function ensureScorecards(eventKey=null) {
   if(eventKey){
@@ -807,8 +867,15 @@ async function openEventDetail(eventKey, section = "results") {
 }
 
 function closeScorecardModal() { $("#scorecard-dialog")?.close(); }
+function scorecardResultFacts(card){
+  const matches=(state.data.results||[]).filter(row=>row.event_key===card.event_key&&String(row.member_number)===String(card.member_number));
+  const byCard=matches.filter(row=>row.scorecard_url&&card.scorecard_url&&row.scorecard_url===card.scorecard_url);
+  const result=byCard.length===1?byCard[0]:matches.length===1?matches[0]:null;
+  if(!result)return "";
+  return `<p class="small-muted">Archer's Diary result &middot; Score ${formatResultStat(result.score)} &middot; Rating ${esc(result.rating??"-")} &middot; %GMB ${formatResultStat(result.gmb_percent,2,"%")} &middot; Classification ${esc(resultClassification(result)||"\u2013")}</p>`;
+}
 function scorecardModalContents(card, ends, fullDayEnds=ends) {
-  return `<div class="scorecard-modal-meta"><span>${dateLabel(card.event_date)} · ${number(card.expanded_end_count)} expanded ends</span>${archersDiaryLink(card.scorecard_url,"Original scorecard")}</div>
+  return `<div class="scorecard-modal-meta"><span>${dateLabel(card.event_date)} · ${number(card.expanded_end_count)} expanded ends</span>${archersDiaryLink(card.scorecard_url,"Original scorecard")}</div>${scorecardResultFacts(card)}
     <fieldset class="scorecard-display-options"><legend>Display scorecard</legend><div class="scorecard-layout-toggle" role="group" aria-label="Scorecard display">${[["card","Arrow cards"],["table","Table"],["target","Target"],["full-day","Full day"]].map(([value,label])=>`<button type="button" data-modal-layout="${value}" aria-pressed="${state.scorecardLayout===value}" class="${state.scorecardLayout===value?"active":""}">${label}</button>`).join("")}</div></fieldset>
     ${state.scorecardLayout==="full-day"?fullDayScorecard(fullDayEnds):scorecardGroups(ends).map(group=>`<section class="round-block"><div class="round-head"><strong>${esc(group.title)}</strong><span>${group.items.length} ends · ordered as recorded</span></div>${state.scorecardLayout==="table"?scorecardEndTable(group.items):state.scorecardLayout==="target"?scorecardTarget(group.items):scorecardEndCards(group.items)}</section>`).join("")||'<div class="empty-state">This scorecard has no expanded end rows.</div>'}
     <div class="callout"><strong>Score notation:</strong> M counts as zero and X counts as ten. Blank arrows remain unrecorded. Target view is illustrative; physical impact coordinates are not recorded.</div>`;
@@ -893,15 +960,29 @@ function arrowMark(value) {
   const title=mark==="·"?"No arrow recorded":`Arrow score ${mark}`;
   return `<span class="arrow-mark ${cls}" title="${esc(title)}">${esc(mark)}</span>`;
 }
+function endNotesMarkup(end){const notes=(end.source_notes||[]).filter(Boolean);return notes.length?`<p class="scorecard-note">${esc(notes.join(" / "))}</p>`:"";}
 function scorecardEndCards(items) {
-  return `<div class="scorecard-end-grid">${items.map(end=>`<article class="scorecard-end-card"><div class="end-card-head"><strong>End ${number(end.end_number)}</strong><span>${number(end.end_score)} pts</span></div><div class="end-arrows" aria-label="Arrow scores">${[1,2,3,4,5,6].map(i=>end[`arrow_${i}`]).filter(v=>v!=null&&String(v).trim()&&String(v).trim()!==".").map(arrowMark).join("")}</div><div class="end-card-foot"><span>Running total <b>${number(end.cumulative_score)}</b></span><span>Avg <b>${number(end.average,2)}</b></span></div></article>`).join("")}</div>`;
+  return `<div class="scorecard-end-grid">${items.map(end=>`<article class="scorecard-end-card"><div class="end-card-head"><strong>End ${number(end.end_number)}</strong><span>${number(end.end_score)} pts</span></div><div class="end-arrows" aria-label="Arrow scores">${[1,2,3,4,5,6].map(i=>end[`arrow_${i}`]).filter(v=>v!=null&&String(v).trim()&&String(v).trim()!==".").map(arrowMark).join("")}</div><div class="end-card-foot"><span>Running total <b>${number(end.cumulative_score)}</b></span><span>Avg <b>${number(end.average,2)}</b></span></div>${endNotesMarkup(end)}</article>`).join("")}</div>`;
 }
 
 function trustedAvatarUrl(value){try{const url=new URL(value);return url.protocol==="https:"&&url.origin===new URL(state.config.supabaseUrl).origin?url.href:"";}catch{return "";}}
 function targetRings(){return Array.from({length:10},(_,i)=>{const score=i+1;return `<circle cx="80" cy="80" r="${(10-i)*7}" fill="${score<=2?"#fff":score<=4?"#202124":score<=6?"#2d9cdc":score<=8?"#ed343d":"#ffe13a"}" stroke="${score<=4&&score>=3?"#aaa":"#526253"}" stroke-width=".45"/>`;}).join("")+ '<circle cx="80" cy="80" r="3.5" fill="none" stroke="#526253" stroke-width=".45"/>';}
-function distributionTarget(bins,xs=0,misses=0){
-  const get=score=>Number(bins.find(bin=>String(bin.score??bin.label)===String(score))?.count||0);
-  return `<div class="ring-distribution"><svg class="distribution-face" viewBox="0 0 200 170" role="img" aria-label="Scoring rings: 1 and 2 white, 3 and 4 black, 5 and 6 blue, 7 and 8 red, 9 and 10 gold. Distribution only, not impact coordinates.">${targetRings()}${Array.from({length:10},(_,i)=>{const score=i+1,r=(10.5-score)*7;return `<text class="ring-score-label" x="${80+r}" y="82" fill="${score===3||score===4?"#fff":"#111"}">${score}</text>`;}).join("")}<text x="80" y="82" class="ring-score-label">X</text></svg><div class="ring-counts" aria-label="Arrows by score">${Array.from({length:10},(_,i)=>{const score=i+1;return `<span class="ring-count"><i style="background:${score<=2?"#fff":score<=4?"#202124":score<=6?"#2d9cdc":score<=8?"#ed343d":"#ffe13a"}"></i><b>${score}</b><span>${number(get(score))} arrows</span></span>`;}).join("")}<span class="ring-count"><b>X</b><span>${number(xs)} inner tens</span></span><span class="ring-count"><b>M</b><span>${number(misses)} misses · outside face</span></span></div></div>`;
+function targetArrows(marks,seed=0){
+  return marks.map((mark,index)=>{
+    const score=mark==="X"?10:Number(mark);
+    const inner=mark==="X"?0:score===10?3.5:score===0?71:(10-score)*7;
+    const width=score===10?3.5:score===0?5:7;
+    const radius=inner+width*(0.2+((index*17+seed*13)%29)/48);
+    const angle=(index*137.508+seed*43)%360;
+    const radians=angle*Math.PI/180;
+    const x=80+radius*Math.cos(radians),y=80+radius*Math.sin(radians);
+    return `<path d="M0 0 7 -2 6 0 13 0 M0 0 7 2 6 0 M10 0 12 -2 M10 0 12 2" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${angle+32})" fill="none" stroke="${score===3||score===4?"#fff":"#26362c"}" stroke-width="1.15" stroke-linecap="round"><title>${esc(mark)}</title></path>`;
+  }).join("");
+}
+function distributionTarget(bins,xs=0,misses=0,markLimit=Infinity){
+  const get=score=>Math.max(0,Number(bins.find(bin=>Number(bin.score??bin.label)===score)?.count||(score===0?misses:0))-(score===10?xs:0));
+  const marks=Array.from({length:11},(_,score)=>Array.from({length:Math.min(markLimit,get(score))},()=>score===0?"M":String(score))).flat().concat(Array(Math.min(markLimit,xs)).fill("X"));
+  return `<div class="ring-distribution"><svg class="distribution-face" viewBox="-4 -4 168 168" role="img" aria-label="Illustrative arrow positions by scoring ring.${Number.isFinite(markLimit)?" Up to six markers per score.":""}">${targetRings()}${targetArrows(marks)}</svg><div class="ring-counts" aria-label="Arrows by score">${Array.from({length:10},(_,i)=>{const score=i+1;return `<span class="ring-count"><i style="background:${score<=2?"#fff":score<=4?"#202124":score<=6?"#2d9cdc":score<=8?"#ed343d":"#ffe13a"}"></i><b>${score}</b><span>${number(get(score))} arrows</span></span>`;}).join("")}<span class="ring-count"><b>X</b><span>${number(xs)} inner tens</span></span><span class="ring-count"><b>M</b><span>${number(misses)} misses · outside face</span></span></div></div>`;
 }
 function fullDayArrowSummary(ends){
   const counts=Array(11).fill(0);let xs=0,misses=0,unknown=0;
@@ -914,16 +995,20 @@ function fullDayArrowSummary(ends){
   const arrows=counts.reduce((n,v)=>n+v,0),total=counts.reduce((n,v,i)=>n+v*i,0);
   return {bins:counts.map((count,score)=>({score,label:score===0?"M / 0":String(score),count})),xs,misses,unknown,arrows,total,average:arrows?total/arrows:null};
 }
-function fullDayScorecard(ends){const s=fullDayArrowSummary(ends),max=Math.max(1,...s.bins.map(b=>b.count));return `<section class="full-day-scorecard"><h3>Full day scorecard</h3><div class="full-day-totals"><div><span>Recorded total</span><strong>${number(s.total)}</strong></div><div><span>Recorded arrows</span><strong>${number(s.arrows)}</strong></div><div><span>Average / 10</span><strong>${s.average===null?"-":number(s.average,2)}</strong></div></div><p class="small-muted">Combines all available scorecards for this member at this event. Totals cover recorded arrow marks only; missing scorecards and blank slots are excluded.</p>${distributionTarget(s.bins,s.xs,s.misses)}<h3>Daily score distribution</h3><div class="daily-score-columns" role="group" aria-label="Frequency of each arrow score">${s.bins.map(b=>`<div ${chartTotal(b.label,b.count,"arrows")}><strong>${number(b.count)}</strong><i style="height:${b.count/max*160}px"></i><span>${b.label}</span></div>`).join("")}</div>${chartSummary(s.bins,"label","count","Daily score totals")}${s.unknown?`<p>${number(s.unknown)} unrecognised marks excluded from totals.</p>`:""}</section>`;}
+function arrowStack(total,xs,height){
+  const inner=Math.min(total,Number(xs)||0);
+  return `<div aria-hidden="true" class="daily-score-stack" style="height:${height}px">${inner?`<span class="inner-ten" style="flex:${inner}" title="${inner} Xs"></span>`:""}<span style="flex:${total-inner}"></span></div>`;
+}
+function fullDayScorecard(ends){const s=fullDayArrowSummary(ends),max=Math.max(1,...s.bins.map(b=>b.count));return `<section class="full-day-scorecard"><h3>Full day scorecard</h3><div class="full-day-totals"><div><span>Recorded total</span><strong>${number(s.total)}</strong></div><div><span>Recorded arrows</span><strong>${number(s.arrows)}</strong></div><div><span>Average / 10</span><strong>${s.average===null?"-":number(s.average,2)}</strong></div></div><p class="small-muted">Combines all available scorecards for this member at this event. Totals cover recorded arrow marks only; missing scorecards and blank slots are excluded.</p>${distributionTarget(s.bins,s.xs,s.misses)}<h3>Daily score distribution</h3><p class="small-muted">10s: ${s.bins[10].count-s.xs} &middot; Xs: ${s.xs}</p><div class="daily-score-columns" role="group" aria-label="Frequency of each arrow score">${s.bins.map(b=>`<div ${chartTotal(b.label,b.count,"arrows")}><strong>${number(b.count)}</strong>${arrowStack(b.count,b.score===10?s.xs:0,b.count/max*160)}<span>${b.label}</span></div>`).join("")}</div>${chartSummary(s.bins,"label","count","Daily score totals")}${s.unknown?`<p>${number(s.unknown)} unrecognised marks excluded from totals.</p>`:""}</section>`;}
 
 function scorecardTarget(items){return '<div class="target-end-list">'+items.map((end,index)=>{
 const arrows=[1,2,3,4,5,6].map(i=>String(end['arrow_'+i]??"").trim().toUpperCase()).filter(v=>/^(X|M|10|[0-9])$/.test(v));
-const placements=arrows.filter(v=>v!=="M"&&v!=="0").map((mark,i)=>{const score=mark==="X"?10:Number(mark),r=mark==="X"?1.8:(10.5-score)*7,angle=(i*60+index*19-90)*Math.PI/180,x=80+r*Math.cos(angle),y=80+r*Math.sin(angle);return `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" class="target-arrow-marker"/><text x="${x.toFixed(1)}" y="${(y+1.6).toFixed(1)}" style="font-size:4px" class="target-arrow-label">${esc(mark)}</text></g>`;}).join("");
-return `<article class="target-end-card"><div class="end-card-head"><strong>End ${number(end.end_number)}</strong><span>${number(end.end_score)} pts</span></div><svg class="target-face" viewBox="0 0 160 160" role="img" aria-label="Illustrative scoring rings for end ${number(end.end_number)}">${targetRings()}${placements}</svg><div class="target-arrow-key">${arrows.map((mark,i)=>`<span>${i+1}: ${esc(mark)}${mark==="M"||mark==="0"?" · outside face":""}</span>`).join("")||"No arrows recorded"}</div></article>`;}).join("")+'</div>';}
+const placements=targetArrows(arrows,index);
+return `<article class="target-end-card"><div class="end-card-head"><strong>End ${number(end.end_number)}</strong><span>${number(end.end_score)} pts</span></div><svg class="target-face" viewBox="-4 -4 168 168" role="img" aria-label="Illustrative scoring rings for end ${number(end.end_number)}">${targetRings()}${placements}</svg><div class="target-arrow-key">${arrows.map((mark,i)=>`<span>${i+1}: ${esc(mark)}${mark==="M"||mark==="0"?" · outside face":""}</span>`).join("")||"No arrows recorded"}</div>${endNotesMarkup(end)}</article>`;}).join("")+'</div>';}
 
 function scorecardEndTable(items) {
   const slotCount=Math.max(0,...items.map(end=>{let n=0;for(let i=1;i<=6;i++)if(end[`arrow_${i}`]!=null&&String(end[`arrow_${i}`]).trim()&&String(end[`arrow_${i}`]).trim()!==".")n=i;return n;}));
-  return `<div class="table-scroll"><table class="arrow-grid"><thead><tr><th>End</th>${Array.from({length:slotCount},(_,i)=>`<th>Arrow ${i+1}</th>`).join("")}<th>End score</th><th>Running total</th><th>Average</th><th>Check</th></tr></thead><tbody>${items.map(end=>`<tr><td>${number(end.end_number)}</td>${Array.from({length:slotCount},(_,i)=>{const v=end[`arrow_${i+1}`];return v!=null&&String(v).trim()&&String(v).trim()!=="."?`<td class="arrow-cell">${arrowMark(v)}</td>`:`<td class="empty-arrow">—</td>`}).join("")}<td>${number(end.end_score)}</td><td>${number(end.cumulative_score)}</td><td>${number(end.average,2)}</td><td>${esc(end.verification||"—")}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-scroll"><table class="arrow-grid"><thead><tr><th>End</th>${Array.from({length:slotCount},(_,i)=>`<th>Arrow ${i+1}</th>`).join("")}<th>End score</th><th>Running total</th><th>Average</th><th>Notes</th><th>Check</th></tr></thead><tbody>${items.map(end=>`<tr><td>${number(end.end_number)}</td>${Array.from({length:slotCount},(_,i)=>{const v=end[`arrow_${i+1}`];return v!=null&&String(v).trim()&&String(v).trim()!=="."?`<td class="arrow-cell">${arrowMark(v)}</td>`:`<td class="empty-arrow">—</td>`}).join("")}<td>${number(end.end_score)}</td><td>${number(end.cumulative_score)}</td><td>${number(end.average,2)}</td><td>${endNotesMarkup(end)||"\u2013"}</td><td>${esc(end.verification||"—")}</td></tr>`).join("")}</tbody></table></div>`;
 }
 async function renderScorecards() {
   if(!state.cardsLoaded&&!state.data.localMode){
@@ -949,7 +1034,15 @@ async function getCardEnds(card) {
   const url = `${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_ends?select=*&card_id=eq.${encodeURIComponent(card.card_id)}&order=line_number.asc`;
   const response = await fetch(url, { headers: databaseHeaders() });
   if (!response.ok) throw new Error("The scorecard data is unavailable. Try again in a moment.");
-  const rows = await response.json(); state.endsCache.set(card.card_id,rows); return rows;
+  const rows = await response.json();
+  const own=state.myArcher?.claim_status==="approved"&&String(state.myArcher.member_number)===String(card.member_number);
+  if(canManageClubRecords()||own){
+    try{
+      const notes=await achievementRpc("quiver_read_end_source_notes",{p_card:card.card_id});
+      for(const row of rows)if(notes?.[row.end_id])row.source_notes=notes[row.end_id];
+    }catch{}
+  }
+  state.endsCache.set(card.card_id,rows); return rows;
 }
 
 function derivedMilestoneEvidence(data=state.data){
@@ -1339,6 +1432,13 @@ function applyDerivedProjection(){
  state.data.members=(state.data.members||[]).map(m=>{const c=members.get(String(m.member_number));return c?{...m,lifetime_attended_events:c.attended,registered_no_shows:c.registered-c.attended,...(c.change_allowed?{verified_arrows:c.arrows,average_arrow_score:c.average_arrow,overall_accuracy:c.arrows?c.points/(10*c.arrows):null}:{}),derived_version:p.version_id}:m;});
  state.data.events=(state.data.events||[]).map(e=>{const c=events.get(e.event_key);return c?{...e,registered_count:c.registered,attended_count:c.attended,no_show_count:c.registered-c.attended,derived_version:p.version_id}:e;});
 }
+async function achievementRpc(name,body){
+  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{
+    method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(body)
+  });
+  if(!response.ok)throw Error("Result achievements could not load");
+  return response.json();
+}
 async function loadSourceFacts({event=null,member=null},force=false){
  if(!state.data||state.data.localMode||labDemoEnabled())return;
  state.sourceFacts||={rows:{},stages:{},events:{},loaded:{},errors:{}};
@@ -1355,8 +1455,34 @@ async function loadSourceFacts({event=null,member=null},force=false){
   for(const stage of stages)cache.stages[stage.stage_id]=stage;
   for(const item of events)cache.events[item.event_key]=item;
     if(event){cache.awards||={};try{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/quiver_event_award_evidence',{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify({p_event:event})});if(!response.ok)throw Error('Award history unavailable');cache.awards[event]=await response.json();}catch{cache.awardErrors||={};cache.awardErrors[event]=true;}}
+  if(member){
+    cache.achievements||={};
+    try{cache.achievements[member]=await achievementRpc("quiver_member_achievements",{p_member:String(member)});}catch{}
+  }
   cache.loaded[key]=true;delete cache.errors[key];
  }catch(error){cache.errors[key]='Recorded divisions and target details could not load. Retry this section.';}
+}
+async function loadEventClaims(event){
+ if(state.data?.localMode||labDemoEnabled())return;
+  state.eventClaims||={};
+  if(state.eventClaims[event.event_key]?.rows||state.eventClaims[event.event_key]?.loading)return;
+  let sourceId=event.event_id;
+  if(!sourceId&&event.results_url){try{sourceId=new URL(event.results_url).searchParams.get("id");}catch{}}
+  const id=String(sourceId||"").replace(/^0(?=[0-9a-f]{8}-)/i,"");
+  if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))return;
+  const url="https://archersdiary.com/ViewEventClaims.aspx?id="+id;
+  state.eventClaims[event.event_key]={url,loading:true};
+  try{
+    const response=await fetch("/api/event-claims?id="+id);
+    if(!response.ok)throw Error("Awards unavailable");
+    state.eventClaims[event.event_key]={url,rows:(await response.json()).rows};
+  }catch{state.eventClaims[event.event_key]={url,error:true};}
+}
+function eventClaimsMarkup(eventKey){
+  const claims=state.eventClaims?.[eventKey];
+  if(!claims)return "";
+  const rows=claims.rows||[];
+  return `<details open><summary>Event awards${claims.rows?` (${number(rows.reduce((n,row)=>n+row.count,0))})`:""}</summary><p>${archersDiaryLink(claims.url,"Archer's Diary event claims")}</p>${claims.loading?"<p>Loading event awards.</p>":claims.error?"<p>Event awards could not load.</p>":rows.length?`<div class="table-scroll"><table><thead><tr><th>Archer</th><th>Award</th><th>Distance</th><th>Count</th><th>Claim status</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.archer)}</td><td>${esc(row.label)}</td><td>${row.distance==null?"-":number(row.distance)+" m"}</td><td>${number(row.count)}</td><td>${esc(row.claimStatus)}</td></tr>`).join("")}</tbody></table></div>`:"<p>No event awards listed.</p>"}</details>`;
 }
 function eventAwardEvidencePanel(eventKey){
  const rows=state.sourceFacts?.awards?.[eventKey]||[];
@@ -1374,7 +1500,7 @@ function eventSourcePanel(eventKey){
  const choice=event?.shoot_type==="non_league"?"non_league":"league";
  const edit=canEditEventTypes()?'<form id="event-league-form" class="intelligence-form" data-event="'+esc(eventKey)+'"><label>Event type<select name="choice"><option value="league" '+(choice==="league"?"selected":"")+'>League</option><option value="non_league" '+(choice==="non_league"?"selected":"")+'>Non League</option></select></label><button class="primary-button">Save event type</button></form>':"";
  const warning=facts?.errors?.['event:'+eventKey]?`<p role="alert">${esc(facts.errors['event:'+eventKey])}</p><button type="button" class="secondary-button" id="retry-source-facts">Retry source details</button>`:'';
- return `<section class="panel"><h2>League status and recorded targets</h2><p><strong>${label(event?.shoot_type)}</strong> - ${event?.manual_override?"Manual override":event?.shoot_type_source==="event title"?"From event title":"League default"}. Captured source type: ${label(event?.source_shoot_type)}.</p>${warning}${edit}${nativeScoreFactsPanel(eventKey)}${eventAwardEvidencePanel(eventKey)}<details><summary>Recorded stage distances and target faces (${number(stages.length)} stages)</summary>${stages.length?`<div class="table-scroll"><table><thead><tr><th>Archer</th><th>Round</th><th>Stage</th><th>Distance</th><th>Target face</th><th>Recorded ends</th></tr></thead><tbody>${stages.map(s=>`<tr><td>${esc(s.member_name)}</td><td>${esc(s.round_name)}</td><td>${number(s.stage_index)}</td><td>${s.distance_m===null?'Not recorded':number(s.distance_m)+'m'}</td><td>${esc(s.target_face_raw||[s.target_type,s.target_face_cm===null?'':s.target_face_cm+'cm',s.target_face_variant].filter(Boolean).join(' '))}</td><td>${number(s.end_count)}</td></tr>`).join('')}</tbody></table></div>`:'<p>No structured source stages are captured for this event yet. Existing scorecards may still contain recorded target text; no dimensions are inferred.</p>'}</details></section>`;
+ return `<section class="panel"><h2>League status and recorded targets</h2><p><strong>${label(event?.shoot_type)}</strong> - ${event?.manual_override?"Manual override":event?.shoot_type_source==="event title"?"From event title":"League default"}. Captured source type: ${label(event?.source_shoot_type)}.</p>${warning}${edit}${nativeScoreFactsPanel(eventKey)}<div id="event-claims">${eventClaimsMarkup(eventKey)}</div>${eventAwardEvidencePanel(eventKey)}<details><summary>Recorded stage distances and target faces (${number(stages.length)} stages)</summary>${stages.length?`<div class="table-scroll"><table><thead><tr><th>Archer</th><th>Round</th><th>Stage</th><th>Distance</th><th>Target face</th><th>Recorded ends</th></tr></thead><tbody>${stages.map(s=>`<tr><td>${esc(s.member_name)}</td><td>${esc(s.round_name)}</td><td>${number(s.stage_index)}</td><td>${s.distance_m===null?'Not recorded':number(s.distance_m)+'m'}</td><td>${esc(s.target_face_raw||[s.target_type,s.target_face_cm===null?'':s.target_face_cm+'cm',s.target_face_variant].filter(Boolean).join(' '))}</td><td>${number(s.end_count)}</td></tr>`).join('')}</tbody></table></div>`:'<p>No structured source stages are captured for this event yet. Existing scorecards may still contain recorded target text; no dimensions are inferred.</p>'}</details></section>`;
 }
 async function saveEventLeague(event){
  event.preventDefault();const form=event.currentTarget,data=Object.fromEntries(new FormData(form));
@@ -1403,6 +1529,7 @@ async function ensureViewData(view) {
   if(view==="events"&&!state.loadedViews.has("events")){
     data.events=await loadTable("quiver_events");await loadEventTypes();state.loadedViews.add("events");
   }
+  if(view==="members")await loadDivisionRecommendations();
   if(view==="members"&&!state.loadedViews.has("members")){
     const [members,results]=await Promise.all([loadTable("quiver_members"),loadTable("quiver_results")]);
     data.members=members;data.results=results;state.loadedViews.add("members");
@@ -1417,7 +1544,7 @@ async function ensureViewData(view) {
         state.loadedViews.has("events")?Promise.resolve(data.events):loadTable("quiver_events"),
         loadTable("quiver_milestones",`&member_number=eq.${encodeURIComponent(memberNumber)}`),
         loadTable("quiver_milestone_catalogue"),
-        loadTable("quiver_results","", "member_number,event_key,event_date,event_name,event_id,results_url,score,round_name,division,class_name,average,rating,gmb_percent,classification,verified_arrows,verified_arrow_points")
+        loadTable("quiver_results","", "result_id,member_number,event_key,event_date,event_name,event_id,results_url,score,round_name,division,class_name,gender,average,rating,gmb_percent,classification,verified_arrows,verified_arrow_points")
       ]);
       data.members=[...(data.members||[]).filter(member=>member.member_number!==memberNumber),...members];
       data.results=benchmark;

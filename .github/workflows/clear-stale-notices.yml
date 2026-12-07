@@ -1,0 +1,20 @@
+# Clears "Unmatched scorecard" notices whose scorecard now has a stored result for the same member (reviewed, audited).
+name: Clear stale unmatched-scorecard notices
+on:
+  workflow_dispatch:
+    inputs:
+      apply: { description: 'Tick to write; unticked is a dry run', type: boolean, default: false }
+permissions:
+  contents: read
+jobs:
+  clear:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scripts, fetch-depth: 1 }
+      - env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+          APPLY: ${{ inputs.apply }}
+        run: node scripts/clear_stale_unmatched_notices.mjs $([ "$APPLY" = true ] && echo --apply)

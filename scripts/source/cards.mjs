@@ -24,11 +24,14 @@ export function mapScorecard(parsed, result, { scorecardUrl, sourceName, capture
   const card_id = cardId(scorecardUrl);
   const review = [];
   const ends = [];
+  const notes = [];
   let line = 0;
   for (const stage of parsed.stages) {
     for (const end of stage.ends) {
       line += 1;
       const marks = end.arrows.map(a => a.source_mark);
+      const sourceNotes=end.source_totals.notes.filter(Boolean);
+      if(sourceNotes.length)notes.push({line_number:line,marks:Array.from({length:6},(_,i)=>marks[i]??null),notes:sourceNotes});
       const scored = end.arrows.every(a => a.mark_type === 'scored');
       const shown = num(end.source_totals.end_score);
       const matches = scored && shown !== null && end.calculated_total === shown;
@@ -93,7 +96,7 @@ export function mapScorecard(parsed, result, { scorecardUrl, sourceName, capture
     verified_ends: verified.length,
     ends_needing_review: ends.length - verified.length
   };
-  return { card, ends, stages, header: parsed.header, resultStats, review, validity: parsed.source_validity, captureState: parsed.capture_state };
+  return { card, ends, stages, notes, header: parsed.header, resultStats, review, validity: parsed.source_validity, captureState: parsed.capture_state };
 }
 
 /** Workbook snapshots sometimes joined several source URLs with a literal pipe. */

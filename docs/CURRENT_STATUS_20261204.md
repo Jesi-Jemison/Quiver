@@ -1,10 +1,12 @@
 # Quiver current status
 
-**Checked:** 5 December 2026, Australia/Sydney  
+**Checked:** 7 December 2026, Australia/Sydney  
 **Production:** [swfa.jesicat.online](https://swfa.jesicat.online)  
 **Repository:** [Jesi-Jemison/Quiver](https://github.com/Jesi-Jemison/Quiver)  
 **This file is the current status index.** Dated reports below are retained as evidence of the state at the time they were written. When they conflict with this checkpoint or the current handover, use this checkpoint.
 
+> 7 December checkpoint. [PR #62](https://github.com/Jesi-Jemison/Quiver/pull/62) is merged as `4b0bf7a` and live. SWFA 43 has 29 registered, 26 attended, 3 no-shows and 9 awards across 8 claims rows. Production has 48 captured end notes from the two reference shoots. [Draft PR #61](https://github.com/Jesi-Jemison/Quiver/pull/61) remains open. The legacy queue has 9,304 queued notifications and 0 derived versions. Independent Rating is still pending. See the [rating work prompt](QUIVER_RATING_PARITY_WORK_PROMPT.md). The figures below are dated checkpoints.
+>
 > Update 5 December midday: see the "Checkpoint 5 December 2026, midday" section of HANDOVER.md for the Refresh-now button, importer schedule, event-type corrections and the pending round relabel/reconciliation migrations.
 
 ## What is already in production

@@ -1,10 +1,14 @@
 # Quiver roadmap
 
-> **Current source of truth:** [Quiver current status, checked 5 December 2026](CURRENT_STATUS_20261204.md). The live event archive contains records for every year from 2014 through 2026 (376 events total). Historical-year availability is not a pending bulk-capture task; per-field evidence review and product backlog items below remain open.
+> **Current source of truth:** [Quiver current status, checked 7 December 2026](CURRENT_STATUS_20261204.md). The live event archive contains records for every year from 2014 through 2026 (376 events total). Historical-year availability is not a pending bulk-capture task; per-field evidence review and product backlog items below remain open.
 
-Updated 5 December 2026 against production main `920310c5bb7744871606bb120edc5b5f27488b80` (PR #48) and production. Older audit sections explicitly retain their historical dates. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
+Updated 7 December 2026 against the production results release `4b0bf7a` (PR #62). Older audit sections explicitly retain their historical dates. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).
 
 **Code present is not the same as a working live feature.** Earlier checked lists described branch implementation and overstated product completion. Their original text is retained as [historical notes](archive/DATA_INTELLIGENCE_ROADMAP_20261130.md). This page supersedes their completion and rollout claims.
+
+## 7 December 2026 - results release and rating parity
+
+[PR #62](https://github.com/Jesi-Jemison/Quiver/pull/62) is live. [Draft PR #61](https://github.com/Jesi-Jemison/Quiver/pull/61) remains separate. The live legacy queue check found 9,304 queued notifications and zero derived versions. For Q11/Q19/Q20/Q27/Q28, follow the [Rating, %GMB and ranking work prompt](QUIVER_RATING_PARITY_WORK_PROMPT.md). The first slice is effective-dated category benchmarks, independent decimal %GMB and reconciliation. Independent event Rating and ranking publication require separate parity and eligibility checks. Historical end-note capture remains open beyond the two reference events.
 
 ## 6 December 2026 - weather and physical shooting environment
 

@@ -6,7 +6,15 @@ module.exports = async function handler(request,response){
   try{
     const source=new URL('https://archersdiary.com/ViewEventClaims.aspx');
     source.searchParams.set('id',id);
-    const result=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(5000)});
+    const signal=AbortSignal.timeout(25000);
+    const headers={accept:'text/html', 'user-agent':'Quiver SWFA event awards reader'};
+    let result=await fetch(source,{redirect:'manual',signal,headers});
+    if([301,302,303,307,308].includes(result.status)){
+      const next=new URL(result.headers.get('location'),source);
+      if(!['https://archersdiary.com','https://www.archersdiary.com'].includes(next.origin)||
+        next.pathname.toLowerCase()!=='/vieweventclaims.aspx'||next.searchParams.get('id')!==id)throw Error('Unexpected claims redirect');
+      result=await fetch(next,{redirect:'error',signal,headers});
+    }
     if(!result.ok)throw Error('Claims response unavailable');
     const {parseEventClaims}=await import('../scripts/source/awards.mjs');
     const rows=parseEventClaims(await result.text());

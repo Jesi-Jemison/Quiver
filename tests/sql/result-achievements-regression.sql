@@ -3,7 +3,8 @@ insert into auth.users(id,email) values
  ('49000000-0000-0000-0000-000000000001','achievements-mage@example.invalid'),
  ('49000000-0000-0000-0000-000000000002','achievements-owner@example.invalid'),
  ('49000000-0000-0000-0000-000000000003','achievements-other@example.invalid');
-insert into quiver_user_roles(user_id,role) values ('49000000-0000-0000-0000-000000000001','data_mage');
+insert into quiver_user_roles(user_id,role) values ('49000000-0000-0000-0000-000000000001','data_mage')
+on conflict(user_id) do update set role=excluded.role;
 insert into quiver_members(member_number,name) values ('969001','Achievement Fixture');
 insert into quiver_user_archers(user_id,member_number,claim_status) values
  ('49000000-0000-0000-0000-000000000002','969001','approved');

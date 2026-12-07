@@ -184,7 +184,8 @@ const COMPARED = ['status', 'score', 'division', 'class_name', 'gender', 'round_
 function sourceDetails(resultId, row, listing, recordedScore=row.actual??row.total) {
   const s = row.session ?? {};
   return { action: 'save_result_source', row: {
-    result_id: resultId, source_actual_score:row.actual??row.total,source_adjusted_total:row.actual===null?null:row.total,source_handicap:row.handicap,source_handicap_change:row.handicapChange??null,source_allowance:row.allowed,recorded_score_kind:row.actual!==null&&Number(recordedScore)!==Number(row.actual)?'adjusted_total':'actual',competition_division: s.competition_division ?? null, session_heading: s.heading ?? null,
+    result_id: resultId,
+    source_actual_score:row.actual??row.total,source_adjusted_total:row.actual===null?null:row.total,source_handicap:row.handicap,source_handicap_change:row.handicapChange??null,source_allowance:row.allowed,recorded_score_kind:row.actual!==null&&Number(recordedScore)!==Number(row.actual)?'adjusted_total':'actual',competition_division: s.competition_division ?? null, session_heading: s.heading ?? null,
     session_event_title: s.event_title ?? null, session_round: s.round_heading ?? null,
     practice_time: s.practice_time ?? null, competition_time: s.competition_time ?? null, dos: s.dos ?? null, judges: s.judges ?? null,
     temperature: s.temperature ?? null, wind: s.wind ?? null, session_notes: s.notes ?? null,
@@ -207,11 +208,13 @@ export const resultId = (eventKey, memberNumber, round, division) =>
 export const newEventKey = (date, title, eventId) =>
   sha256([date ?? '', title ?? '', String(eventId ?? '').trim().toLowerCase().replace(/^0+/, '')].join('\x1f')).slice(0, 24);
 
-export function planResults(parsed, quiver, listing, { today, cards = new Map(), refreshStages = false, createMissingEvent = false } = {}) {
+export function planResults(parsed, quiver, listing, { today, cards = new Map(), refreshStages = false, refreshNotes = false, createMissingEvent = false } = {}) {
   const knownCards = new Set((quiver.scorecards ?? []).flatMap(scorecardUrls).filter(Boolean));
   const addCard = (resultRow, sourceName) => {
     const url = resultRow.scorecard_url;
-    if (!url || (knownCards.has(url) && !refreshStages)) return null;
+    if(!url)return null;
+    const known=knownCards.has(url);
+    if(known&&!refreshStages&&!refreshNotes)return null;
     const parsedCard = cards.get(url);
     if (!parsedCard) return { action: 'scorecard_not_fetched', scorecard_url: url, member_number: resultRow.member_number };
     if (parsedCard.error) {
@@ -220,14 +223,16 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map(),
     }
     const mapped = mapScorecard(parsedCard, resultRow, { scorecardUrl: url, sourceName });
         review.push(...mapped.review);
-    if (knownCards.has(url) && refreshStages) {
+    if(known){
       const matches=(quiver.scorecards||[]).filter(c=>scorecardUrls(c).includes(url));
       if(matches.length!==1)return {action:'scorecard_parse_failed',scorecard_url:url,error:'Existing card identity is ambiguous'};
       const id=matches[0].card_id;
-      return {action:'enrich_scorecard_stages',card_id:id,stages:mapped.stages.map(s=>({...s,card_id:id,stage_id:sha256('quiver-enrichment-stage:'+id+':'+s.stage_index).slice(0,24)})),source_validity:mapped.validity};
+      const notes=scorecardUrls(matches[0]).length===1?mapped.notes:[];
+      if(!refreshStages)return notes.length?{action:"capture_scorecard_notes",card_id:id,notes}:null;
+      return {action:'enrich_scorecard_stages',card_id:id,notes,stages:mapped.stages.map(s=>({...s,card_id:id,stage_id:sha256('quiver-enrichment-stage:'+id+':'+s.stage_index).slice(0,24)})),source_validity:mapped.validity};
     }
     knownCards.add(url);
-    return { action: 'insert_scorecard', card_id: cardId(url), card: mapped.card, ends: mapped.ends, stages: mapped.stages,
+    return { action: 'insert_scorecard', card_id: cardId(url), card: mapped.card, ends: mapped.ends, stages: mapped.stages, notes: mapped.notes,
       card_header: mapped.header, source_validity: mapped.validity, result_stats: mapped.resultStats };
   };
   const index = memberIndex(quiver);
@@ -262,7 +267,7 @@ export function planResults(parsed, quiver, listing, { today, cards = new Map(),
     const score = row.total ?? row.actual;
     let status;
     if (row.state === 'scored') status = STATUS_ATTENDED;
-    else if (!held && score === 0) status = STATUS_NO_SHOW;
+    else if (!held && hasScores && score === 0) status = STATUS_NO_SHOW;
     else { pending.push({ name: displayName(row.archer), ...archer, reason: held ? 'shoot not finished; no scores yet' : 'no scores on page' }); continue; }
     for (const w of row.warnings) review.push({ code: w, member_name: displayName(row.archer), detail: `${displayName(row.archer)}: ${w}` });
     if (row.flaggedInvalid) review.push({ code: 'flagged_invalid', member_name: displayName(row.archer), scorecard_url: row.scorecardUrl, detail: `${displayName(row.archer)}: score shown in red (scoresheet has an error or is invalid)` });

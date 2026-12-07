@@ -64,10 +64,10 @@ export async function runCycle({ session, records, today, rpc = null, apply = fa
     const url = `${HOST}/ViewResults.aspx?id=0${guid}`;
     const listing = { sourceEventId: guid, resultsId: `0${guid}`, title: event.event_name, date: event.event_date, url };
     const parsed = parseResultsPage(await fetchResultsPage(session, url), { sourceUrl: url });
-    let plan = planResults(parsed, records, listing, { today });
+    let plan = planResults(parsed, records, listing, { today, refreshNotes: scorecards });
     if (scorecards) {
       const cards = await fetchMissingCards(session, plan, url);
-      if (cards.size) plan = planResults(parsed, records, listing, { today, cards });
+      if (cards.size) plan = planResults(parsed, records, listing, { today, cards, refreshNotes: scorecards });
     }
     plans.push({ name: `backfill ${event.event_date}`, plan });
   }

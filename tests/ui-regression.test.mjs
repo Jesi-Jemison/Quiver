@@ -100,17 +100,29 @@ test("event detail separates filters, grouping, sorting and display; no inline s
  assert.match(html,/<legend>Sort by<\/legend>/);assert.match(html,/<legend>Display<\/legend>/);
  assert.doesNotMatch(html,/id="selected-scorecard"/);
 });
-test("event results preserve individual result totals and distinct source stage totals",()=>{
+test("event results use source classifications and omit the individual results and stages column",async()=>{
  const h=harness();
- h.run('state.data.results[0].result_id="r1";state.data.results[0].score=100;state.data.results[0].gmb_percent=20.5;state.data.results[0].classification="White";state.sourceFacts={rows:{r1:{competition_division:"DIV 2",source_actual_score:100,source_adjusted_total:125}},stages:{s1:{stage_id:"s1",card_id:"c1",event_key:"test-event",member_number:"123456",stage_index:1,round_name:"Darwin A",distance_m:20,target_face_raw:"WA 122cm",source_total:40},s2:{stage_id:"s2",card_id:"c1",event_key:"test-event",member_number:"123456",stage_index:2,round_name:"Darwin B",distance_m:30,target_face_raw:"WA 80cm",source_total:60}}};');
- const html=h.run('renderResultMembers(summarizeResultRows(state.data.results),[])');
- assert.match(html,/Recorded result total: 100/);
- assert.match(html,/Darwin A.*20m.*WA 122cm.*Source stage total: 40/);
- assert.match(html,/Darwin B.*30m.*WA 80cm.*Source stage total: 60/);
- assert.match(html,/PB: Not calculated/);
- assert.match(html,/Classification is a source label, not an issued award/);
- assert.doesNotMatch(html,/Darwin A.*Recorded result total: 100/);
+ h.run('state.data.results[0].result_id="r1";state.data.results[0].classification="Black";state.sourceFacts={rows:{r1:{competition_division:"DIV 2"}}};');
+ const table=h.run('renderResultMembers(summarizeResultRows(state.data.results))');
+ assert.match(table,/<th>Classification<\/th>/);
+ assert.match(table,/<td>Black<\/td>/);
+ assert.doesNotMatch(table,/Individual results|Recorded result total/);
+ h.run('state.data.results[0].classification="n/a";');
+ assert.match(h.run('renderResultMembers(summarizeResultRows(state.data.results))'),/<td>\u2013<\/td>/);
+ h.run('state.data.events[0].no_show_count=0;state.data.results.push({member_number:"567890",member_name:"Absent",event_key:"test-event",score:0},{member_number:"567890",member_name:"Absent",event_key:"test-event",score:0});');
+ await h.run('renderEventDetail("test-event")');
+ assert.match(h.elements.get('#content').innerHTML,/1 no-shows/);
+ assert.doesNotMatch(h.elements.get('#content').innerHTML, /id="event-detail-round"/);
 });
+
+test("full-day target draws arrow shapes and stacks Xs within the ten bar",()=>{
+ const h=harness();
+ const html=h.run('fullDayScorecard([{end_id:"a",arrow_1:"X",arrow_2:"10",arrow_3:"6"}])');
+ assert.match(html,/10s: 1 &middot; Xs: 1/);
+ assert.match(html,/class="inner-ten"/);
+ assert.match(html,/<path d="M0 0 7 -2/);
+});
+
 test("calendar provides grid and responsive month agenda",()=>{
  const h=harness();h.run('state.calendarMonth="2026-11";state.calendarEvents=[];state.calendarResponses=[];renderCalendar()');
  const html=h.elements.get("#content").innerHTML;

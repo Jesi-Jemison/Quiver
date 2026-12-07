@@ -2,6 +2,21 @@
 import {parseHtml,dataRows,headerRow,rowTexts} from './html.mjs';
 export const AWARDS_PARSER_VERSION='quiver-awards-1';
 const categories={gvAwards:'target_award',gvAllGolds:'all_gold',gvPerfects:'perfect',gvClassifications:'classification_history',gvRecords:'record',gvFieldPins:'field_pin'};
+
+export function parseEventClaims(html){
+ const page=parseHtml(html);
+ const sections=['Performance Awards','Classification Awards'];
+ return page.tables.flatMap(table=>{
+  const heading=headerRow(table)?.cells[0]?.text;
+  if(!sections.includes(heading))return [];
+  return dataRows(table).flatMap(row=>{
+   const [archer,label,claimStatus]=rowTexts(row);
+   if(!archer||!label||row.cells.length!==3)return [];
+   const award=label.match(/^(.*?)\s+(\d+(?:\.\d+)?)\s*m\s*x\s*(\d+)$/i);
+   return [{archer,label:award?.[1]||label,distance:award?Number(award[2]):null,count:award?Number(award[3]):1,claimStatus,category:heading}];
+  });
+ });
+}
 function date(raw){const m=String(raw||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(!m)return null;const value=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;return Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value?value:null;}
 export function parseAwardsPage(html,{sourceUrl='https://archersdiary.com/Awards.aspx'}={}){
  const page=parseHtml(html),rows=[],review=[];

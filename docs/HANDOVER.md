@@ -1,6 +1,12 @@
 # Quiver implementation handover
 
-Updated 5 December 2026, Sydney. Start here, then read [current status](CURRENT_STATUS_20261204.md), DATA_INTELLIGENCE_ROADMAP.md, QUIVER_FULL_IMPLEMENTATION_PLAN.md and METRIC_DEPENDENCY_ARCHITECTURE.md. Read current GitHub main before editing; dated checkpoints below are evidence, not current instructions. The current status and the latest production checkpoint supersede older task lists in this file.
+Updated 7 December 2026, Sydney. Start here, then read [current status](CURRENT_STATUS_20261204.md), DATA_INTELLIGENCE_ROADMAP.md, QUIVER_FULL_IMPLEMENTATION_PLAN.md and METRIC_DEPENDENCY_ARCHITECTURE.md. Read current GitHub main before editing; dated checkpoints below are evidence, not current instructions. The current status and the latest production checkpoint supersede older task lists in this file.
+
+## Checkpoint 7 December 2026, Sydney
+
+- [PR #62](https://github.com/Jesi-Jemison/Quiver/pull/62) is squash-merged as `4b0bf7a` and deployed to [production](https://swfa.jesicat.online). It delivered source classification display and profile counts, division recommendation and achievement support, notes with role controls, and event claims. Live SWFA 43 verified 29 registered, 26 attended, three no-shows and nine awards across eight claim rows. There are 48 annotated ends across League 41 and SWFA 43. Older scorecard-note coverage remains open.
+- The read-only production check showed 9,304 queued legacy recalculation notifications and zero legacy derived versions. [Draft PR #61](https://github.com/Jesi-Jemison/Quiver/pull/61) contains the bounded attendance and review work. Its branch acceptance and publication are outstanding.
+- The published AA category benchmarks and decimal rounding reproduced %GMB for all 52 attended results in the two reference shoots. An independent production Rating is pending verified score-to-rating parity. Continue with the [Rating, %GMB and ranking work prompt](QUIVER_RATING_PARITY_WORK_PROMPT.md).
 
 ## 6 December 2026 - weather and physical shooting environment
 

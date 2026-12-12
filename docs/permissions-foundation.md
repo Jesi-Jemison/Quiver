@@ -1,5 +1,7 @@
 # Quiver permissions foundation
 
+> Historical foundation, superseded for access requirements on 6 December by [issue #54](https://github.com/Jesi-Jemison/Quiver/issues/54), [privacy findings R1-R9](DATA_PRIVACY_REVIEW_20261206.md) and the [UI capability matrix](DESIGN_UI_MOBILE_REVIEW_20261206.md). Public full member/result/scorecard histories are no longer authorised policy. Existing broad grants/policies still require coordinated remediation; this banner does not implement enforcement. Preserve Organiser all-member performance, Member basic directory/approved own profile, public safe aggregates/milestones and Data Mage-only Coverage/database administration.
+
 This branch starts the role foundation for the SWFA Quiver app.
 
 ## Current verified state

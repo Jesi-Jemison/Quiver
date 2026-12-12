@@ -65,6 +65,7 @@ jobs:
           run tests/sql/source-review-identity-regression.sql
           run tests/sql/refresh-and-relabel-regression.sql
           run tests/sql/reconcile-unlabelled-regression.sql
+          run tests/sql/bounded-calculation-regression.sql
           run tests/sql/fill-result-card-summaries-regression.sql
           run tests/sql/event-member-readiness-regression.sql
           run tests/sql/access-boundary-regression.sql

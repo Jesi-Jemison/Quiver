@@ -1,5 +1,12 @@
 # Quiver current status
 
+## Authoritative update - 6 December 2026
+
+The [consolidated review/implementation plan](RECOMMENDATIONS_IMPLEMENTATION_PLAN_20261206.md) and [latest handover](HANDOVER.md) supersede conflicting older checkpoints below. Reports: [UI/mobile](DESIGN_UI_MOBILE_REVIEW_20261206.md), [infrastructure](INFRASTRUCTURE_PERFORMANCE_REVIEW_20261206.md), [queue runbook](CALCULATION_QUEUE_REVIEW_20261206.md), [privacy](DATA_PRIVACY_REVIEW_20261206.md).
+
+Backend migration `20261206041206` applied and catalog verified; PR #61 unmerged; frontend fixes not deployed; no new sporting publication. Legacy queue 8,602, derived versions 0; new attendance runs/publications 0/0; supersession eligible/applied 0/0. Source counts remain 217/378/5,017/4,976/75,108 (members/events/results/cards/ends). Event types now 363 League/15 Non League, 13 manual overrides. #54 access leak, complete queue replacement and real-role/phone acceptance remain open. Historical data statements below retain their original checkpoint dates.
+
+
 **Checked:** 7 December 2026, Australia/Sydney  
 **Production:** [swfa.jesicat.online](https://swfa.jesicat.online)  
 **Repository:** [Jesi-Jemison/Quiver](https://github.com/Jesi-Jemison/Quiver)  

@@ -1,5 +1,21 @@
 # Quiver roadmap
 
+## Current execution order - 6 December 2026
+
+The [six-phase implementation plan](RECOMMENDATIONS_IMPLEMENTATION_PLAN_20261206.md) is the current ordering and review index. It links [UI/mobile](DESIGN_UI_MOBILE_REVIEW_20261206.md), [infrastructure/performance](INFRASTRUCTURE_PERFORMANCE_REVIEW_20261206.md), [queue diagnosis/runbook](CALCULATION_QUEUE_REVIEW_20261206.md) and the [preserved privacy review](DATA_PRIVACY_REVIEW_20261206.md). Existing Q00-Q28 and issues #53-60 remain the canonical work items; no duplicate issues were created.
+
+| Existing work | Updated status / acceptance |
+| --- | --- |
+| Q03/Q28 | Attendance-only leased worker/review/atomic publication infrastructure migrated as `20261206041206`; remaining metric families, dependency DAG integration, actual Data Mage execution/publication and adopted UI/export summaries still open. 8,602 legacy notifications preserved; 0 eligible/applied supersessions. PR #61 unmerged. |
+| Q21/Q24/Q25 / #55 | Positive-attendance dates, separate registration dates, default-unpinned filters and mobile auth containment prepared in PR #61. Not deployed or real-phone accepted. Shared period/cutoff and denominators remain open. |
+| Q26 / #54 | P0: public tables/source RPCs expose individual histories; Member directory/public milestones/Mage Coverage gates require coordinated backend/consumer remediation. Privacy R1-R9 preserved. |
+| Q07 | Current authority 363 League/15 Non League, 13 manual overrides. Older 376/2 is superseded as a current count. Signed-in Organiser/Data Mage save acceptance still open. |
+| #53 | Annual observed mean tenure follows first-positive/period publication contracts; chart not implemented. |
+| #56/#57/#58/#59/#60 | Allocation/payment/native RGB/longitudinal/weather scopes retained in phases 4-5; preview work remains branch-only, weather/environment not backfilled. |
+
+The two reviews are completed within declared access/measurement limits, with actual restricted-role journeys and complete production calculation publication explicitly unverified. See the consolidated ledger for committed vs migrated vs merged vs deployed vs live. The older ordered backlog below remains requirements history and detailed scope; conflicting release claims are superseded by this update.
+
+
 > **Current source of truth:** [Quiver current status, checked 7 December 2026](CURRENT_STATUS_20261204.md). The live event archive contains records for every year from 2014 through 2026 (376 events total). Historical-year availability is not a pending bulk-capture task; per-field evidence review and product backlog items below remain open.
 
 Updated 7 December 2026 against the production results release `4b0bf7a` (PR #62). Older audit sections explicitly retain their historical dates. [Full implementation plan, definitions, data contracts and acceptance tests](QUIVER_FULL_IMPLEMENTATION_PLAN.md).

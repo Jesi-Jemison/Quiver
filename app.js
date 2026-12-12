@@ -12,7 +12,7 @@ const state = {
   loadedViews: new Set(), loadedEventKeys: new Set(), loadedScorecardEvents: new Set(), eventTypes: {}, eventTypesLoaded: false,
   memberInsightsCache: null, memberPage: 1, memberGroupFields: [], memberDirectoryDivisions: null, memberDirectoryDivisionLoading: false,
 };
-let dashboardFiltersPinned = localStorage.getItem("quiverDashboardFiltersPinned") !== "false";
+let dashboardFiltersPinned = localStorage.getItem("quiverDashboardFiltersPinned") === "true";
 function requireWritableBackend(){if(state.config?.writeEnabled===false)throw Error("This preview is read-only. Production data writes are disabled; use a separately configured test database to exercise saves.");}
 function canManageClubRecords(){return state.isAdmin||state.isDataMage;}
 const BOW_ICON_PATHS = {
@@ -182,9 +182,10 @@ function activeMember(member) {
 
 function memberInsights(memberNumber, sourceRows = null) {
   const rows = (sourceRows ?? state.data?.results ?? []).filter(r=>String(r.member_number)===String(memberNumber)).filter(r=>r.event_date).sort((a,b)=>String(a.event_date).localeCompare(String(b.event_date)));
+  const {firstSeen,lastSeen,firstRegistration,lastRegistration} = QI.attendanceDates(rows);
+  const lastSeenDate = lastSeen ? new Date(String(lastSeen).slice(0,10) + "T12:00:00Z") : null;
+  const cutoffDate = lastSeenDate ? new Date(lastSeenDate) : null;
   const attendedRows = rows.filter(r=>Number(r.score)>0);
-  const firstSeen = attendedRows[0]?.event_date || null;
-  const lastSeen = attendedRows.at(-1)?.event_date || null;
   const cutoff = QI.previousYear(lastSeen);
   const recentRows = rows.filter(r=>r.event_date>=cutoff && r.event_date<=lastSeen);
   const countByEvent = (items,key) => {
@@ -210,7 +211,7 @@ function memberInsights(memberNumber, sourceRows = null) {
   const attendedInRange=memberEvents.filter(e=>e.attended&&firstSeen&&lastSeen&&e.event_date>=firstSeen&&e.event_date<=lastSeen).length;
   const recentDivisions=countByEvent(recentRows.filter(row=>Number(row.score)>0),"division");
   const latestClass=[...rows].reverse().find(r=>String(r.class_name||"").trim())?.class_name||"—";
-  return {rows,firstSeen,lastSeen,recentRows,memberEvents,registered,attended,noShows,clubEvents,attendedInRange,attendanceRate:clubEvents?attendedInRange/clubEvents:null,noShowRate:registered?noShows/registered:null,latestClass,recentDivision:recentDivisions[0]?.name||"—",recentDivisionCounts:recentDivisions,classCounts:countByEvent(attendedRows,"class_name"),divisionCounts:countByEvent(attendedRows,"division")};
+  return {rows,firstSeen,lastSeen,firstRegistration,lastRegistration,recentRows,memberEvents,registered,attended,noShows,clubEvents,attendedInRange,attendanceRate:clubEvents?attendedInRange/clubEvents:null,noShowRate:registered?noShows/registered:null,latestClass,recentDivision:recentDivisions[0]?.name||"-",recentDivisionCounts:recentDivisions,classCounts:countByEvent(attendedRows,"class_name"),divisionCounts:countByEvent(attendedRows,"division")};
 }
 function memberInsightsIndex(){
   const results=state.data?.results||[],members=state.data?.members||[],cached=state.memberInsightsCache;

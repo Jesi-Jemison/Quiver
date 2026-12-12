@@ -2,6 +2,12 @@
 (function (root) {
   'use strict';
   const VERSION = 'quiver-intelligence-1';
+  function attendanceDates(rows) {
+    const registered = rows.map(r=>day(r.event_date)).filter(Boolean).sort();
+    const attended = rows.filter(r=>Number(r.score)>0).map(r=>day(r.event_date)).filter(Boolean).sort();
+    return {firstSeen:attended[0]||null,lastSeen:attended.at(-1)||null,
+      firstRegistration:registered[0]||null,lastRegistration:registered.at(-1)||null};
+  }
   function day(value) {
     const text = String(value || '').slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return '';
@@ -243,7 +249,7 @@
         required_inputs: rule.required_data, qualifying_members: count, source_coverage: { result_rows: rows.length, expanded_ends: ends.length, verified_ends: verified.length, arrows: arrowCount }, zero_reason: reason, calculation_version: VERSION };
     });
   }
-  const api = { VERSION, day, previousYear, membership, changeDateFilter, uniqueRows, aggregate, comparison, arrow, reconcile, canonicalSource, matchCandidate, weighted, classifications, effectiveVersions, milestoneAudit, additionalMilestoneEvidence };
+  const api = { VERSION, attendanceDates, day, previousYear, membership, changeDateFilter, uniqueRows, aggregate, comparison, arrow, reconcile, canonicalSource, matchCandidate, weighted, classifications, effectiveVersions, milestoneAudit, additionalMilestoneEvidence };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.QuiverIntelligence = api;
 })(globalThis);

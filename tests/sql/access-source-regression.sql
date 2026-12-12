@@ -10,14 +10,20 @@ insert into quiver_scorecard_stages(stage_id,card_id,stage_index,distance_m,targ
 insert into quiver_event_source_details(event_key,source_shoot_type,shoot_type,manual_reason) values('__access_event','non_league','non_league','Private administrative reason');
 insert into quiver_data_quality(issue_id,issue,event_date,member_number,member_name,event_id,scorecard_url) values('__access_issue1','Unmatched scorecard','2026-12-01','970002','Access Fixture','access-source','https://archersdiary.com/ViewScoresheet.aspx?eid=access&aid=1'),('__access_issue2','Unmatched scorecard','2026-12-01','970002','Access Fixture','access-source','https://archersdiary.com/ViewScoresheet.aspx?eid=access&aid=2');
 set local role anon;
+do $$ begin begin perform quiver_public_source_facts('__access_event');raise exception 'Anonymous source facts allowed';exception when insufficient_privilege then null;end;end $$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','50000000-0000-0000-0000-000000000001',true);
 do $$ declare facts jsonb;begin
  facts:=quiver_public_source_facts('__access_event');
  if facts->'rows'->0->>'competition_division'<>'DIV 3' or jsonb_array_length(facts->'stages')<>2 then raise exception 'Source dimensions were lost';end if;
  if facts::text like '%private source cells%' or facts::text like '%Private administrative reason%' then raise exception 'Private source evidence leaked';end if;
  if facts->'stages'->0->>'target_face_cm'<>'122' or facts->'stages'->1->>'target_face_cm'<>'80' then raise exception 'Repeated-distance faces were flattened';end if;
- begin perform quiver_intelligence_page();raise exception 'Anonymous review allowed';exception when insufficient_privilege then null;end;
  begin perform quiver_public_source_facts();raise exception 'Unscoped source read allowed';exception when invalid_parameter_value then null;end;
 end $$;
+reset role;
+set local role anon;
+do $$ begin begin perform quiver_intelligence_page();raise exception 'Anonymous review allowed';exception when insufficient_privilege then null;end;end $$;
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','50000000-0000-0000-0000-000000000002',true);

@@ -38,7 +38,13 @@ const show = values['show-names'];
 const who = name => (show ? name : '(name hidden)');
 
 async function quiverRecords() {
-  return values.quiver ? JSON.parse(await readFile(values.quiver, 'utf8')) : loadQuiver();
+  if (values.quiver) return JSON.parse(await readFile(values.quiver, 'utf8'));
+  // Members, results and scorecards are staff-only: sign in as the automation account (QUIVER_BOT_EMAIL/PASSWORD) to read them.
+  const { QUIVER_BOT_EMAIL: email, QUIVER_BOT_PASSWORD: password, SUPABASE_URL: url, SUPABASE_ANON_KEY: key } = process.env;
+  if (!email || !password) throw new Error('Reading Quiver data needs QUIVER_BOT_EMAIL and QUIVER_BOT_PASSWORD (members, results and scorecards are staff-only), or pass --quiver FILE.');
+  const { signIn } = await import('./source/auth.mjs');
+  const rpc = await signIn({ url, anonKey: key, email, password });
+  return loadQuiver({ url, key, token: rpc.token });
 }
 
 async function save(name, data) {

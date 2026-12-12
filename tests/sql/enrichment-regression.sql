@@ -28,11 +28,17 @@ select set_config('request.jwt.claim.sub','70000000-0000-0000-0000-000000000001'
 select quiver_capture_award_evidence('970004','123',repeat('a',64),jsonb_build_array(jsonb_build_object('evidence_id','__award_fixture','member_number','970004','source_member_id','123','category','target_award','label','White','event_key','__enrich_event','issued_confirmed',false,'capture_sha256',repeat('a',64),'parser_version','fixture','source_table','gvAwards','source_cells','{}'::jsonb,'source_links','[]'::jsonb)));
 reset role;
 set local role anon;
+do $$ begin begin perform quiver_event_award_evidence('__enrich_event');raise exception 'Anonymous award evidence allowed';exception when insufficient_privilege then null;end;end $$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','70000000-0000-0000-0000-000000000001',true);
 do $$ declare rows jsonb;begin
  rows:=quiver_event_award_evidence('__enrich_event');if jsonb_array_length(rows)<>1 or (rows->0->>'issued_confirmed')::boolean is distinct from false then raise exception 'Unissued award evidence changed';end if;
  if rows::text like '%source_cells%' then raise exception 'Private evidence exposed';end if;
- begin perform quiver_capture_award_evidence('970004','123',repeat('a',64),'[]');raise exception 'Anonymous award write allowed';exception when insufficient_privilege then null;end;
 end $$;
+reset role;
+set local role anon;
+do $$ begin begin perform quiver_capture_award_evidence('970004','123',repeat('a',64),'[]');raise exception 'Anonymous award write allowed';exception when insufficient_privilege then null;end;end $$;
 do $$ begin begin perform quiver_enrich_source_event('__enrich_event',repeat('a',64),'[]');raise exception 'Anonymous mutation allowed';exception when insufficient_privilege then null;end;end $$;
 reset role;
 rollback;

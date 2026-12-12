@@ -501,7 +501,14 @@ function bowDivisionColumns(rows){
  const max=Math.max(1,...rows.map(row=>Number(row.count)||0));
  return rows.length?'<div class="bow-bar-chart" role="group" aria-label="Members by most common Bow Type">'+rows.map(({name,count})=>'<div class="bow-bar-row"><div class="bow-bar-label">'+bowTypeIcon(name)+'<strong>'+esc(name)+'</strong></div><div class="bow-bar-track"><button class="bow-bar-fill" '+chartTotal(name,count,"members")+' style="width:'+Math.max(3,Math.round((Number(count)||0)/max*100))+'%"><span>'+number(count)+'</span></button></div></div>').join("")+'</div>'+chartSummary(rows,"name","count","Members by Bow Type"):'<div class="empty-state">No attended bow types match these filters.</div>';
 }
+function renderPublicOverview(){
+  const d=state.data,summary=d.publicSummary||{},events=[...(d.events||[])].sort((a,b)=>String(b.event_date).localeCompare(String(a.event_date))).slice(0,8);
+  const day=value=>value?new Date(String(value).slice(0,10)+"T12:00:00").toLocaleDateString("en-AU",{day:"numeric",month:"short",year:"numeric"}):"—";
+  const signIn=state.session?"":'<div class="callout">Sign in to see the member directory and your own archer profile.</div>';
+  content.innerHTML=`${head("The club at a glance","Club-wide totals and recent shoots. Individual member results are visible to organisers and to each archer for their own record.","Shirewood Forest Archers","")}${signIn}<div class="kpi-grid dashboard-kpis">${kpi("Memberships (Total)",number(summary.members||0),"All memberships on record")}${kpi("Memberships (Active)",number(summary.active_members||0),"Attended in the last 12 months")}${kpi("Events",number(summary.events||0),`${day(summary.first_event)} to ${day(summary.last_event)}`)}${kpi("Scored attendances",number(summary.scored_attendances||0),"Attendances with a positive score")}</div><section class="panel">${panelTitle("Recent recorded shoots","Registrations and attendance by event.",'<button class="subtle-link" data-action="view" data-view="events">Browse events</button>')}<div class="event-list">${events.map(eventCard).join("")||'<div class="empty-state">No shoots recorded yet.</div>'}</div></section>`;
+}
 function renderOverview() {
+  if(state.data?.publicMode)return renderPublicOverview();
   const activeId=document.activeElement?.id;
   const d=state.data,filters=dashboardFilters(),model=dashboardModel(d,filters);
   const all=d.dashboardResults||d.results||[];
@@ -1727,6 +1734,14 @@ async function loadRemoteData() {
   state.classificationProjection=null;state.derivedProjection=null;
   await Promise.all([loadClassificationProjection(),loadDerivedProjection()]);
   state.loadedViews=new Set();state.loadedEventKeys=new Set();state.loadedScorecardEvents=new Set();state.cardsLoaded=false;state.arrowFilterRows=null;state.arrowFilterStats=null;
+  if(!canManageClubRecords()){
+    // Public and member mode: only aggregates, events and the signed-in member's own approved records are requested.
+    const rpcJson=async name=>{try{const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/${name}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});return response.ok?await response.json():null;}catch{return null;}};
+    const [metaRows,events,summary,directory]=await Promise.all([loadTable("quiver_snapshot_meta"),loadTable("quiver_events"),rpcJson("quiver_public_club_summary"),state.session?rpcJson("quiver_member_directory"):Promise.resolve(null)]);
+    const meta=metaRows.find(x=>x.meta_key==="workbook_snapshot")?.meta_value||{};
+    setData(meta,{meta,members:[],events,results:[],dashboardResults:[],dashboardEvents:events,scorecards:[],ends:[],milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],memberDirectory:Array.isArray(directory)?directory:[],publicSummary:summary||{},publicMode:true,localMode:false});
+    return;
+  }
   try{
     const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_home_dashboard`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
     if(response.ok){

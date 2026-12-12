@@ -39,13 +39,14 @@ if (values['claim-refresh']) {
   values.apply = true;
   console.log('Refresh requested from the dashboard: running.');
 }
-const records = values.quiver ? JSON.parse(await readFile(values.quiver, 'utf8')) : await loadQuiver({ url, key: anonKey });
+// Members, results and scorecards are staff-only, so reading them needs the signed-in automation account (Data Mage).
+const { QUIVER_BOT_EMAIL: email, QUIVER_BOT_PASSWORD: password } = process.env;
+if (values.apply && (!email || !password)) throw new Error('--apply needs QUIVER_BOT_EMAIL and QUIVER_BOT_PASSWORD (a dedicated Data Mage account).');
+if (!values.quiver && (!email || !password)) throw new Error('Reading Quiver data needs QUIVER_BOT_EMAIL and QUIVER_BOT_PASSWORD (members, results and scorecards are staff-only), or pass --quiver FILE.');
 let rpc = null;
-if (values.apply) {
-  const { QUIVER_BOT_EMAIL: email, QUIVER_BOT_PASSWORD: password } = process.env;
-  if (!email || !password) throw new Error('--apply needs QUIVER_BOT_EMAIL and QUIVER_BOT_PASSWORD (a dedicated Data Mage account).');
-  rpc = await signIn({ url, anonKey, email, password });
-}
+if (email && password) rpc = await signIn({ url, anonKey, email, password });
+const records = values.quiver ? JSON.parse(await readFile(values.quiver, 'utf8')) : await loadQuiver({ url, key: anonKey, token: rpc.token });
+if (!values.apply) rpc = null;
 let report;
 try {
   report = await runCycle({ session: new Session(), records, today: values.today ?? sydneyToday(), rpc, apply: values.apply, backfill: (values.backfill ?? '').split(',').map(x => x.trim()).filter(Boolean), log: m => console.log(`  ${m}`) });

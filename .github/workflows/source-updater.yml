@@ -69,6 +69,7 @@ jobs:
           run tests/sql/fill-result-card-summaries-regression.sql
           run tests/sql/event-member-readiness-regression.sql
           run tests/sql/access-boundary-regression.sql
+          run tests/sql/captures-regression.sql
           run tests/sql/result-achievements-regression.sql
       - name: End-to-end importer test (real database functions, fake website)
         run: |

@@ -20,6 +20,10 @@ on:
         description: 'Optional: comma-separated Archer''s Diary results ids of older shoots to fill in'
         type: string
         default: ''
+      results_only:
+        description: 'Skip scorecard pages (use for large backfills; scorecard infill is a separate step)'
+        type: boolean
+        default: false
   schedule:
     # GitHub cron is UTC and has no daylight saving, so each slot lists both possible UTC hours. The
     # importer is idempotent ("already up to date" is skipped), so the second run of a slot is a cheap
@@ -52,7 +56,8 @@ jobs:
           QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
           APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
           BACKFILL: ${{ inputs.backfill }}
+          RESULTS_ONLY: ${{ inputs.results_only }}
         run: |
           flag=""
           if [ "$APPLY" = "true" ] && [ -n "$QUIVER_BOT_EMAIL" ]; then flag="--apply"; else echo "Check only (apply is off or the automation account isn't set up)."; fi
-          node scripts/run_source_cycle.mjs $flag ${BACKFILL:+--backfill "$BACKFILL"}
+          node scripts/run_source_cycle.mjs $flag ${RESULTS_ONLY:+$( [ "$RESULTS_ONLY" = "true" ] && echo --no-scorecards )} ${BACKFILL:+--backfill "$BACKFILL"}

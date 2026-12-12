@@ -15,7 +15,7 @@ import { Session } from './source/fetch.mjs';
 import { sydneyToday } from './source/dates.mjs';
 import { loadQuiver } from './source/quiver-data.mjs';
 
-const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, quiver: { type: 'string' }, today: { type: 'string' }, backfill: { type: 'string' }, 'claim-refresh': { type: 'boolean', default: false } } });
+const { values } = parseArgs({ options: { apply: { type: 'boolean', default: false }, quiver: { type: 'string' }, today: { type: 'string' }, backfill: { type: 'string' }, 'no-scorecards': { type: 'boolean', default: false }, 'claim-refresh': { type: 'boolean', default: false } } });
 // Same public configuration the dashboard uses (scripts/check_hosted_source.mjs does the same).
 let url = process.env.SUPABASE_URL, anonKey = process.env.SUPABASE_ANON_KEY;
 if (!url || !anonKey) {
@@ -49,7 +49,7 @@ const records = values.quiver ? JSON.parse(await readFile(values.quiver, 'utf8')
 if (!values.apply) rpc = null;
 let report;
 try {
-  report = await runCycle({ session: new Session(), records, today: values.today ?? sydneyToday(), rpc, apply: values.apply, backfill: (values.backfill ?? '').split(',').map(x => x.trim()).filter(Boolean), log: m => console.log(`  ${m}`) });
+  report = await runCycle({ session: new Session(), records, today: values.today ?? sydneyToday(), rpc, apply: values.apply, scorecards: !values['no-scorecards'], backfill: (values.backfill ?? '').split(',').map(x => x.trim()).filter(Boolean), log: m => console.log(`  ${m}`) });
 } catch (error) {
   if (refreshId) await claimRpc('quiver_finish_source_refresh', { p_request: refreshId, p_ok: false, p_summary: { error: String(error.message).slice(0, 200) } }).catch(() => {});
   throw error;

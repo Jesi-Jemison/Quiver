@@ -1,0 +1,35 @@
+# Keeps raw Archer's Diary pages (checksummed) in the private quiver-captures bucket. Data Mage bot only;
+# page contents are never printed or uploaded as workflow artifacts.
+name: Capture pages
+on:
+  workflow_dispatch:
+    inputs:
+      events:
+        description: 'Comma-separated Archer''s Diary results ids'
+        type: string
+        required: true
+      cards:
+        description: 'Scorecards to keep per event'
+        type: string
+        default: '0'
+permissions:
+  contents: read
+concurrency:
+  group: source-import
+  cancel-in-progress: false
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+          fetch-depth: 1
+      - name: Capture
+        env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+          EVENTS: ${{ inputs.events }}
+          CARDS: ${{ inputs.cards }}
+        run: node scripts/capture_pages.mjs --events "$EVENTS" --cards "$CARDS"

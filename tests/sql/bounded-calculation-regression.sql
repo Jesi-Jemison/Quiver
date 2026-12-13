@@ -10,6 +10,11 @@ values('__queue_reg','980001','Queue fixture','__queue_early','2020-01-01','Regi
 ('__queue_zero','980001','Queue fixture','__queue_shoot','2020-02-29','Shoot',0,'Registered'),
 ('__queue_second','980001','Queue fixture','__queue_shoot','2020-02-29','Shoot',10,'Attended'),
 ('__queue_future','980001','Queue fixture','__queue_future','2099-01-01','Future',50,'Attended');
+insert into quiver_events(event_key,event_date,event_name) values('__queue_after','2020-03-01','After first shoot');
+insert into quiver_results(result_id,member_number,member_name,event_key,event_date,event_name,score,status) values
+('__queue_postzero','980001','Queue fixture','__queue_after','2020-03-01','After first shoot',0,'Registered'),
+('__queue_unseen','980002','No attendance','__queue_early','2020-01-01','Registration',0,'Registered');
+
 do $$ declare rid uuid; stale_run uuid; claim jsonb; second_claim jsonb; review jsonb; p jsonb; v bigint; old_v bigint; denied boolean; n integer=0;
 begin
  perform set_config('request.jwt.claim.sub','60000000-0000-0000-0000-000000000002',true);
@@ -62,17 +67,17 @@ begin
   perform quiver_process_calculation((claim->>'task_id')::uuid,(claim->>'lease_token')::uuid);
  end loop;
  select source_version into v from quiver_calculation_state;
- denied=false; begin perform quiver_publish_attendance_run(rid,v,'attendance-positive-event-v1'); exception when others then denied=true; end;
+ denied=false; begin perform quiver_publish_attendance_run(rid,v,'attendance-positive-baseline-v2'); exception when others then denied=true; end;
  if not denied then raise exception 'Unreviewed publication'; end if;
  review=quiver_review_attendance_run(rid);
  denied=false; begin perform quiver_publish_attendance_run(rid,null,null); exception when others then denied=true; end;
  if not denied then raise exception 'Null source/rule confirmation accepted'; end if;
  select payload into p from quiver_calculation_tasks where run_id=rid and kind='member' and scope_key='980001';
- if p->>'attended'<>'1' or p->>'registered'<>'2' or p->>'no_shows'<>'1' or p->>'first_seen'<>'2020-02-29' or p->>'first_registration'<>'2020-01-01' then raise exception 'Attendance semantics failed: %',p; end if;
+ if p->>'attended'<>'1' or p->>'registered'<>'3' or p->>'eligible_registered'<>'2' or p->>'prebaseline_registrations'<>'1' or p->>'no_shows'<>'1' or p->>'first_seen'<>'2020-02-29' or p->>'first_registration'<>'2020-01-01' then raise exception 'Attendance semantics failed: %',p; end if;
  select payload into p from quiver_calculation_tasks where run_id=rid and kind='member' and scope_key='980002';
- if p->>'first_seen' is not null or p->>'attended'<>'0' then raise exception 'Unknown attendance converted to date'; end if;
- perform quiver_publish_attendance_run(rid,v,'attendance-positive-event-v1');
- perform quiver_publish_attendance_run(rid,v,'attendance-positive-event-v1');
+ if p->>'first_seen' is not null or p->>'attended'<>'0' or p->>'no_shows'<>'0' or p->>'prebaseline_registrations'<>'1' then raise exception 'Unknown attendance converted to date'; end if;
+ perform quiver_publish_attendance_run(rid,v,'attendance-positive-baseline-v2');
+ perform quiver_publish_attendance_run(rid,v,'attendance-positive-baseline-v2');
  if (select count(*) from quiver_attendance_publications where run_id=rid)<>1 then raise exception 'Duplicate publication'; end if;
  if (quiver_calculation_supersession_preview()->>'eligible')::int<>0 then raise exception 'Attendance superseded unique legacy work'; end if;
  -- Moves invalidate BOTH parents, stale publication leaves active version unchanged.
@@ -80,7 +85,7 @@ begin
  update quiver_results set member_number='980002' where result_id='__queue_positive';
  if not exists(select 1 from quiver_calculation_invalidations where old_scope->>'member_number'='980001' and new_scope->>'member_number'='980002') then raise exception 'Move invalidation lost old scope'; end if;
  if quiver_claim_calculation(stale_run)->>'state'<>'stale' then raise exception 'Stale source claimed'; end if;
- denied=false; begin perform quiver_publish_attendance_run(stale_run,v,'attendance-positive-event-v1'); exception when others then denied=true; end;
+ denied=false; begin perform quiver_publish_attendance_run(stale_run,v,'attendance-positive-baseline-v2'); exception when others then denied=true; end;
  if not denied or (select run_id from quiver_calculation_active where family='attendance')<>rid then raise exception 'Failed publish changed active version'; end if;
 end $$;
 -- RLS and grants prevent API reads or writes by ordinary Members.

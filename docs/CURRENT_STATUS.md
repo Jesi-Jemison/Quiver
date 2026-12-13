@@ -1,5 +1,9 @@
 # Quiver current status
 
+## Attendance and chart display - 13 December 2026
+
+Annual tenure now shows two-decimal year values and active-member counts beside each point, with internal horizontal scrolling on narrow screens instead of a visible dropdown table. Bow cohorts show member totals and percentages of the selected attended-member cohort. Staff overview totals count distinct positive-score members, with registrations secondary; recent shoots, event cards and member cards/profiles prioritise attendance. Future attendance stays unknown. The public catalogue membership total remains explicitly labelled as all memberships because its aggregate API does not provide distinct all-time attended members. Arrow histogram requests now allow the server’s existing 60-second processing budget instead of aborting at 15 seconds; backend query performance remains a separate concern. No sporting calculations, source records, roles or publication state changed. Validation: 173 Node tests; browser results and release evidence are recorded in the associated PR.
+
 ## Login/data-loading repair - 13 December 2026
 
 PR #91 merged as `c85222a` after all 172 Node tests and hosted migration/SQL/importer CI passed (run 49095759443). Owner account confirmation and Data Mage role were intact; a successful auth event coincided with PostgREST timeouts in `quiver_home_dashboard`. Staff startup now loads four core tables directly instead of the large aggregate RPC and unrelated fallback tables. Client requests have deadlines; expired sessions renew, and valid sign-ins survive subsequent data failures with an accurate message. Histogram requests forward caller JWTs and bypass shared caching for authenticated reads. No role grants, source facts or privacy boundaries changed. Actual owner password and phone were not used for testing; user retry is still the final device check.

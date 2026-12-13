@@ -39,6 +39,11 @@ jobs:
         run: node --test tests/source-updater.test.mjs
       - name: Whole Node suite
         run: node --test tests/*.test.mjs
+      - name: Attendance and tenure mobile layout
+        run: |
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx playwright install --with-deps chromium
+          node tests/browser/annual-tenure.mjs
       - name: Migrations and database regressions
         run: |
           set -euo pipefail

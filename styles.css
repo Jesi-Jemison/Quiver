@@ -1236,3 +1236,7 @@ img.member-avatar{background:none;border-radius:12px;object-fit:cover}.member-av
 
 /* Hidden chart summaries must not inherit the 680px visual-table minimum. */
 table.chart-accessible-summary { width: 1px; min-width: 0; max-width: 1px; table-layout: fixed; }
+
+.labelled-trend-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}.tenure-point-value{font-size:12px;font-weight:700;fill:var(--ink,#344838)}.tenure-point-count{font-size:10px;fill:#68776c}.bow-bar-figures{margin-left:auto;font-size:14px;font-weight:700;white-space:nowrap}.participation-stats .participation-primary b{font-size:22px}.participation-stats .participation-secondary b{font-size:12px}.participation-secondary{font-size:12px;opacity:.85}
+
+.bow-bar-label{display:grid;grid-template-columns:34px minmax(0,1fr);column-gap:10px;row-gap:2px}.bow-bar-label .bow-type-icon{grid-row:span 2}.bow-bar-figures{grid-column:2;margin-left:0}.member-directory-card-stats .participation-primary strong{font-size:22px}.member-directory-card-stats .participation-secondary strong,.mini-stat.participation-secondary b{font-size:12px}

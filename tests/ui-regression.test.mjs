@@ -288,3 +288,21 @@ test('event native score and award panels distinguish adjusted totals and unissu
  const native=h.run('nativeScoreFactsPanel("e")');assert.match(native,/Actual points/);assert.match(native,/>720</);assert.match(native,/>600</);assert.match(native,/Not published/);
  const awards=h.run('eventAwardEvidencePanel("e")');assert.match(awards,/Not marked issued/);assert.match(awards,/not proof of an award issued/);
 });
+
+test("annual observed tenure chart exposes exact counts and keeps gaps missing",()=>{
+ const h=harness();
+ h.run('state.dashboardHistogram={key:dashboardHistogramKey(dashboardFilters()),bins:[],misses:0,xs:0};renderOverview();');
+ const html=h.elements.get('#content').innerHTML;
+ assert.match(html,/Average observed tenure by year/);
+ assert.match(html,/Exact values and member counts/);
+ assert.match(html,/Observed tenure by calendar year/);
+ assert.match(html,/Active members/);
+ const gap=h.run('observedTenureChart([{year:2020,cutoff:"2020-12-31",mean_years:null,member_count:0}])');
+ assert.match(gap,/Not available/);assert.doesNotMatch(gap,/<circle /);
+});
+test("public overview does not expose staff tenure calculations or individual history",()=>{
+ const h=harness();
+ h.run('state.data.publicMode=true;state.data.publicSummary={members:1,events:1};renderOverview();');
+ const html=h.elements.get('#content').innerHTML;
+ assert.doesNotMatch(html,/Average observed tenure|Observed tenure by calendar year/);
+});

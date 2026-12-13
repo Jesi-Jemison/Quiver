@@ -1280,7 +1280,7 @@ function renderCoverage() {
   if(state.session&&state.isAdmin&&window.QuiverSourceCoverage){const target=document.createElement('section');target.className='panel';content.prepend(target);void window.QuiverSourceCoverage.render({target,esc,number,rpc:async(name,payload)=>{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});if(!response.ok)throw Error('Source coverage unavailable');return response.json();}});}
   if(state.session&&state.isAdmin&&window.QuiverSourceRefresh){
     const refreshPanel=document.createElement('section');refreshPanel.className='panel';content.prepend(refreshPanel);
-    void window.QuiverSourceRefresh.render({target:refreshPanel,esc,rpc:async(name,payload)=>{
+    void window.QuiverSourceRefresh.render({target:refreshPanel,esc,fetchNow:async()=>{try{const r=await fetch('/api/fetch-now',{method:'POST',headers:{authorization:'Bearer '+state.session.access_token}});return r.status===202?'started':'queue';}catch{return 'queue';}},rpc:async(name,payload)=>{
       const res=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});
       if(!res.ok){const body=await res.json().catch(()=>({}));throw Error((body.code||res.status)+' '+(body.message||''));}return res.json();
     }});

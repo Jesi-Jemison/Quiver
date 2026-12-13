@@ -1,5 +1,7 @@
 # Quiver consolidated recommendations and implementation plan
 
+> Current status: [13 December reconciliation](CURRENT_STATUS.md). This supersedes conflicting release, branch, queue and access statements below; dated sections remain historical evidence. PR #61 was superseded by merged #76; #75 access boundary and #82 schema are released. The private archive copy is reconciled; ingestion and calculation publication remain unfinished.
+
 6 December 2026, Australia/Sydney. This plan supersedes conflicting older task ordering and visibility/first-seen definitions. Historical evidence remains dated. It does not convert reviewed recommendations into implemented features.
 
 ## Review pack and principal decision

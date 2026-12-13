@@ -1,5 +1,7 @@
 # Quiver roadmap
 
+> Current status: [13 December reconciliation](CURRENT_STATUS.md). This supersedes conflicting release, branch, queue and access statements below; dated sections remain historical evidence. PR #61 was superseded by merged #76; #75 access boundary and #82 schema are released. The private archive copy is reconciled; ingestion and calculation publication remain unfinished.
+
 ## Current execution order - 6 December 2026
 
 The [six-phase implementation plan](RECOMMENDATIONS_IMPLEMENTATION_PLAN_20261206.md) is the current ordering and review index. It links [UI/mobile](DESIGN_UI_MOBILE_REVIEW_20261206.md), [infrastructure/performance](INFRASTRUCTURE_PERFORMANCE_REVIEW_20261206.md), [queue diagnosis/runbook](CALCULATION_QUEUE_REVIEW_20261206.md) and the [preserved privacy review](DATA_PRIVACY_REVIEW_20261206.md). Existing Q00-Q28 and issues #53-60 remain the canonical work items; no duplicate issues were created.

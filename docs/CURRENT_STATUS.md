@@ -13,6 +13,9 @@
 **Next executable sequence:** obtain a functioning authorised migration execution path; apply the v2 baseline migration, stage/review/check/publish the new version through the normal bot workflow, then implement authorised UI/export adoption. Apply #84's separate capture migration before merging its workflow and running parse-only/historical capture. Continue public aggregate tenure, club-DIV filtering, actual role acceptance and the remaining rating/ranking/allocation/payment/weather workflows independently. Keep policy-dependent activation provisional.
 
 
+
+**Held capture branch reconciliation:** #84 has been brought forward again to include the merged baseline-v2 guard and all current-main documentation; its head is `6b60ea5`. The combined-head CI is a new check, distinct from the earlier successful capture-only run. Production readback still confirms no observation table, no installed baseline-v2 start function, 594 ready staged tasks, zero publications and 10,178 retained legacy notifications.
+
 ## Implementation continuation - 13 December 2026
 
 [PR #84](https://github.com/Jesi-Jemison/Quiver/pull/84), head `d7d290a`, is open and mergeable with successful [Source updater CI](https://github.com/Jesi-Jemison/Quiver/actions/runs/49055459718). It contains 16 files connecting checksum-verified private capture parsing, correction observations (including repeated-byte/reversion timestamps), bounded historical event capture, complete native-field correction detection, resumable attendance processing and review-digest-gated publication. See [the branch runbook](https://github.com/Jesi-Jemison/Quiver/blob/feat/capture-calculation-continuation/docs/CAPTURE_INGESTION.md).

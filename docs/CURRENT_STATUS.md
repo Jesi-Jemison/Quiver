@@ -1,5 +1,10 @@
 # Quiver current status
 
+## Login/data-loading repair - 13 December 2026
+
+PR #91 merged as `c85222a` after all 172 Node tests and hosted migration/SQL/importer CI passed (run 49095759443). Owner account confirmation and Data Mage role were intact; a successful auth event coincided with PostgREST timeouts in `quiver_home_dashboard`. Staff startup now loads four core tables directly instead of the large aggregate RPC and unrelated fallback tables. Client requests have deadlines; expired sessions renew, and valid sign-ins survive subsequent data failures with an accurate message. Histogram requests forward caller JWTs and bypass shared caching for authenticated reads. No role grants, source facts or privacy boundaries changed. Actual owner password and phone were not used for testing; user retry is still the final device check.
+
+
 ## Continuation release - 13 December 2026
 
 - **Staff annual observed-tenure chart is live:** #85 merged as `8efe7e3`; #87 mobile containment fix merged as `731ba0b`. Production app.js/styles.css were read back and contain the chart, wrapping tenure table and hidden chart-summary fix. Mean tenure uses global first positive attendance, distinct active members, category/date filters and each year's explicit cutoff. Exact values/counts are available without hover. Public/basic-member tenure and a separate club-DIV selector remain open.

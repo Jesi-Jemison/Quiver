@@ -342,3 +342,16 @@ test('bow shares use the selected distinct-member total and event headlines use 
  const future=h.run('eventCard({event_key:"future",event_date:"2099-01-01",registered_count:3,attended_count:0})');
  assert.match(future,/not held yet/);assert.doesNotMatch(future,/>0<\/b>attended/);
 });
+
+test("rolling club division is separate from bow type and staff-only in member cards and table",()=>{
+ const h=harness();
+ h.run('state.view="members";state.isAdmin=true;state.frequentClubDivisions=new Map([["123456","DIV 2"]]);state.memberLayout="cards";renderMembers()');
+ assert.match(h.elements.get('#content').innerHTML,/<small>Club division \(12m\)<\/small><strong>DIV 2<\/strong>/);
+ assert.match(h.elements.get('#content').innerHTML,/<small>Frequent Bow Type<\/small><strong>Recurve<\/strong>/);
+ h.run('state.memberLayout="table";renderMembers()');
+ assert.match(h.elements.get('#content').innerHTML,/<th>Club division \(12m\)<\/th>/);
+ h.run('state.frequentClubDivisions=new Map();state.memberLayout="cards";renderMembers()');
+ assert.match(h.elements.get('#content').innerHTML,/<small>Club division \(12m\)<\/small><strong>Not recorded<\/strong>/);
+ h.run('state.isAdmin=false;state.isDataMage=false;renderMembers()');
+ assert.doesNotMatch(h.elements.get('#content').innerHTML,/<small>Club division \(12m\)<\/small>/);
+});

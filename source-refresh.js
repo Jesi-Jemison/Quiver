@@ -4,7 +4,7 @@
  'use strict';
  const labels={pending:'Waiting for the automation to pick it up',running:'Running now',done:'Finished',failed:'Failed'};
  async function render(ctx){
-  const {target,rpc,esc}=ctx;
+  const {target,rpc,esc,fetchNow}=ctx;
   async function draw(message){
    let rows=[];
    try{rows=await rpc('quiver_source_refresh_status',{});}catch{target.innerHTML='<h2>Fetch from Archer\'s Diary</h2><p>Refresh status is unavailable.</p>';return;}
@@ -16,7 +16,7 @@
     (rows.length?'<div class="table-scroll"><table><thead><tr><th>Requested</th><th>Status</th><th>Added</th><th>Held for review</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(fmt(r.requested_at))+'</td><td>'+esc(labels[r.status]||r.status)+(r.summary?.stopped?' ('+esc(r.summary.stopped)+')':'')+(r.summary?.error?' ('+esc(r.summary.error)+')':'')+'</td><td>'+esc(r.summary?.written??'')+'</td><td>'+esc(r.summary?.held??'')+'</td></tr>').join('')+'</tbody></table></div>':'<p>No refresh has been requested yet.</p>');
    target.querySelector('#source-refresh-now')?.addEventListener('click',async e=>{
     e.target.disabled=true;
-    try{const r=await rpc('quiver_request_source_refresh',{});await draw(r.already_queued?'A refresh is already queued.':'Fetch queued. This page updates when you reopen it.');}
+    try{if(fetchNow){const s=await fetchNow();if(s==='started'){await draw('Fetch started. It runs now and takes a few minutes; reopen this page to see the result.');return;}}const r=await rpc('quiver_request_source_refresh',{});await draw(r.already_queued?'A refresh is already queued.':'Fetch queued. This page updates when you reopen it.');}
     catch(error){await draw(String(error.message||'').includes('55000')?'A refresh finished a moment ago. Try again in a few minutes.':'Refresh could not be requested.');}
    });
   }

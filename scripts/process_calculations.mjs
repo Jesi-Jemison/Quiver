@@ -1,8 +1,8 @@
 // Bounded, resumable attendance worker. Does not publish or supersede jobs.
 import {signIn} from './source/auth.mjs';
 import {sydneyToday} from './source/dates.mjs';
-const max=Number(process.env.QUIVER_CALC_MAX_TASKS||25);
-if(!Number.isInteger(max)||max<1||max>100)throw Error('QUIVER_CALC_MAX_TASKS must be 1-100');
+const max=Number(process.env.QUIVER_CALC_MAX_TASKS||650);
+if(!Number.isInteger(max)||max<1||max>1000)throw Error('QUIVER_CALC_MAX_TASKS must be 1-1000');
 const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_ANON_KEY;
 const asOf=process.env.QUIVER_CALC_AS_OF||sydneyToday();
 if(!url||!key)throw Error('Set SUPABASE_URL and SUPABASE_ANON_KEY');
@@ -26,4 +26,13 @@ for(let i=0;i<max;i++){
   await rpc('quiver_fail_calculation',{p_task:claim.task_id,p_lease:claim.lease_token,p_code:'CLIENT_REQUEST_FAILED',p_error:String(error.message).slice(0,1000)}).catch(()=>{});
   throw error;
  }
+}
+
+const status=await rpc('quiver_calculation_status',{p_run:run});
+console.log(JSON.stringify({run_id:run,run_status:status.run?.status,tasks:status.tasks,source_version:status.source_version,run_source_version:status.run?.source_version}));
+
+if(status.run?.status==="review"){
+ const {privateReviewSummary}=await import("./source/calculation-review.mjs");
+ const review=await rpc("quiver_review_attendance_run",{p_run:run});
+ console.log(JSON.stringify(privateReviewSummary(review)));
 }

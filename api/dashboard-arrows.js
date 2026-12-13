@@ -31,14 +31,16 @@ module.exports=async function handler(request,response){
   }
   if(filters.from&&filters.to&&filters.from>filters.to){response.status(400).json({error:"Invalid date range"});return;}
   const fingerprint=JSON.stringify(filters);
-  const headers={apikey:key};
+  const authorization=request.headers?.authorization;
+  const authenticated=typeof authorization==="string"&&/^Bearer \S+$/i.test(authorization);
+  const headers={apikey:key,...(authenticated?{authorization}:{})};
   const root=url.replace(/\/$/,"")+"/rest/v1/";
   try{
     const versionResponse=await fetch(root+"rpc/quiver_data_version",{method:"POST",headers:{...headers,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});
     const version=versionResponse.ok?await versionResponse.json():null;
     const versionKey=fingerprint+"|"+version;
     const versionCached=version!==null?cache.get(versionKey):null;
-    if(versionCached&&versionCached.expires>Date.now()){response.setHeader("Cache-Control","no-store");response.status(200).json(versionCached.value);return;}
+    if(!authenticated&&versionCached&&versionCached.expires>Date.now()){response.setHeader("Cache-Control","no-store");response.status(200).json(versionCached.value);return;}
     const mappingsResponse=await fetch(root+"rpc/quiver_public_classifications",{method:"POST",headers:{...headers,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});
     const mappings=mappingsResponse.ok?(await mappingsResponse.json()).bow_types||[]:[];
     const query=new URLSearchParams({select:"result_id,event_key,member_number,round_name,division,event_date",score:"gt.0",order:"result_id.asc"});
@@ -81,7 +83,7 @@ module.exports=async function handler(request,response){
     if(version!==null){const check=await fetch(root+"rpc/quiver_data_version",{method:"POST",headers:{...headers,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)});if(!check.ok||await check.json()!==version)throw new Error("Source data changed during calculation. Retry for a consistent distribution.");}
     const value={bins,misses,xs};
     if(cache.size>=40)cache.delete(cache.keys().next().value);
-    if(version!==null)cache.set(versionKey,{expires:Date.now()+300000,value});
+    if(!authenticated&&version!==null)cache.set(versionKey,{expires:Date.now()+300000,value});
     response.setHeader("Cache-Control","no-store");response.status(200).json(value);
   }catch(error){response.setHeader("Cache-Control","no-store");response.status(502).json({error:error.message||"Arrow distribution unavailable"});}
 };

@@ -2,6 +2,33 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const content = $("#content");
 const QI = globalThis.QuiverIntelligence;
+async function quiverFetch(url, options = {}) {
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  let timer;
+  try {
+    return await Promise.race([
+      fetch(url, {...options, ...(controller ? {signal:controller.signal} : {})}),
+      new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(Error("The connection took too long. Please retry."));},15000);})
+    ]);
+  } finally { clearTimeout(timer); }
+}
+function rememberSession(session) {
+  if(!session?.access_token)throw Error("The sign-in response did not include a session. Please retry.");
+  state.session={...session,expires_at:session.expires_at||Math.floor(Date.now()/1000)+Number(session.expires_in||3600)};
+  sessionStorage.setItem("quiverSession",JSON.stringify(state.session));
+}
+async function restoreSession() {
+  let saved;try{saved=JSON.parse(sessionStorage.getItem("quiverSession")||"null");}catch{sessionStorage.removeItem("quiverSession");return null;}
+  if(!saved?.access_token)return null;
+  let expires=saved.expires_at;
+  if(!expires){try{expires=JSON.parse(atob(saved.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).exp;}catch{}}
+  if(expires&&expires>Date.now()/1000+60)return saved;
+  if(!saved.refresh_token){sessionStorage.removeItem("quiverSession");return null;}
+  const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"},body:JSON.stringify({refresh_token:saved.refresh_token})});
+  if(!response.ok){if([400,401,403].includes(response.status)){sessionStorage.removeItem("quiverSession");return null;}throw Error("Your session could not be renewed. Please retry.");}
+  rememberSession(await response.json());return state.session;
+}
+
 function labDemoEnabled(){return globalThis.QuiverLabDemo?.enabled===true;}
 const prefersCardResults = window.matchMedia?.("(max-width: 720px)")?.matches ?? false;
 const state = {
@@ -386,7 +413,7 @@ async function loadArrowFilterStats(){
   if(state.data.localMode){
     const rows=await loadArrowFilterRows();state.arrowFilterStats=filteredArrowStats(rows,filters);return state.arrowFilterStats;
   }
-  const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_arrow_distribution`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({
+  const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_arrow_distribution`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({
     p_year:filters.year==="All"?null:filters.year,
     p_division:filters.division==="All"?null:filters.division,
     p_class_name:filters.class_name==="All"?null:filters.class_name
@@ -489,7 +516,7 @@ async function requestDashboardHistogram(){
     if(state.data.localMode)stats=localDashboardHistogram(state.data,effective);
     else {
       const qs=new URLSearchParams();for(const [k,v] of Object.entries(effective))if(k!=="year"&&v&&v!=="All")qs.set(k,v);
-      const response=await fetch("/api/dashboard-arrows?"+qs.toString(),{cache:"no-store"});if(!response.ok)throw new Error("Arrow distribution is temporarily unavailable.");
+      const response=await quiverFetch("/api/dashboard-arrows?"+qs.toString(),{cache:"no-store",headers:state.session?.access_token?{authorization:`Bearer ${state.session.access_token}`}:{}});if(!response.ok)throw new Error("Arrow distribution is temporarily unavailable.");
       stats=await response.json();
     }
     if(key!==dashboardHistogramKey(dashboardFilters()))return;
@@ -568,7 +595,7 @@ async function loadMemberDirectoryDivisions(){
   try{
     const values=new Map();let offset=0;
     do{
-      const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_member_directory_divisions",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_offset:offset})});
+      const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_member_directory_divisions",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_offset:offset})});
       if(!response.ok)throw Error("Directory divisions unavailable");
       const page=await response.json();
       for(const row of page.rows||[])values.set(String(row.member_number),row.competition_division);
@@ -732,7 +759,7 @@ function renderEventCollection(events,upcoming=false) {
 }
 async function loadEventTypes(force=false){
   if(state.data?.localMode||(!force&&state.eventTypesLoaded))return;
-  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_event_types",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
+  const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_event_types",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
   if(!response.ok)throw Error("Event types are temporarily unavailable.");
   const rows=await response.json();state.eventTypes=Object.fromEntries((rows||[]).map(row=>[row.event_key,row]));state.eventTypesLoaded=true;
 }
@@ -740,7 +767,7 @@ async function saveEventType(eventKey,type){
   if(!canEditEventTypes())throw Error("Organizer or Data Mage access is required to change event type.");
   if(!["league","non_league"].includes(type))throw Error("Choose League or Non League.");
   requireWritableBackend();
-  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_set_event_type_manual",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event_key:eventKey,p_shoot_type:type})});
+  const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_set_event_type_manual",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event_key:eventKey,p_shoot_type:type})});
   if(!response.ok){let message="Could not save the event type.";try{const detail=await response.json();message=detail.message||detail.details||message;}catch{}throw Error(message);}
   const row=await response.json();state.eventTypes||={};state.eventTypes[eventKey]=row;
   if(state.view==="event-detail"&&state.selectedEvent===eventKey){state.sourceFacts=null;await loadSourceFacts({event:eventKey},true);await renderEventDetail(eventKey);}
@@ -816,7 +843,7 @@ function renderResultMembers(entries) {
 }
 async function loadVerifiedSourceLinks(eventKey=null,memberNumber=null){
  if(state.data?.localMode)return;
- try{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_source_links",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event:eventKey,p_member:memberNumber})});if(response.ok){const links=await response.json();state.verifiedSourceLinks=[...(state.verifiedSourceLinks||[]).filter(l=>!((!eventKey||l.event_key===eventKey)&&(!memberNumber||l.member_number===memberNumber))),...links];}}catch{}
+ try{const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_source_links",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event:eventKey,p_member:memberNumber})});if(response.ok){const links=await response.json();state.verifiedSourceLinks=[...(state.verifiedSourceLinks||[]).filter(l=>!((!eventKey||l.event_key===eventKey)&&(!memberNumber||l.member_number===memberNumber))),...links];}}catch{}
 }
 function verifiedSourceLinksMarkup(eventKey=null,memberNumber=null){
  const links=(state.verifiedSourceLinks||[]).filter(l=>(!eventKey||l.event_key===eventKey)&&(!memberNumber||l.member_number===memberNumber));
@@ -953,8 +980,8 @@ async function loadTable(table, filter = "", columns = "*") {
   const rows = [];
   const headers = databaseHeaders();
   for (let start=0; ; start+=1000) {
-    const response = await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${table}?select=${columns}${filter}`, { headers: { ...headers, range: `${start}-${start+999}` } });
-    if (!response.ok) throw new Error("data unavailable");
+    const response = await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${table}?select=${columns}${filter}`, { headers: { ...headers, range: `${start}-${start+999}` } });
+    if (!response.ok) { const error=new Error(`Could not load ${table} (HTTP ${response.status}). Please retry.`);error.status=response.status;throw error; }
     const page = await response.json();
     rows.push(...page);
     if (page.length < 1000) break;
@@ -1054,7 +1081,7 @@ async function getCardEnds(card) {
   if (state.data.localMode) return state.data.ends.filter(x=>x.card_id===card.card_id);
   if (state.endsCache.has(card.card_id)) return state.endsCache.get(card.card_id);
   const url = `${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_ends?select=*&card_id=eq.${encodeURIComponent(card.card_id)}&order=line_number.asc`;
-  const response = await fetch(url, { headers: databaseHeaders() });
+  const response = await quiverFetch(url, { headers: databaseHeaders() });
   if (!response.ok) throw new Error("The scorecard data is unavailable. Try again in a moment.");
   const rows = await response.json();
   const own=state.myArcher?.claim_status==="approved"&&String(state.myArcher.member_number)===String(card.member_number);
@@ -1166,10 +1193,10 @@ async function uploadMilestoneArtwork(input){
     const base=state.config.supabaseUrl.replace(/\/$/,"");
     const name=file.name.toLowerCase().replace(/[^a-z0-9._-]+/g,"-").slice(-100)||"milestone-icon";
     const objectPath="milestones/"+encodeURIComponent(id)+"/"+crypto.randomUUID()+"-"+encodeURIComponent(name);
-    let response=await fetch(base+"/storage/v1/object/quiver-milestone-art/"+objectPath,{method:"POST",headers:databaseHeaders({"content-type":file.type}),body:file});
+    let response=await quiverFetch(base+"/storage/v1/object/quiver-milestone-art/"+objectPath,{method:"POST",headers:databaseHeaders({"content-type":file.type}),body:file});
     if(!response.ok)throw new Error(await response.text());
     const badgeUrl=base+"/storage/v1/object/public/quiver-milestone-art/"+objectPath;
-    response=await fetch(base+"/rest/v1/quiver_milestone_catalogue?milestone_id=eq."+encodeURIComponent(id),{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({badge_url:badgeUrl})});
+    response=await quiverFetch(base+"/rest/v1/quiver_milestone_catalogue?milestone_id=eq."+encodeURIComponent(id),{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({badge_url:badgeUrl})});
     if(!response.ok)throw new Error(await response.text());
     const saved=await response.json();
     if(saved.length!==1||saved[0].badge_url!==badgeUrl)throw new Error("The artwork uploaded, but the badge assignment was not saved. Check Data Mage access.");
@@ -1188,7 +1215,7 @@ async function saveMilestoneDisplay(input) {
   if(!rule)return;
   const previous=rule[field]!==false; const value=input.checked;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_milestone_catalogue?milestone_id=eq.${encodeURIComponent(rule.milestone_id)}`;
-  const response=await fetch(url,{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=minimal"}),body:JSON.stringify({[field]:value})});
+  const response=await quiverFetch(url,{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=minimal"}),body:JSON.stringify({[field]:value})});
   if(!response.ok){input.checked=previous;notify(response.status===400?"Apply the milestone display migration in Supabase, then refresh this page.":"Could not save the milestone setting. Confirm your Data Mage access and try again.");return;}
   rule[field]=value;notify("Milestone display setting saved.");renderMilestones();
 }
@@ -1204,7 +1231,7 @@ async function saveMilestoneBadge(input) {
   const url=state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/quiver_milestone_catalogue?milestone_id=eq."+encodeURIComponent(rule.milestone_id);
   input.disabled=true;
   try {
-    const response=await fetch(url,{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({badge_url:badgeUrl})});
+    const response=await quiverFetch(url,{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({badge_url:badgeUrl})});
     if(!response.ok)throw new Error("Could not save the badge choice. Apply the milestone display migration in Supabase first.");
     const saved=await response.json();if(saved.length!==1||saved[0].badge_url!==badgeUrl)throw new Error("The badge choice was not saved. Check Data Mage access.");
     Object.assign(rule,saved[0]);renderMilestones();notify("Milestone badge saved.");
@@ -1214,7 +1241,7 @@ async function labRpc(name,payload,write=false){
   if(!state.session||!["organizer","data_mage"].includes(state.currentRole))throw Error("Organiser or Data Mage sign-in required.");
   if(!["quiver_swfa_rating_inputs","quiver_lab_read","quiver_lab_review_event","quiver_lab_save_draft","quiver_ingest_request"].includes(name))throw Error("Unsupported club lab operation.");
   if(write)requireWritableBackend();
-  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)});
+  const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)});
   if(!response.ok){let data;try{data=await response.json();}catch{}throw Error(data?.message||"Private lab request failed.");}
   return response.json();
 }
@@ -1251,7 +1278,7 @@ async function reviewClaim(button){
   button.disabled=true;
   try{
     const userId=button.dataset.user;const approve=button.dataset.claimDecision==="approve";
-    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_review_archer_claim`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,approve,note:null})});
+    const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_review_archer_claim`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,approve,note:null})});
     if(!response.ok)throw new Error(await response.text());
     notify(approve?"Archer profile approved.":"Archer profile request rejected.");await renderDataMagePanel();
   }catch(error){button.disabled=false;notify(error.message||"Could not review the request.");}
@@ -1262,7 +1289,7 @@ async function assignRole(button){
   if(!newRole)return;
   button.disabled=true;
   try{
-    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_assign_user_role`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,new_role:newRole})});
+    const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_assign_user_role`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,new_role:newRole})});
     if(!response.ok)throw new Error(await response.text());
     notify("Account role updated.");await renderDataMagePanel();
   }catch(error){button.disabled=false;notify(error.message||"Could not update this role.");}
@@ -1277,18 +1304,18 @@ function renderCoverage() {
   const resultRows = rows.reduce((n,r)=>n+(Number(r.result_rows)||0),0);
   const ends = rows.reduce((n,r)=>n+(Number(r.verified_ends)||0),0);
   content.innerHTML = `${head("Data coverage", "See which years have event records, results and verified scorecards, plus the source provenance and rows needing review.", "Workbook snapshot")}<div class="coverage-grid"><div class="coverage-stat"><b>${number(captured)}</b><span>Captured event records</span></div><div class="coverage-stat"><b>${number(resultRows)}</b><span>Result rows in coverage table</span></div><div class="coverage-stat"><b>${number(ends)}</b><span>Verified ends</span></div><div class="coverage-stat"><b>${number(sources.length || state.data.meta.source_url_count)}</b><span>Source URL records</span></div><div class="coverage-stat"><b>${number(issues.length || state.data.meta.data_quality_count)}</b><span>Data quality review rows</span></div><div class="coverage-stat"><b>${esc(state.data.meta.snapshot_through||"—")}</b><span>Latest results snapshot date</span></div></div><section class="panel table-panel"><div class="table-toolbar">${panelTitle("Year-by-year coverage", "Capture counts come from the workbook, not a live refresh.")}</div><div class="table-scroll"><table><thead><tr><th>Year</th><th>Captured events</th><th>Events with results</th><th>Result rows</th><th>Positive results</th><th>Scorecard URLs</th><th>Scorecards verified</th><th>Verified ends</th></tr></thead><tbody>${years.map(r=>`<tr><td>${esc(r.year)}</td><td>${number(r.captured_event_records)}</td><td>${number(r.events_with_results)}</td><td>${number(r.result_rows)}</td><td>${number(r.positive_result_rows)}</td><td>${number(r.linked_scorecard_urls)}</td><td>${number(r.verified_scorecards)}</td><td>${number(r.verified_ends)}</td></tr>`).join("")}</tbody></table></div></section><section class="panel table-panel" style="margin-top:16px"><div class="table-toolbar">${panelTitle("Data quality queue", "Unmatched source cards and other review issues are kept visible.")}</div><div class="table-scroll"><table><thead><tr><th>Issue</th><th>Date</th><th>Member</th><th>Event ID</th><th>Review</th><th>Source</th></tr></thead><tbody>${issues.slice(0,300).map(r=>`<tr><td class="quality-issue">${esc(r.issue)}</td><td>${dateLabel(r.event_date)}</td><td>${esc(r.member_name||"—")}<div class="small-muted">${esc(r.member_number||"")}</div></td><td>${esc(r.event_id||"—")}</td><td>${esc(r.review||"—")}</td><td>${link(r.scorecard_url,"Open card")}</td></tr>`).join("") || `<tr><td colspan="6" class="empty-row">${state.isAdmin ? "No data quality details were loaded." : "Detailed review notes are available to organisers."}</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">${state.isAdmin ? `Showing the first 300 of ${number(issues.length)} rows.` : "Source inventory and review notes are organiser-only."}</span></div></section>`;
-  if(state.session&&state.isAdmin&&window.QuiverSourceCoverage){const target=document.createElement('section');target.className='panel';content.prepend(target);void window.QuiverSourceCoverage.render({target,esc,number,rpc:async(name,payload)=>{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});if(!response.ok)throw Error('Source coverage unavailable');return response.json();}});}
+  if(state.session&&state.isAdmin&&window.QuiverSourceCoverage){const target=document.createElement('section');target.className='panel';content.prepend(target);void window.QuiverSourceCoverage.render({target,esc,number,rpc:async(name,payload)=>{const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});if(!response.ok)throw Error('Source coverage unavailable');return response.json();}});}
   if(state.session&&state.isAdmin&&window.QuiverSourceRefresh){
     const refreshPanel=document.createElement('section');refreshPanel.className='panel';content.prepend(refreshPanel);
-    void window.QuiverSourceRefresh.render({target:refreshPanel,esc,fetchNow:async()=>{try{const r=await fetch('/api/fetch-now',{method:'POST',headers:{authorization:'Bearer '+state.session.access_token}});return r.status===202?'started':'queue';}catch{return 'queue';}},rpc:async(name,payload)=>{
-      const res=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});
+    void window.QuiverSourceRefresh.render({target:refreshPanel,esc,fetchNow:async()=>{try{const r=await quiverFetch('/api/fetch-now',{method:'POST',headers:{authorization:'Bearer '+state.session.access_token}});return r.status===202?'started':'queue';}catch{return 'queue';}},rpc:async(name,payload)=>{
+      const res=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});
       if(!res.ok){const body=await res.json().catch(()=>({}));throw Error((body.code||res.status)+' '+(body.message||''));}return res.json();
     }});
   }
   if(state.session&&state.isAdmin&&window.QuiverDependencies){
     const panel=document.createElement('section');panel.className='panel';content.prepend(panel);
     void window.QuiverDependencies.render({target:panel,isDataMage:state.isDataMage,esc,rpc:async(name,payload)=>{
-      const res=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});
+      const res=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});
       if(!res.ok)throw Error('Evidence checks unavailable');return res.json();
     }});
   }}
@@ -1323,12 +1350,12 @@ async function requestArcherProfile(event){
   event.preventDefault();
   try{requireWritableBackend();}catch(error){notify(error.message);return;}
   event.preventDefault();const memberNumber=new FormData(event.currentTarget).get("member_number");const message=$("#archer-message");
-  const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({user_id:state.session.user.id,member_number:memberNumber,claim_status:"pending"})});
+  const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({user_id:state.session.user.id,member_number:memberNumber,claim_status:"pending"})});
   if(!response.ok){message.textContent=response.status===409?"This account or member record already has a request. Contact a Data Mage if it needs changing.":`Could not submit the request: ${await response.text()}`;return;}
   state.myArcher=(await response.json())[0];renderMyArcher();notify("Archer profile request sent for review.");
 }
 
-async function adminRpc(name,payload){if(/prepare|review_admin_change|commit_admin_change|log_recalculation_retry/.test(name))requireWritableBackend();if(!state.isDataMage||!state.session)throw Error("Data Mage sign-in required.");const res=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)});if(!res.ok){let error;try{error=await res.json();}catch{}throw Error(error?.message||"The database could not complete this request.");}const text=await res.text();return text?JSON.parse(text):null;}
+async function adminRpc(name,payload){if(/prepare|review_admin_change|commit_admin_change|log_recalculation_retry/.test(name))requireWritableBackend();if(!state.isDataMage||!state.session)throw Error("Data Mage sign-in required.");const res=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)});if(!res.ok){let error;try{error=await res.json();}catch{}throw Error(error?.message||"The database could not complete this request.");}const text=await res.text();return text?JSON.parse(text):null;}
 function databaseFieldType(name,value){const column=state.dbColumnTypes?.[state.dbTable]?.find(column=>column.name===name);if(column){if(column.type==="boolean")return "boolean";if(["smallint","integer","bigint","numeric","real","double precision"].includes(column.type))return "number";if(["json","jsonb","ARRAY"].includes(column.type))return "json";if(column.type==="date")return "date";if(column.type.startsWith("timestamp"))return "datetime-local";}if(typeof value==="boolean")return "boolean";if(typeof value==="number")return "number";if(value!==null&&typeof value==="object")return "json";if(/_date$|^date$/.test(name))return "date";if(/_at$/.test(name))return "datetime-local";if(/_url$/.test(name))return "url";return "text";}
 function databaseFormMarkup(row){const key=DATABASE_TABLES[state.dbTable].key;return Object.entries(row).map(([name,value])=>{const type=databaseFieldType(name,value),locked=name===key&&state.dbSelected!=="__new__",id="db-field-"+name;let input;if(type==="boolean")input=`<select id="${esc(id)}" data-db-field="${esc(name)}" data-field-type="boolean"><option value="true" ${value?"selected":""}>True</option><option value="false" ${!value?"selected":""}>False</option></select>`;else if(type==="json")input=`<textarea id="${esc(id)}" data-db-field="${esc(name)}" data-field-type="json">${esc(JSON.stringify(value,null,2))}</textarea>`;else input=`<input id="${esc(id)}" type="${type}" ${type==="number"?'step="any"':""} data-db-field="${esc(name)}" data-field-type="${type}" value="${esc(type==="datetime-local"&&value?String(value).slice(0,19):value??"")}" ${locked?"readonly":""}>`;return `<label class="db-field" for="${esc(id)}"><span>${esc(name)}</span>${input}<span class="db-null-option"><input type="checkbox" data-db-null="${esc(name)}" ${value===null?"checked":""} ${locked?"disabled":""}>Null</span></label>`;}).join("");}
 function bindDatabaseForm(){const json=$("#db-json"),container=$("#db-form-fields");if(!json||!container)return;const rebuild=()=>{try{const row=JSON.parse(json.value);if(!row||Array.isArray(row)||typeof row!=="object")throw Error("Expected an object");container.innerHTML=databaseFormMarkup(row);$("#db-message").textContent="Form and JSON are synchronised. Review changes before saving.";}catch(error){$("#db-message").textContent="Invalid JSON: "+error.message;}};rebuild();json.addEventListener("input",rebuild);container.addEventListener("input",event=>{const field=event.target.closest("[data-db-field],[data-db-null]");if(!field)return;try{const row=JSON.parse(json.value),name=field.dataset.dbField||field.dataset.dbNull,input=container.querySelector('[data-db-field="'+CSS.escape(name)+'"]'),nullable=container.querySelector('[data-db-null="'+CSS.escape(name)+'"]');if(field.dataset.dbField)nullable.checked=false;const raw=input.value,type=input.dataset.fieldType;row[name]=nullable.checked?null:type==="boolean"?raw==="true":type==="number"?(raw===""?null:Number(raw)):type==="json"?JSON.parse(raw):type==="datetime-local"&&raw?new Date(raw+"Z").toISOString():raw;json.value=JSON.stringify(row,null,2);$("#db-message").textContent="Unsaved changes. Review before saving.";}catch(error){$("#db-message").textContent="Invalid field: "+error.message;}});}
@@ -1349,7 +1376,7 @@ function databaseHeaders(extra={}) { return {apikey:state.config.supabaseAnonKey
 async function loadDatabaseRows() {
   const key=DATABASE_TABLES[state.dbTable].key;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${state.dbTable}?select=*&order=${encodeURIComponent(key)}.asc`;
-  const response=await fetch(url,{headers:databaseHeaders({range:`${state.dbOffset}-${state.dbOffset+99}`})});
+  const response=await quiverFetch(url,{headers:databaseHeaders({range:`${state.dbOffset}-${state.dbOffset+99}`})});
   if(!response.ok)throw new Error(await response.text());
   state.dbRows=await response.json();
 }
@@ -1414,8 +1441,8 @@ function renderCalendar(){
   content.innerHTML=`${head("Club calendar","Shoots, practice sessions and club dates in one place.","Calendar")}<section class="panel calendar-month-nav"><button class="secondary-button" data-action="calendar-month" data-step="-1">← Previous</button><strong>${new Intl.DateTimeFormat("en-AU",{month:"long",year:"numeric"}).format(start)}</strong><button class="secondary-button" data-action="calendar-month" data-step="1">Next →</button></section><section class="panel calendar-month-panel"><div class="calendar-key"><span><i class="calendar-key-dot shoot"></i>Shoots</span><span><i class="calendar-key-dot practice"></i>Practice</span><span><i class="calendar-key-dot club_event"></i>Club events</span></div><div class="calendar-agenda"><div class="calendar-agenda-label">Month agenda</div>${agenda}</div><div class="club-calendar-scroll"><div class="club-calendar-grid"><div class="club-calendar-weekdays">${weekdays.map(day=>`<span>${day}</span>`).join("")}</div><div class="club-calendar-days">${cells}</div></div></div></section>${state.isAdmin?`<details class="panel calendar-admin-details"><summary>Add a club event or practice session</summary><form id="calendar-create-form" class="calendar-create-form"><label>Title<input name="title" required maxlength="120"></label><label>Type<select name="kind"><option value="practice">Practice session</option><option value="club_event">Club event</option><option value="agm">AGM</option><option value="presentation">Presentation</option><option value="anniversary">Member anniversary</option></select></label><label>Starts<input name="starts_at" type="datetime-local" required></label><label>Ends<input name="ends_at" type="datetime-local"></label><label>Repeats<select name="recurrence"><option value="none">One time</option><option value="weekly">Weekly</option><option value="fortnightly">Fortnightly</option><option value="monthly">Monthly</option></select></label><label>Repeat until<input name="recurrence_until" type="date"></label><label>Details<input name="details" maxlength="500"></label><button class="primary-button" type="submit">Add to calendar</button></form></details>`:""}`;
   $("#calendar-create-form")?.addEventListener("submit",createCalendarEvent);
 }
-async function createCalendarEvent(e){e.preventDefault();try{requireWritableBackend();}catch(error){notify(error.message);return;}e.preventDefault();if(!canManageClubRecords())return;const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));const payload={title:data.title,kind:data.kind,starts_at:new Date(data.starts_at).toISOString(),ends_at:data.ends_at?new Date(data.ends_at).toISOString():null,details:data.details||null,recurrence:data.recurrence,recurrence_until:data.recurrence_until?new Date(`${data.recurrence_until}T23:59:59`).toISOString():null,created_by:state.session.user.id};const res=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_events`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not save this club date. Apply the calendar migration, then try again.");return;}state.calendarEvents=[...(state.calendarEvents||[]),...(await res.json())];renderCalendar();notify("Added to the club calendar.");}
-async function toggleCalendarResponse(button){try{requireWritableBackend();}catch(error){notify(error.message);return;}if(!state.session)return;const field=button.dataset.field;const eventId=button.dataset.id;const prior=(state.calendarResponses||[]).find(x=>x.event_id===eventId);const payload={user_id:state.session.user.id,event_id:eventId,pinned:field==="pinned"?!prior?.pinned:!!prior?.pinned,attending:field==="attending"?!prior?.attending:!!prior?.attending};const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_responses?on_conflict=user_id,event_id`;const res=await fetch(url,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not update your calendar RSVP.");return;}state.calendarResponses=[...(state.calendarResponses||[]).filter(x=>x.event_id!==eventId),...(await res.json())];renderCalendar();}
+async function createCalendarEvent(e){e.preventDefault();try{requireWritableBackend();}catch(error){notify(error.message);return;}e.preventDefault();if(!canManageClubRecords())return;const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));const payload={title:data.title,kind:data.kind,starts_at:new Date(data.starts_at).toISOString(),ends_at:data.ends_at?new Date(data.ends_at).toISOString():null,details:data.details||null,recurrence:data.recurrence,recurrence_until:data.recurrence_until?new Date(`${data.recurrence_until}T23:59:59`).toISOString():null,created_by:state.session.user.id};const res=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_events`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not save this club date. Apply the calendar migration, then try again.");return;}state.calendarEvents=[...(state.calendarEvents||[]),...(await res.json())];renderCalendar();notify("Added to the club calendar.");}
+async function toggleCalendarResponse(button){try{requireWritableBackend();}catch(error){notify(error.message);return;}if(!state.session)return;const field=button.dataset.field;const eventId=button.dataset.id;const prior=(state.calendarResponses||[]).find(x=>x.event_id===eventId);const payload={user_id:state.session.user.id,event_id:eventId,pinned:field==="pinned"?!prior?.pinned:!!prior?.pinned,attending:field==="attending"?!prior?.attending:!!prior?.attending};const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_responses?on_conflict=user_id,event_id`;const res=await quiverFetch(url,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not update your calendar RSVP.");return;}state.calendarResponses=[...(state.calendarResponses||[]).filter(x=>x.event_id!==eventId),...(await res.json())];renderCalendar();}
 function render() {
   if (!state.data) return;
   const restricted=["members","milestones","coverage"].includes(state.view)||(state.view.startsWith("lab-")&&!labDemoEnabled());
@@ -1446,7 +1473,7 @@ function render() {
 }
 async function loadDerivedProjection(){
  if(state.data?.localMode||!state.config)return;
- try{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_derived_summary",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});if(response.ok)state.derivedProjection=await response.json();}catch{}
+ try{const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_derived_summary",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});if(response.ok)state.derivedProjection=await response.json();}catch{}
 }
 function applyDerivedProjection(){
  const p=state.derivedProjection;if(!p?.current||!state.data)return;
@@ -1455,7 +1482,7 @@ function applyDerivedProjection(){
  state.data.events=(state.data.events||[]).map(e=>{const c=events.get(e.event_key);return c?{...e,registered_count:c.registered,attended_count:c.attended,no_show_count:c.registered-c.attended,derived_version:p.version_id}:e;});
 }
 async function achievementRpc(name,body){
-  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{
+  const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{
     method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(body)
   });
   if(!response.ok)throw Error("Result achievements could not load");
@@ -1469,14 +1496,14 @@ async function loadSourceFacts({event=null,member=null},force=false){
  try{
   const rows=[],stages=[],events=[];let offset=0;
   do{
-   const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_source_facts",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event:event,p_member:member,p_offset:offset})});
+   const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_source_facts",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event:event,p_member:member,p_offset:offset})});
    if(!response.ok)throw Error('Source dimensions are temporarily unavailable.');
    const page=await response.json();rows.push(...page.rows);stages.push(...page.stages);events.push(...page.events);offset=page.next_offset;
   }while(offset!==null);
   for(const row of rows)cache.rows[row.result_id]=row;
   for(const stage of stages)cache.stages[stage.stage_id]=stage;
   for(const item of events)cache.events[item.event_key]=item;
-    if(event){cache.awards||={};try{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/quiver_event_award_evidence',{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify({p_event:event})});if(!response.ok)throw Error('Award history unavailable');cache.awards[event]=await response.json();}catch{cache.awardErrors||={};cache.awardErrors[event]=true;}}
+    if(event){cache.awards||={};try{const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/quiver_event_award_evidence',{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify({p_event:event})});if(!response.ok)throw Error('Award history unavailable');cache.awards[event]=await response.json();}catch{cache.awardErrors||={};cache.awardErrors[event]=true;}}
   if(member){
     cache.achievements||={};
     try{cache.achievements[member]=await achievementRpc("quiver_member_achievements",{p_member:String(member)});}catch{}
@@ -1495,7 +1522,7 @@ async function loadEventClaims(event){
   const url="https://archersdiary.com/ViewEventClaims.aspx?id="+id;
   state.eventClaims[event.event_key]={url,loading:true};
   try{
-    const response=await fetch("/api/event-claims?id="+id);
+    const response=await quiverFetch("/api/event-claims?id="+id);
     if(!response.ok)throw Error("Awards unavailable");
     state.eventClaims[event.event_key]={url,rows:(await response.json()).rows};
   }catch{state.eventClaims[event.event_key]={url,error:true};}
@@ -1531,7 +1558,7 @@ async function saveEventLeague(event){
 
 async function loadClassificationProjection(){
  if(state.classificationProjection||state.data?.localMode)return;
- try{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_classifications",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});if(response.ok)state.classificationProjection=await response.json();}catch{}
+ try{const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_classifications",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});if(response.ok)state.classificationProjection=await response.json();}catch{}
 }
 function competitionDivisionFor(row){
  const matches=(state.classificationProjection?.competition||[]).filter(m=>m.event_key===row.event_key&&m.round_name===row.round_name&&row.event_date>=m.effective_from&&(!m.effective_to||row.event_date<=m.effective_to));
@@ -1638,7 +1665,7 @@ async function navigate(view,preserveSelection=false) {
 function notify(message) { const toast=$("#toast"); toast.textContent=message; toast.classList.add("visible"); setTimeout(()=>toast.classList.remove("visible"),2600); }
 
 async function localStart() {
-  const response = await fetch("/api/local-snapshot", { cache:"no-store" });
+  const response = await quiverFetch("/api/local-snapshot", { cache:"no-store" });
   if (!response.ok) throw new Error("local snapshot unavailable");
   const snapshot = await response.json();
   snapshot.localMode = true;
@@ -1646,7 +1673,7 @@ async function localStart() {
   setData(snapshot.meta,snapshot);
 }
 async function getConfig() {
-  const response = await fetch("/api/config", { cache:"no-store" });
+  const response = await quiverFetch("/api/config", { cache:"no-store" });
   if (!response.ok) throw new Error("Supabase configuration is not available.");
   const cfg = await response.json();
   if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) throw new Error("Supabase URL and anon key have not been set.");
@@ -1673,14 +1700,16 @@ async function signIn(event) {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
   const msg=$("#auth-message"); msg.textContent="Signing in…";
+  const submit=event.currentTarget.querySelector("button[type=submit]");if(submit)submit.disabled=true;
+  let authenticated=false;
   try {
-    const response = await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/token?grant_type=password`, { method:"POST", headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"}, body:JSON.stringify({email:form.get("email"),password:form.get("password")}) });
+    const response = await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/token?grant_type=password`, { method:"POST", headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"}, body:JSON.stringify({email:form.get("email"),password:form.get("password")}) });
     if (!response.ok) throw new Error("Sign-in failed. Check the email and password.");
-    state.session=await response.json();
-    sessionStorage.setItem("quiverSession",JSON.stringify(state.session));
+    rememberSession(await response.json());authenticated=true;msg.textContent="Signed in. Loading club data…";
     await loadRemoteData();
     closeAuthModal();notify(state.isAdmin?"Signed in as an organiser.":"Signed in.");
-  } catch (error) { msg.textContent=error.message || "Could not sign in."; }
+  } catch (error) { msg.textContent=authenticated?"Signed in, but club data could not load. "+error.message:error.message||"Could not sign in."; }
+  finally {if(submit)submit.disabled=false;}
 }
 async function signUp(event) {
   event.preventDefault();
@@ -1688,7 +1717,7 @@ async function signUp(event) {
   event.preventDefault();const form=new FormData(event.currentTarget);const msg=$("#auth-message");msg.textContent="Creating your account…";
   try{
     const signupUrl=new URL(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/signup`);signupUrl.searchParams.set("redirect_to","https://swfa.jesicat.online/");
-    const response=await fetch(signupUrl.toString(),{method:"POST",headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"},body:JSON.stringify({email:form.get("email"),password:form.get("password")})});
+    const response=await quiverFetch(signupUrl.toString(),{method:"POST",headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"},body:JSON.stringify({email:form.get("email"),password:form.get("password")})});
     const result=await response.json();if(!response.ok)throw new Error(result.msg||result.message||result.error_description||"Could not create the account.");
     if(result.access_token){state.session=result;sessionStorage.setItem("quiverSession",JSON.stringify(result));await loadRemoteData();closeAuthModal();notify("Account created. You can request your Archer profile.")}
     else msg.textContent="Account created. Check your inbox and junk/spam folder for your Quiver confirmation email, currently sent through Supabase. Follow the link, then return to Quiver to sign in and request your Archer profile.";
@@ -1696,12 +1725,12 @@ async function signUp(event) {
 }
 async function checkIsAdmin(){
   if(!state.session?.access_token)return false;
-  try{const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_is_admin`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});return response.ok&&await response.json()===true}catch{return false}
+  try{const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_is_admin`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});return response.ok&&await response.json()===true}catch{return false}
 }
 async function loadCurrentRole(){
   if(!state.session?.access_token)return "member";
   try{
-    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_current_role`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});
+    const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_current_role`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});
     if(response.ok)return await response.json();
   }catch{}
   return await checkIsAdmin()?"organizer":"member";
@@ -1709,7 +1738,7 @@ async function loadCurrentRole(){
 async function loadMyArcher(){
   if(!state.session?.user?.id)return null;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers?select=*&user_id=eq.${encodeURIComponent(state.session.user.id)}&limit=1`;
-  const response=await fetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
+  const response=await quiverFetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
   const rows=await response.json();return rows[0]||null;
 }
 async function loadArcherProfile(){
@@ -1717,9 +1746,9 @@ async function loadArcherProfile(){
   const base=state.config.supabaseUrl.replace(/\/$/,"");
   try{
     const url=`${base}/rest/v1/quiver_profiles?select=*&user_id=eq.${encodeURIComponent(state.session.user.id)}&limit=1`;
-    const response=await fetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
+    const response=await quiverFetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
     const profile=(await response.json())[0]||null;if(!profile?.avatar_path)return profile;
-    const signed=await fetch(`${base}/storage/v1/object/sign/quiver-avatars/${profile.avatar_path}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({expiresIn:3600})});
+    const signed=await quiverFetch(`${base}/storage/v1/object/sign/quiver-avatars/${profile.avatar_path}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({expiresIn:3600})});
     if(signed.ok){const data=await signed.json();profile.avatar_url=data.signedURL?.startsWith("http")?data.signedURL:`${base}/storage/v1${data.signedURL}`;}
     return profile;
   }catch{return null}
@@ -1735,54 +1764,43 @@ async function uploadArcherAvatar(event){
   if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024){msg.textContent="Choose a PNG, JPEG or WebP under 5 MB.";return;}
   const base=state.config.supabaseUrl.replace(/\/$/,"");const ext=file.type==="image/jpeg"?"jpg":file.type.split("/")[1];const path=`${state.session.user.id}/avatar.${ext}`;
   try{
-    let response=await fetch(`${base}/storage/v1/object/quiver-avatars/${path}`,{method:"POST",headers:databaseHeaders({"content-type":file.type,"x-upsert":"true"}),body:file});
+    let response=await quiverFetch(`${base}/storage/v1/object/quiver-avatars/${path}`,{method:"POST",headers:databaseHeaders({"content-type":file.type,"x-upsert":"true"}),body:file});
     if(!response.ok)throw new Error(await response.text());
-    response=await fetch(`${base}/rest/v1/quiver_profiles?on_conflict=user_id`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify({user_id:state.session.user.id,email:state.session.user.email,avatar_path:path,updated_at:new Date().toISOString()})});
+    response=await quiverFetch(`${base}/rest/v1/quiver_profiles?on_conflict=user_id`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify({user_id:state.session.user.id,email:state.session.user.email,avatar_path:path,updated_at:new Date().toISOString()})});
     if(!response.ok)throw new Error(await response.text());
     state.profile=await loadArcherProfile();renderMyArcher();notify("Profile photo updated.");
   }catch(error){msg.textContent=error.message||"Could not upload this photo."}
 }
 async function loadRemoteData() {
   content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading the club overview…</p></section>`;
-  state.isAdmin=await checkIsAdmin();state.currentRole=await loadCurrentRole();state.isDataMage=state.currentRole==="data_mage";state.myArcher=await loadMyArcher();state.profile=await loadArcherProfile();
+  state.currentRole=await loadCurrentRole();state.isDataMage=state.currentRole==="data_mage";state.isAdmin=["organizer","data_mage"].includes(state.currentRole);
+  [state.myArcher,state.profile]=await Promise.all([loadMyArcher().catch(()=>null),loadArcherProfile().catch(()=>null)]);
   state.classificationProjection=null;state.derivedProjection=null;
   await Promise.all([loadClassificationProjection(),loadDerivedProjection()]);
   state.loadedViews=new Set();state.loadedEventKeys=new Set();state.loadedScorecardEvents=new Set();state.cardsLoaded=false;state.arrowFilterRows=null;state.arrowFilterStats=null;
   if(!canManageClubRecords()){
     // Public and member mode: only aggregates, events and the signed-in member's own approved records are requested.
-    const rpcJson=async name=>{try{const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/${name}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});return response.ok?await response.json():null;}catch{return null;}};
+    const rpcJson=async name=>{try{const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/${name}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});return response.ok?await response.json():null;}catch{return null;}};
     const [metaRows,events,summary,directory]=await Promise.all([loadTable("quiver_snapshot_meta"),loadTable("quiver_events"),rpcJson("quiver_public_club_summary"),state.session?rpcJson("quiver_member_directory"):Promise.resolve(null)]);
     const meta=metaRows.find(x=>x.meta_key==="workbook_snapshot")?.meta_value||{};
     setData(meta,{meta,members:[],events,results:[],dashboardResults:[],dashboardEvents:events,scorecards:[],ends:[],milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],memberDirectory:Array.isArray(directory)?directory:[],publicSummary:summary||{},publicMode:true,localMode:false});
     return;
   }
-  try{
-    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_home_dashboard`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
-    if(response.ok){
-      const home=await response.json();
-      if(home?.members?.length){
-        const meta=home.meta||{};
-        const [dashboardResults,dashboardEvents]=await Promise.all([loadTable("quiver_results","","result_id,member_number,event_key,event_date,event_name,score,division,class_name,gender,round_name,verified_arrows,verified_arrow_points"),loadTable("quiver_events")]);
-        state.dashboardHistogram=null;
-        setData(meta,{meta,members:home.members,events:dashboardEvents,results:dashboardResults,dashboardResults,dashboardEvents,scorecards:[],ends:[],milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],homeSummary:home,localMode:false});
-        return;
-      }
-    }
-  }catch{}
-  // Compatibility fallback while the compact dashboard migration is being rolled out.
-  const [metaRows,members,events,results,milestones,catalogue,coverage,monthly,yearly,sourceUrls,dataQuality] = await Promise.all([
-    loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results"),loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue"),loadTable("quiver_coverage"),loadTable("quiver_growth_monthly"),loadTable("quiver_growth_yearly"),
-    state.isAdmin?loadTable("quiver_source_urls"):Promise.resolve([]),state.isAdmin?loadTable("quiver_data_quality"):Promise.resolve([])
+  // Load the core records directly. The aggregate home RPC repeatedly timed out
+  // while constructing a whole-club payload, then fell back to unrelated tables.
+  const [metaRows,members,events,results]=await Promise.all([
+    loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results")
   ]);
-  if (!members.length) throw new Error("No Quiver snapshot has been imported into this database yet.");
-  const meta=metaRows.find(x=>x.meta_key==="workbook_snapshot")?.meta_value || {};
-  setData(meta,{meta,members,events,results,milestones,milestone_catalogue:catalogue,coverage,growth_monthly:monthly,growth_yearly:yearly,source_urls:sourceUrls,data_quality:dataQuality,localMode:false});
+  const meta=metaRows.find(x=>x.meta_key==="workbook_snapshot")?.meta_value||{};
+  state.dashboardHistogram=null;
+  setData(meta,{meta,members,events,results,dashboardResults:results,dashboardEvents:events,
+    milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],localMode:false});
 }
 async function consumeSignupConfirmation(){
   const params=new URLSearchParams(location.hash.replace(/^#/,""));
   const accessToken=params.get("access_token");
   if(!accessToken||params.get("type")!=="signup")return null;
-  const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/user`,{headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${accessToken}`}});
+  const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/user`,{headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${accessToken}`}});
   if(!response.ok)throw new Error("Your email was confirmed. Sign in to continue.");
   const user=await response.json();
   const expiresIn=Number(params.get("expires_in")||3600);
@@ -1836,10 +1854,10 @@ async function start() {
   try {
     await getConfig();
     if(labDemoEnabled())state.view=globalThis.QuiverLabDemo.initialView;
-    state.session=await consumeSignupConfirmation()||JSON.parse(sessionStorage.getItem("quiverSession")||"null");
+    state.session=await consumeSignupConfirmation()||await restoreSession();
     if (!state.session?.access_token)state.session=null;
     try { await loadRemoteData(); } catch (error) {
-      if(state.session){state.session=null;state.isAdmin=false;state.myArcher=null;sessionStorage.removeItem("quiverSession");try{await loadRemoteData();return}catch{}}
+      if(state.session&&error.status===401){state.session=null;state.isAdmin=false;state.isDataMage=false;state.myArcher=null;sessionStorage.removeItem("quiverSession");try{await loadRemoteData();return}catch{}}
       showSetup(error.message||"Database tables are not available yet. Apply the Quiver migrations and import the snapshot.");
     }
   } catch (error) { showSetup(error.message); }

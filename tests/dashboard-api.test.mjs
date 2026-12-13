@@ -35,3 +35,10 @@ test('histogram rejects unsupported methods and invalid date order',async()=>{
  const oldUrl=process.env.SUPABASE_URL,oldKey=process.env.SUPABASE_ANON_KEY;process.env.SUPABASE_URL='https://fixture.invalid';process.env.SUPABASE_ANON_KEY='key';
  try{const b=response();await handler({method:'GET',url:'/?from=2020-12-31&to=2020-01-01'},b);assert.equal(b.code,400);}finally{if(oldUrl===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=oldUrl;if(oldKey===undefined)delete process.env.SUPABASE_ANON_KEY;else process.env.SUPABASE_ANON_KEY=oldKey;}
 });
+test('staff histogram forwards the caller token and does not reuse another caller cache',async()=>{
+ const old=global.fetch,oldUrl=process.env.SUPABASE_URL,oldKey=process.env.SUPABASE_ANON_KEY;let reads=0;
+ process.env.SUPABASE_URL='https://fixture-auth.invalid';process.env.SUPABASE_ANON_KEY='fixture';
+ global.fetch=async(url,options)=>{assert.match(options.headers.authorization,/^Bearer fixture-[ab]$/);if(String(url).includes('quiver_results'))reads++;let body=String(url).includes('quiver_data_version')?100:String(url).includes('quiver_public_classifications')?{bow_types:[]}:[];return{ok:true,json:async()=>body,headers:{get:()=> '0-0/0'}};};
+ try{for(const token of ['a','b']){const out=response();await handler({method:'GET',url:'/api/dashboard-arrows',headers:{authorization:'Bearer fixture-'+token}},out);assert.equal(out.code,200);}assert.equal(reads,2);}
+ finally{global.fetch=old;if(oldUrl===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=oldUrl;if(oldKey===undefined)delete process.env.SUPABASE_ANON_KEY;else process.env.SUPABASE_ANON_KEY=oldKey;}
+});

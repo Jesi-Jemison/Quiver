@@ -306,3 +306,31 @@ test("public overview does not expose staff tenure calculations or individual hi
  const html=h.elements.get('#content').innerHTML;
  assert.doesNotMatch(html,/Average observed tenure|Observed tenure by calendar year/);
 });
+
+test('successful authentication survives a subsequent data-loading failure',async()=>{
+ const h=harness(),saved=new Map();h.ctx.sessionStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+ h.ctx.FormData=class{get(k){return k==='email'?'fixture@example.invalid':'synthetic-password';}};
+ h.ctx.fetch=async()=>({ok:true,json:async()=>({access_token:'synthetic',refresh_token:'synthetic-refresh',expires_in:3600,user:{id:'fixture'}})});
+ h.run('state.config={supabaseUrl:"https://fixture.invalid",supabaseAnonKey:"fixture"};loadRemoteData=async()=>{throw Error("Data read timed out")};');
+ const button={disabled:false};await h.run('signIn')({preventDefault(){},currentTarget:{querySelector(){return button;}}});
+ assert.equal(button.disabled,false);assert.equal(h.run('state.session.access_token'),'synthetic');
+ assert.ok(saved.has('quiverSession'));assert.match(h.elements.get('#auth-message').textContent,/Signed in, but club data/);
+});
+test('an expired session is renewed before data access',async()=>{
+ const h=harness(),saved=new Map([['quiverSession',JSON.stringify({access_token:'expired',refresh_token:'fixture-refresh',expires_at:1})]]);
+ h.ctx.sessionStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+ let calls=0;h.ctx.fetch=async(url,options)=>{calls++;assert.match(url,/grant_type=refresh_token/);assert.equal(JSON.parse(options.body).refresh_token,'fixture-refresh');return{ok:true,json:async()=>({access_token:'renewed',expires_in:3600,refresh_token:'rotated'})};};
+ h.run('state.config={supabaseUrl:"https://fixture.invalid",supabaseAnonKey:"fixture"}');
+ assert.equal((await h.run('restoreSession()')).access_token,'renewed');assert.equal(calls,1);assert.equal(JSON.parse(saved.get('quiverSession')).refresh_token,'rotated');
+});
+test('staff startup uses core tables without the expensive home RPC or unrelated coverage tables',async()=>{
+ const h=harness();const tables=[];
+ h.run('state.data.localMode=false;state.session={access_token:"fixture"};loadCurrentRole=async()=>"data_mage";loadMyArcher=async()=>null;loadArcherProfile=async()=>null;loadClassificationProjection=async()=>{};loadDerivedProjection=async()=>{};');
+ h.ctx.captureTable=async(name)=>{tables.push(name);return name==='quiver_members'?[{member_number:'fixture'}]:[]};
+ h.run('loadTable=captureTable;setData=()=>{}');await h.run('loadRemoteData()');
+ assert.deepEqual(tables.sort(),['quiver_events','quiver_members','quiver_results','quiver_snapshot_meta']);
+});
+test('a stalled request produces a retryable error instead of hanging indefinitely',async()=>{
+ const h=harness();h.ctx.fetch=()=>new Promise(()=>{});h.ctx.setTimeout=fn=>{queueMicrotask(fn);return 1};h.ctx.clearTimeout=()=>{};
+ await assert.rejects(h.run('quiverFetch("https://fixture.invalid")'),/connection took too long/);
+});

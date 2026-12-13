@@ -249,7 +249,36 @@
         required_inputs: rule.required_data, qualifying_members: count, source_coverage: { result_rows: rows.length, expanded_ends: ends.length, verified_ends: verified.length, arrows: arrowCount }, zero_reason: reason, calculation_version: VERSION };
     });
   }
-  const api = { VERSION, attendanceDates, day, previousYear, membership, changeDateFilter, uniqueRows, aggregate, comparison, arrow, reconcile, canonicalSource, matchCandidate, weighted, classifications, effectiveVersions, milestoneAudit, additionalMilestoneEvidence };
+
+  // Elapsed observed tenure: first positive result across all history, active cohort per selection.
+  function annualObservedTenure(rows, options = {}) {
+    const asOf=day(options.asOf);
+    if(!asOf)throw Error('An explicit valid as-of date is required');
+    for(const key of ['from','to','through'])if(options[key]&&!day(options[key]))throw Error('Invalid tenure '+key+' date');
+    const cutoff=[asOf,options.to,options.through].filter(Boolean).sort()[0];
+    const from=options.from||'0001-01-01';
+    if(from>cutoff)return [];
+    const first=new Map(),active=new Map();
+    for(const row of rows){
+      const date=day(row.event_date),member=String(row.member_number??'').trim(),score=Number(row.score);
+      if(!date||!member||!Number.isFinite(score)||score<=0||date>cutoff)continue;
+      if(!first.has(member)||date<first.get(member))first.set(member,date);
+      if(date<from||options.matches&&!options.matches(row))continue;
+      const year=Number(date.slice(0,4));if(!active.has(year))active.set(year,new Set());active.get(year).add(member);
+    }
+    if(!active.size)return [];
+    const firstYear=options.from?Number(from.slice(0,4)):Math.min(...active.keys());
+    const lastYear=Number(cutoff.slice(0,4)),out=[];
+    for(let year=firstYear;year<=lastYear;year++){
+      const end=[year+'-12-31',cutoff].sort()[0],members=active.get(year)||new Set();
+      const totalDays=[...members].reduce((sum,id)=>sum+(Date.parse(end+'T00:00:00Z')-Date.parse(first.get(id)+'T00:00:00Z'))/86400000,0);
+      const meanDays=members.size?totalDays/members.size:null;
+      out.push({year,cutoff:end,member_count:members.size,mean_days:meanDays,mean_years:meanDays===null?null:meanDays/365.2425,rule_version:'observed-tenure-v1'});
+    }
+    return out;
+  }
+
+  const api = { VERSION, annualObservedTenure, attendanceDates, day, previousYear, membership, changeDateFilter, uniqueRows, aggregate, comparison, arrow, reconcile, canonicalSource, matchCandidate, weighted, classifications, effectiveVersions, milestoneAudit, additionalMilestoneEvidence };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.QuiverIntelligence = api;
 })(globalThis);

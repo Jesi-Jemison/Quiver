@@ -1,5 +1,8 @@
 name: Bounded attendance calculations
 on:
+  push:
+    branches: [main]
+    paths: ['scripts/process_calculations.mjs', '.github/workflows/bounded-calculations.yml']
   workflow_dispatch:
     inputs:
       as_of:
@@ -40,7 +43,7 @@ jobs:
           QUIVER_CALC_AS_OF: ${{ inputs.as_of }}
           QUIVER_CALC_MAX_TASKS: ${{ inputs.max_tasks }}
           QUIVER_CALC_RUN_ID: ${{ inputs.run_id }}
-          QUIVER_CALC_ACTION: ${{ inputs.action }}
+          QUIVER_CALC_ACTION: ${{ inputs.action || 'stage' }}
           QUIVER_CALC_REVIEW_DIGEST: ${{ inputs.review_digest }}
         run: |
           node --input-type=module -e '

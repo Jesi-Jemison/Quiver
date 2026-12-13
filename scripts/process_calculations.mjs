@@ -30,3 +30,9 @@ for(let i=0;i<max;i++){
 
 const status=await rpc('quiver_calculation_status',{p_run:run});
 console.log(JSON.stringify({run_id:run,run_status:status.run?.status,tasks:status.tasks,source_version:status.source_version,run_source_version:status.run?.source_version}));
+
+if(status.run?.status==="review"){
+ const {privateReviewSummary}=await import("./source/calculation-review.mjs");
+ const review=await rpc("quiver_review_attendance_run",{p_run:run});
+ console.log(JSON.stringify(privateReviewSummary(review)));
+}

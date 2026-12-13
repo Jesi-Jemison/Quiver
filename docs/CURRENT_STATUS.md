@@ -1,10 +1,25 @@
 # Quiver current status
 
+## Implementation continuation - 13 December 2026
+
+[PR #84](https://github.com/Jesi-Jemison/Quiver/pull/84), head `d7d290a`, is open and mergeable with successful [Source updater CI](https://github.com/Jesi-Jemison/Quiver/actions/runs/49055459718). It contains 16 files connecting checksum-verified private capture parsing, correction observations (including repeated-byte/reversion timestamps), bounded historical event capture, complete native-field correction detection, resumable attendance processing and review-digest-gated publication. See [the branch runbook](https://github.com/Jesi-Jemison/Quiver/blob/feat/capture-calculation-continuation/docs/CAPTURE_INGESTION.md).
+
+Validation: 161 Node tests, complete PostgreSQL 18 migration chain, 20 SQL regression suites and importer E2E passed. All 18 real results and 34 real scorecard fixtures parse. The final A-B-A and stale-observation SQL regression passed locally and in hosted CI.
+
+**Release blocked, not completed:** production migration calls stalled and their execution runtime was replaced. A subsequent read confirms `public.quiver_capture_observations` is absent and `quiver_captures.last_fetched_at` does not exist. Do not claim the migration or workflow execution occurred. Keep #84 unmerged until the additive migration can be applied through a functioning authorised connection, then merge its exact green head, run parse-only ingestion through normal automation Data Mage sign-in, stage/review/publish attendance and verify consumer adoption separately.
+
+The connected computer became unavailable; the isolated test sandbox timed out after 40 minutes. All implementation is preserved on GitHub. No production credentials were extracted or user sessions impersonated. Tenure/period UI, independent ratings/rankings, target allocation, payments, weather and actual Member/Organiser/mobile acceptance remain incomplete.
+
+The requested two follow-ups were saved for 14:04 and 15:04 Sydney. Their recorded attempts failed (started at 14:16 and 15:12 respectively), with no published result or chat reference. These failures do not establish any continuation work or successful notification delivery. Do not silently create additional schedules.
+
+Next executable step: check production migration state before any retry; apply `supabase/migrations/202612130002_quiver_capture_ingestion.sql` from #84 if still absent, recheck CI/head, merge and dispatch the normal bot workflows. If connection remains unavailable, notify Jesi of the exact blocker and continue independent implementation through reviewed PRs.
+
+
 Checked 13 December 2026, Australia/Sydney. This index supersedes conflicting dated checkpoints. [Production](https://swfa.jesicat.online) | [Roadmap](DATA_INTELLIGENCE_ROADMAP.md) | [Handover](HANDOVER.md).
 
 ## Repository and release reconciliation
 
-- No open PRs remain. The reconciliation records merged in #83 (`728328c`). Removed the merged `phase3-schema` and `docs/reconcile-20261213` branches after verifying their work; the branch list now contains only `main`. The application baseline `32cf93f` had a successful Vercel deployment.
+- Reconciliation records merged in #83 (`728328c`). Removed the merged `phase3-schema` and `docs/reconcile-20261213` branches after verifying their work; at that checkpoint the branch list contained only `main`; the later #84 implementation branch is now open. The application baseline `32cf93f` had a successful Vercel deployment.
 - The previously held bounded calculations/reviews branch merged in #76. #61 is closed and superseded, not an outstanding merge blocker.
 - Access boundary #75 is merged and its production migration is installed. Anonymous SELECT on members, results, scorecards and ends is false. Anonymous usage of the new private schema is false. Actual Member/Organiser journeys and remaining #54 acceptance criteria still need verification; only two Data Mage role rows currently exist.
 - Pipeline capture, anonymised fixtures, parser and schema/lifecycle work #78-82 are merged. The schema migration is installed, but merged pure lifecycle logic is not a running ingestion service.

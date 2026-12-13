@@ -397,3 +397,17 @@ test("member performance history uses dated percentage accuracy and native round
  assert.match(html,/50\.0%/);assert.match(html,/21\.5/);assert.match(html,/Recurve Open/);
  assert.doesNotMatch(html,/Combined event scores/);
 });
+
+test("weekly improvement weights arrows, respects missing weeks and compares ratings within round and bow",()=>{
+ const h=harness();
+ h.run(`state.data.results=[
+ {member_number:"123456",event_key:"a",event_date:"2026-10-18",score:50,verified_arrows:10,verified_arrow_points:50,rating:"20",division:"Recurve",round_name:"Junior Shire"},
+ {member_number:"123456",event_key:"b",event_date:"2026-10-25",score:60,verified_arrows:10,verified_arrow_points:60,rating:"25",division:"Recurve",round_name:"Junior Shire"},
+ {member_number:"123456",event_key:"c",event_date:"2026-11-08",score:70,verified_arrows:10,verified_arrow_points:70,rating:"30",division:"Recurve",round_name:"Junior Shire"},
+ {member_number:"123456",event_key:"d",event_date:"2026-11-15",score:80,verified_arrows:10,verified_arrow_points:80,rating:"40",division:"Recurve",round_name:"Newcastle"}];`);
+ const weeks=h.run('memberWeeklyImprovement(memberInsights("123456"))');
+ assert.equal(weeks[1].accuracyChange,10);assert.equal(weeks[1].ratingChanges[0].delta,5);
+ assert.equal(weeks[2].accuracyChange,null);assert.equal(weeks[2].ratingChanges.length,0);
+ assert.equal(weeks[3].ratingChanges.length,0);
+ assert.match(h.run('memberImprovementMarkup(memberInsights("123456"))'),/Improvement over time/);
+});

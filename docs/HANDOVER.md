@@ -1,4 +1,4 @@
-> Display continuation, 13 December: attendance-first staff totals, bow cohort shares and directly labelled annual tenure are implemented. See CURRENT_STATUS.md and the display PR for test/release evidence. This UI slice does not unblock capture migration, baseline-v2 publication or actual Member/Organiser acceptance.
+> Display continuation, 13 December: attendance-first staff totals, bow cohort shares and directly labelled annual tenure are live via [PR #92](https://github.com/Jesi-Jemison/Quiver/pull/92), squash `f82e6fc`. CI run 49097300746 passed 173 Node tests, four-width browser acceptance, SQL/migration and importer checks; production asset markers verified. Next: phone retry with the same filters, then resume the baseline-v2 migration and capture blockers in CURRENT_STATUS.md. This UI slice does not unblock capture migration, baseline-v2 publication or actual Member/Organiser acceptance.
 
 # Quiver implementation handover
 

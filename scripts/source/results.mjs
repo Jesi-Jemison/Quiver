@@ -14,7 +14,16 @@ export function shootTypeFromTitle(text) {
   return /\bnon(?:[ -]+)league\b/i.test(String(text ?? '')) ? 'non_league' : 'league';
 }
 
-export const RESULTS_PARSER_VERSION = 'quiver-results-2';
+export const RESULTS_PARSER_VERSION = 'quiver-results-3';
+
+/** Round names differ only in house style between the heading and the rows (SWFA/WA/FITA prefixes, a trailing "m", a venue in brackets). */
+export function roundKey(name) {
+  return String(name ?? '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/\b(?:swfa|wa|fita)(?![a-z])/g, '').replace(/(\d)\s*m\b/g, '$1').replace(/[^a-z0-9/]+/g, '');
+}
+export function sameRound(a, b) {
+  const x = roundKey(a), y = roundKey(b);
+  return Boolean(x) && Boolean(y) && (x === y || x.startsWith(y) || y.startsWith(x));
+}
 
 const LABELS = ['Practice', 'Competition(s)', 'Competition', 'DOS', 'Judge(s)', 'Judges', 'Temperature', 'Wind', 'Notes'];
 const LABEL_KEYS = { practice: 'practice_time', 'competition(s)': 'competition_time', competition: 'competition_time', dos: 'dos',
@@ -230,7 +239,7 @@ export function parseResultsPage(html, { sourceUrl = 'https://archersdiary.com/V
     if (!session) reviews.push({ code: 'session_heading_missing', tableIndex: table.index, detail: 'no "Event, DIV - Round - date" heading above this table' });
     else {
       const rounds = [...new Set(rows.map(r => r.round).filter(Boolean))];
-      if (session.round_heading && rounds.length && !rounds.includes(session.round_heading)) {
+      if (session.round_heading && rounds.length && !rounds.some(r => sameRound(r, session.round_heading))) {
         reviews.push({ code: 'session_round_mismatch', tableIndex: table.index, detail: `heading says ${session.round_heading}, rows say ${rounds.join(', ')}` });
       }
     }

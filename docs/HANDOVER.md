@@ -1,5 +1,7 @@
 # Quiver implementation handover
 
+> Current status: [13 December reconciliation](CURRENT_STATUS.md). This supersedes conflicting release, branch, queue and access statements below; dated sections remain historical evidence. PR #61 was superseded by merged #76; #75 access boundary and #82 schema are released. The private archive copy is reconciled; ingestion and calculation publication remain unfinished.
+
 ## Latest checkpoint - 6 December 2026 review continuation
 
 Read the [consolidated plan/release ledger](RECOMMENDATIONS_IMPLEMENTATION_PLAN_20261206.md), [UI/mobile review](DESIGN_UI_MOBILE_REVIEW_20261206.md), [infrastructure review](INFRASTRUCTURE_PERFORMANCE_REVIEW_20261206.md), [queue runbook](CALCULATION_QUEUE_REVIEW_20261206.md) and [preserved privacy review](DATA_PRIVACY_REVIEW_20261206.md). They supersede conflicting older task ordering, public full-history policy and first-registration/first-seen wording. R1-R9 are retained, not assumed implemented.

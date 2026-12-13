@@ -1229,3 +1229,10 @@ img.member-avatar{background:none;border-radius:12px;object-fit:cover}.member-av
 .classification-columns>div{display:grid;justify-items:center;gap:4px;min-width:65px;text-align:center;font-size:12px}
 .classification-columns i{width:26px;background:#729f62;border-radius:4px 4px 0 0}
 .scorecard-note{margin:6px 10px;font-size:.85em}
+
+/* Keep the optional tenure values table inside narrow dashboard panels. */
+.tenure-values { min-width: 0; table-layout: fixed; }
+.tenure-values th, .tenure-values td { white-space: normal; overflow-wrap: anywhere; padding: 8px 4px; font-size: 12px; }
+
+/* Hidden chart summaries must not inherit the 680px visual-table minimum. */
+table.chart-accessible-summary { width: 1px; min-width: 0; max-width: 1px; table-layout: fixed; }

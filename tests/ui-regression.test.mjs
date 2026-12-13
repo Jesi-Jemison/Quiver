@@ -157,7 +157,7 @@ test("overview contains five filtered metrics and one activity visualisation",()
  assert.match(html,/Filter the dashboard/);assert.match(html,/dashboard-gender/);assert.doesNotMatch(html,/id="dashboard-from"/);assert.doesNotMatch(html,/id="dashboard-to"/);
  h.run('state.dashboardFilters={...dashboardFilters(),year:"Custom"};renderOverview();');
  assert.match(h.elements.get('#content').innerHTML,/id="dashboard-from"/);assert.match(h.elements.get('#content').innerHTML,/id="dashboard-to"/);
- for(const label of ["Memberships (Total)","Memberships (Active)","Events","Accuracy","Arrows"])assert.ok(html.includes(label));
+ for(const label of ["Members attended","Memberships (Active)","Events","Accuracy","Arrows"])assert.ok(html.includes(label));
  assert.equal((html.match(/Active members over time/g)||[]).length,1);
  assert.doesNotMatch(html,/Active members per year/);assert.match(html,/bow-bar-chart/);
 });
@@ -294,7 +294,7 @@ test("annual observed tenure chart exposes exact counts and keeps gaps missing",
  h.run('state.dashboardHistogram={key:dashboardHistogramKey(dashboardFilters()),bins:[],misses:0,xs:0};renderOverview();');
  const html=h.elements.get('#content').innerHTML;
  assert.match(html,/Average observed tenure by year/);
- assert.match(html,/Exact values and member counts/);
+ assert.doesNotMatch(html,/<summary>Exact values/);assert.match(html,/tenure-point-value/);assert.match(html,/tenure-point-count/);
  assert.match(html,/Observed tenure by calendar year/);
  assert.match(html,/Active members/);
  const gap=h.run('observedTenureChart([{year:2020,cutoff:"2020-12-31",mean_years:null,member_count:0}])');
@@ -333,4 +333,12 @@ test('staff startup uses core tables without the expensive home RPC or unrelated
 test('a stalled request produces a retryable error instead of hanging indefinitely',async()=>{
  const h=harness();h.ctx.fetch=()=>new Promise(()=>{});h.ctx.setTimeout=fn=>{queueMicrotask(fn);return 1};h.ctx.clearTimeout=()=>{};
  await assert.rejects(h.run('quiverFetch("https://fixture.invalid")'),/connection took too long/);
+});
+test('bow shares use the selected distinct-member total and event headlines use attendance',()=>{
+ const h=harness();const bow=h.run('bowDivisionColumns([{name:"Recurve",count:3},{name:"Longbow",count:1}])');
+ assert.match(bow,/3 · 75\.0%/);assert.match(bow,/1 · 25\.0%/);
+ const card=h.run('eventCard({event_key:"test",event_name:"Test",event_date:"2020-01-01",registered_count:33,attended_count:30,no_show_count:3})');
+ assert.match(card,/event-count"><b>30<\/b>attended/);assert.match(card,/33 registered/);
+ const future=h.run('eventCard({event_key:"future",event_date:"2099-01-01",registered_count:3,attended_count:0})');
+ assert.match(future,/not held yet/);assert.doesNotMatch(future,/>0<\/b>attended/);
 });

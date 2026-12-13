@@ -1,3 +1,5 @@
+> Display continuation, 13 December: attendance-first staff totals, bow cohort shares and directly labelled annual tenure are implemented. See CURRENT_STATUS.md and the display PR for test/release evidence. This UI slice does not unblock capture migration, baseline-v2 publication or actual Member/Organiser acceptance.
+
 # Quiver implementation handover
 
 > Current continuation: staff tenure/mobile fixes (#85/#87) are live; #86 completed 594 normal Data Mage tasks. Review identified 48 pre-first-positive zero registrations across 29 members incorrectly counted by v1. Keep that run unpublished; #88 supplies baseline v2. #84 capture migration is still blocked. Read [CURRENT_STATUS.md](CURRENT_STATUS.md) for verified release evidence, blockers and next actions. Older statements below are historical.

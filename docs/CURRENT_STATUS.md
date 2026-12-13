@@ -4,7 +4,7 @@ Checked 13 December 2026, Australia/Sydney. This index supersedes conflicting da
 
 ## Repository and release reconciliation
 
-- No open PRs at inspection. Main was `32cf93f` with a successful Vercel deployment. The only other remote branch, `phase3-schema`, has no file differences from main; its work merged in PR #82. It can be removed without losing code.
+- No open PRs remain. The reconciliation records merged in #83 (`728328c`). Removed the merged `phase3-schema` and `docs/reconcile-20261213` branches after verifying their work; the branch list now contains only `main`. The application baseline `32cf93f` had a successful Vercel deployment.
 - The previously held bounded calculations/reviews branch merged in #76. #61 is closed and superseded, not an outstanding merge blocker.
 - Access boundary #75 is merged and its production migration is installed. Anonymous SELECT on members, results, scorecards and ends is false. Anonymous usage of the new private schema is false. Actual Member/Organiser journeys and remaining #54 acceptance criteria still need verification; only two Data Mage role rows currently exist.
 - Pipeline capture, anonymised fixtures, parser and schema/lifecycle work #78-82 are merged. The schema migration is installed, but merged pure lifecycle logic is not a running ingestion service.

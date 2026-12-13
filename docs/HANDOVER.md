@@ -1,5 +1,8 @@
 # Quiver implementation handover
 
+> Current continuation: staff tenure/mobile fixes (#85/#87) are live; #86 completed 594 normal Data Mage tasks. Review identified 48 pre-first-positive zero registrations across 29 members incorrectly counted by v1. Keep that run unpublished; #88 supplies baseline v2. #84 capture migration is still blocked. Read [CURRENT_STATUS.md](CURRENT_STATUS.md) for verified release evidence, blockers and next actions. Older statements below are historical.
+
+
 > Latest continuation: [PR #84](https://github.com/Jesi-Jemison/Quiver/pull/84) is tested and CI-green, but unmerged and unmigrated. Production observation table is confirmed absent after interrupted migration calls. Both requested scheduled continuations recorded failed attempts without a result. Read [CURRENT_STATUS.md](CURRENT_STATUS.md) for the exact release sequence, preserved code and remaining scope before retrying.
 
 > Current status: [13 December reconciliation](CURRENT_STATUS.md). This supersedes conflicting release, branch, queue and access statements below; dated sections remain historical evidence. PR #61 was superseded by merged #76; #75 access boundary and #82 schema are released. The private archive copy is reconciled; ingestion and calculation publication remain unfinished.

@@ -1,0 +1,34 @@
+# Builds anonymised parser fixtures from the private captures and pushes them to a review branch.
+# Names are replaced by pseudonyms and the job fails if any known name remains. Nothing is merged automatically.
+name: Make fixtures
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Maximum captures to convert'
+        type: string
+        default: '60'
+permissions:
+  contents: write
+concurrency:
+  group: make-fixtures
+  cancel-in-progress: false
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Convert
+        env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+        run: node scripts/make_fixtures.mjs --out tests/fixtures/archers-diary --limit "${{ inputs.limit }}"
+      - name: Push review branch
+        run: |
+          git config user.name "quiver-fixtures"
+          git config user.email "noreply@github.com"
+          git checkout -b "fixtures/anonymised-${{ github.run_id }}"
+          git add tests/fixtures/archers-diary
+          git commit -m "Anonymised Archer's Diary fixtures (run ${{ github.run_id }})"
+          git push origin HEAD

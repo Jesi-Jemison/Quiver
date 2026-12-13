@@ -3,29 +3,45 @@ on:
   workflow_dispatch:
     inputs:
       as_of:
-        description: 'Sydney date YYYY-MM-DD (blank means today)'
+        description: 'Sydney date YYYY-MM-DD; blank means today'
         type: string
       max_tasks:
-        description: 'Maximum tasks, 1-100. This never publishes.'
+        description: 'Maximum individually bounded tasks, 1-1000; staging never publishes'
         type: string
-        default: '25'
+        default: '650'
+      run_id:
+        description: 'Existing run to resume/review/publish; blank starts an idempotent run'
+        type: string
+        default: ''
+      action:
+        description: 'Stage, review, or publish a previously inspected digest'
+        type: choice
+        options: [stage, review, publish]
+        default: stage
+      review_digest:
+        description: 'Exact SHA256 from the inspected review; required to publish'
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
   group: quiver-attendance-calculations
   cancel-in-progress: false
 jobs:
-  stage:
+  calculate:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Stage bounded tasks as the automation Data Mage
+      - name: Run bounded tasks or reviewed publication as automation Data Mage
         env:
           QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
           QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
           QUIVER_CALC_AS_OF: ${{ inputs.as_of }}
           QUIVER_CALC_MAX_TASKS: ${{ inputs.max_tasks }}
+          QUIVER_CALC_RUN_ID: ${{ inputs.run_id }}
+          QUIVER_CALC_ACTION: ${{ inputs.action }}
+          QUIVER_CALC_REVIEW_DIGEST: ${{ inputs.review_digest }}
         run: |
           node --input-type=module -e '
             const r=await fetch("https://swfa.jesicat.online/api/config");
@@ -34,4 +50,4 @@ jobs:
             if(c.supabaseUrl!=="https://rvflotbyhkxymmvyhpgo.supabase.co")throw Error("Unexpected database");
             process.env.SUPABASE_URL=c.supabaseUrl;
             process.env.SUPABASE_ANON_KEY=c.supabaseAnonKey;
-            await import("./scripts/process_calculations.mjs");'
+            await import(process.env.QUIVER_CALC_ACTION==="stage" ? "./scripts/process_calculations.mjs" : "./scripts/review_calculations.mjs");'

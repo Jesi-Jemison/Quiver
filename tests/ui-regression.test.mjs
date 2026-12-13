@@ -381,3 +381,19 @@ test("member source placing displays recorded scope and never invents a ranking"
  h.run('state.frequentClubDivisions=new Map()');
  assert.equal(h.run('memberPlacingLabel(latestSourcePlacing(state.data.members[0],memberInsights("123456")))'),"Not recorded");
 });
+
+test("member performance history uses dated percentage accuracy and native round ratings rather than total scores",()=>{
+ const h=harness();
+ h.run(`state.data.results=[
+ {member_number:"123456",result_id:"r1",event_key:"a",event_date:"2026-11-01",event_name:"First",score:400,verified_arrows:10,verified_arrow_points:50,rating:"16.4",round_name:"Newcastle"},
+ {member_number:"123456",result_id:"r2",event_key:"b",event_date:"2026-11-08",event_name:"Second",score:300,verified_arrows:20,verified_arrow_points:120,rating:"21.5",round_name:"Junior Shire"},
+ {member_number:"123456",result_id:"r3",event_key:"c",event_date:"2026-11-15",score:0,rating:"99"}];
+ state.sourceFacts={rows:{r2:{source_rank:2,source_rank_scope:"Recurve Open"}}};`);
+ const history=h.run('memberPerformanceHistory(memberInsights("123456"))');
+ assert.deepEqual(Array.from(history.accuracy,r=>r.value),[50,60]);
+ assert.deepEqual(Array.from(history.ratings,r=>r.value),[16.4,21.5]);
+ assert.equal(history.placings[0].value,2);
+ const html=h.run('memberPerformanceMarkup(memberInsights("123456"))');
+ assert.match(html,/50\.0%/);assert.match(html,/21\.5/);assert.match(html,/Recurve Open/);
+ assert.doesNotMatch(html,/Combined event scores/);
+});

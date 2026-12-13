@@ -37,8 +37,24 @@ begin
     ), ranked as (
       select *, row_number() over(partition by member_number order by shoots desc,latest desc,division) as rank
       from counts
+    ), placing_rows as (
+      select r.member_number::text member_number,r.event_date,d.source_rank rank,
+        coalesce(nullif(btrim(d.source_rank_scope),''),r.round_name,'Scope not recorded') scope
+      from public.quiver_results r join public.quiver_result_source_details d using(result_id)
+      where r.score>0 and d.source_rank>0 and not coalesce(d.flagged_invalid,false)
+        and r.event_date<=as_of and r.member_number is not null
+    ), latest_placing as (
+      select member_number,max(event_date) event_date from placing_rows group by member_number
+    ), placings as (
+      select p.member_number,jsonb_build_object('date',l.event_date,'places',
+        jsonb_agg(distinct jsonb_build_object('rank',p.rank,'scope',p.scope))) placing
+      from placing_rows p join latest_placing l using(member_number,event_date)
+      group by p.member_number,l.event_date
     )
-    select coalesce(jsonb_object_agg(member_number,division),'{}'::jsonb) from ranked where rank=1
+    select coalesce(jsonb_object_agg(coalesce(r.member_number,p.member_number),
+      jsonb_build_object('division',r.division,'placing',p.placing)),'{}'::jsonb)
+    from (select member_number,division from ranked where rank=1) r
+    full join placings p using(member_number)
   );
 end $$;
 revoke all on function public.quiver_member_frequent_club_divisions() from public, anon;

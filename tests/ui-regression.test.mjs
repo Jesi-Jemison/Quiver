@@ -342,3 +342,58 @@ test('bow shares use the selected distinct-member total and event headlines use 
  const future=h.run('eventCard({event_key:"future",event_date:"2099-01-01",registered_count:3,attended_count:0})');
  assert.match(future,/not held yet/);assert.doesNotMatch(future,/>0<\/b>attended/);
 });
+
+test("rolling club division is separate from bow type and staff-only in member cards and table",()=>{
+ const h=harness();
+ h.run('state.view="members";state.isAdmin=true;state.frequentClubDivisions=new Map([["123456","DIV 2"]]);state.memberLayout="cards";renderMembers()');
+ assert.match(h.elements.get('#content').innerHTML,/<small>Club division \(12m\)<\/small><strong>DIV 2<\/strong>/);
+ assert.match(h.elements.get('#content').innerHTML,/<small>Frequent Bow Type<\/small><strong>Recurve<\/strong>/);
+ h.run('state.memberLayout="table";renderMembers()');
+ assert.match(h.elements.get('#content').innerHTML,/<th>Club division \(12m\)<\/th>/);
+ h.run('state.frequentClubDivisions=new Map();state.memberLayout="cards";renderMembers()');
+ assert.match(h.elements.get('#content').innerHTML,/<small>Club division \(12m\)<\/small><strong>Not recorded<\/strong>/);
+ h.run('state.isAdmin=false;state.isDataMage=false;renderMembers()');
+ assert.doesNotMatch(h.elements.get('#content').innerHTML,/<small>Club division \(12m\)<\/small>/);
+});
+
+test("member rolling average is arrow-weighted and registration baseline excludes only earlier no-shows",()=>{
+ const h=harness();
+ h.run(`state.data.results=[
+  {member_number:"123456",event_key:"before",event_date:"2024-01-01",score:0},
+  {member_number:"123456",event_key:"old",event_date:"2024-02-01",score:80,verified_arrows:10,verified_arrow_points:80,rating:"20"},
+  {member_number:"123456",event_key:"recent",event_date:"2026-01-01",score:12,verified_arrows:2,verified_arrow_points:12,rating:"30"},
+  {member_number:"123456",event_key:"recent",event_date:"2026-01-01",score:30,verified_arrows:10,verified_arrow_points:30,rating:"30"},
+  {member_number:"123456",event_key:"after",event_date:"2026-03-01",score:0,rating:"99"},
+  {member_number:"123456",event_key:"future",event_date:"2099-01-01",score:0}];`);
+ const info=h.run('memberInsights("123456")');
+ assert.equal(info.registered,3);assert.equal(info.attended,2);assert.equal(info.noShows,1);
+ assert.equal(info.memberEvents.length,5);
+ assert.equal(info.rollingPerformance.average,42/12);
+ assert.equal(info.lifetimePerformance.average,122/22);
+ assert.equal(info.latestRating.values[0],"30");
+ assert.equal(h.run('memberArrowAverage([{score:10,verified_arrows:2,verified_arrow_points:null}]).average'),null);
+ assert.equal(h.run('memberAverageLabel(null)'),"—");
+});
+test("member source placing displays recorded scope and never invents a ranking",()=>{
+ const h=harness();
+ h.run('state.frequentClubDivisions=new Map([["123456",{division:"DIV 2",placing:{date:"2026-11-22",places:[{rank:2,scope:"Recurve Open"}]}}]])');
+ assert.equal(h.run('memberPlacingLabel(latestSourcePlacing(state.data.members[0],memberInsights("123456")))'),"#2 (Recurve Open)");
+ h.run('state.frequentClubDivisions=new Map()');
+ assert.equal(h.run('memberPlacingLabel(latestSourcePlacing(state.data.members[0],memberInsights("123456")))'),"Not recorded");
+});
+
+test("member performance history uses dated percentage accuracy and native round ratings rather than total scores",()=>{
+ const h=harness();
+ h.run(`state.data.results=[
+ {member_number:"123456",result_id:"r1",event_key:"a",event_date:"2026-11-01",event_name:"First",score:400,verified_arrows:10,verified_arrow_points:50,rating:"16.4",round_name:"Newcastle"},
+ {member_number:"123456",result_id:"r2",event_key:"b",event_date:"2026-11-08",event_name:"Second",score:300,verified_arrows:20,verified_arrow_points:120,rating:"21.5",round_name:"Junior Shire"},
+ {member_number:"123456",result_id:"r3",event_key:"c",event_date:"2026-11-15",score:0,rating:"99"}];
+ state.sourceFacts={rows:{r2:{source_rank:2,source_rank_scope:"Recurve Open"}}};`);
+ const history=h.run('memberPerformanceHistory(memberInsights("123456"))');
+ assert.deepEqual(Array.from(history.accuracy,r=>r.value),[50,60]);
+ assert.deepEqual(Array.from(history.ratings,r=>r.value),[16.4,21.5]);
+ assert.equal(history.placings[0].value,2);
+ const html=h.run('memberPerformanceMarkup(memberInsights("123456"))');
+ assert.match(html,/50\.0%/);assert.match(html,/21\.5/);assert.match(html,/Recurve Open/);
+ assert.doesNotMatch(html,/Combined event scores/);
+});

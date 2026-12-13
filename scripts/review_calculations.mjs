@@ -10,6 +10,7 @@ const rpc=await signIn({url:c.supabaseUrl,anonKey:c.supabaseAnonKey,email:proces
 const review=await rpc('quiver_review_attendance_run',{p_run:run});
 console.log(JSON.stringify(privateReviewSummary(review)));
 if(action==='publish'){
+ if(review.rule_version!=='attendance-positive-baseline-v2')throw Error('Baseline v1 includes pre-first-attendance no-shows; deploy and stage baseline v2 before publication');
  const expected=process.env.QUIVER_CALC_REVIEW_DIGEST;
  if(!/^[a-f0-9]{64}$/.test(expected??'')||reviewDigest(review)!==expected)throw Error('Review digest is missing or changed; inspect a fresh review');
  const id=await rpc('quiver_publish_attendance_run',{p_run:run,p_source:review.source_version,p_rule:review.rule_version});

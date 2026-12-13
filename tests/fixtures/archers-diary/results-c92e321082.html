@@ -1,0 +1,514 @@
+
+
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>
+	Event Results
+</title><link href="/images/appicon.ico" rel="shortcut icon" /><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+
+    <script src="scripts/jquery-3.7.1.min.js"></script>
+    <link href="styles/jquery-ui.css" rel="stylesheet" />
+    <script src="scripts/jquery-ui.min.js"></script>
+    <link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/smoothness/jquery-ui.css" /><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/redacted@example.invalid/dist/css/bootstrap.min.css" integrity="sha384-Gn5384xqQ1aoWXA+058RXPxPg6fy4IWvTNh0E263XmFcJlSAwiGgFAW/dAiS6JXm" crossorigin="anonymous" />
+    <script src="https://cdn.jsdelivr.net/npm/redacted@example.invalid/dist/umd/popper.min.js" integrity="sha384-ApNbgh9B+Y1QKtv3Rn7W3mgPxhU9K/ScQsAP7hUibX39j7fakFPskvXusvfa0b4Q" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/redacted@example.invalid/dist/js/bootstrap.min.js" integrity="sha384-JZR6Spejh4U02d8jOt6vLEHfe/JQGiRRSQQxSfFWpi1MquVdAyjUar5+76PVCmYl" crossorigin="anonymous"></script>
+
+    <script src="/scripts/spin.min.js" type="text/javascript"></script>
+    <script type="text/javascript">
+        $("#loading").fadeIn();
+        var opts = { lines: 8, length: 6, width: 8, radius: 10, color: '#EF7512', speed: 1, trail: 60, shadow: false, hwaccel: true };
+        var spinner = new Spinner(opts);
+        function showSpinner() { var target = document.getElementById('loadingContainer'); spinner.spin(target); }
+        function stopSpinner() { spinner.stop(); }
+        $(function () { $(".spin").click(function () { showSpinner(); }); });
+        window.onload = function () { stopSpinner(); $("#divNoScript").css("display", "none"); };
+        $(function () { setInterval(KeepSessionAlive, 300000); });
+        function KeepSessionAlive() { $.post("/Shared/KeepSessionAlive.ashx", null, function () { }); }
+
+        //does this need to account for postbacks?
+        $(document).ready(function () {
+            jQuery.fn.exists = function () { return this.length > 0; }
+
+            if ($('[colspan="auto"]').exists()) {
+                $.each($('[colspan="auto"]'), function (index, value) {
+                    var table = $(this).closest('table');
+                    var siblings = $(this).closest('tr').find('th:visible, td:visible').not('[colspan="auto"]').length;
+                    var numCols = table.find('tr').eq(1).find('th:visible, td:visible').length;
+                    if (numCols == 0)
+                        numCols = table.find('tr').eq(3).find('th:visible, td:visible').length;
+                    $(this).attr('colspan', numCols.toString() - siblings);
+                });
+            }
+        });
+    </script>
+    
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-7FVD0PEDL2"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+        gtag('js', new Date());
+
+        gtag('config', 'G-7FVD0PEDL2');
+    </script>
+
+    <script type="text/javascript">
+        $(document).ready(function () {
+            var prm = Sys.WebForms.PageRequestManager.getInstance();
+            prm.add_initializeRequest(InitializeRequest);
+            prm.add_endRequest(EndRequest);
+            drawLines();
+        });
+
+        function InitializeRequest(sender, args) {
+            showSpinner();
+        }
+
+        function EndRequest(sender, args) {
+            stopSpinner();
+            drawLines();
+        }
+
+        function displayArcher(x, y) {
+            $.ajax({
+                type: "GET",
+                dataType: "json",
+                beforeSend: function (x) { if (x && x.overrideMimeType) { x.overrideMimeType("application/json;charset=UTF-8"); } },
+                url: "Shared/GetScores.ashx?id=" + x + "&id2=" + y,
+                success: function (data) {
+                    $("#individualResults > tbody").empty();
+
+                    $.each(data, function (x, y) {
+                        $("#lblArcherName").text(this.Name);
+
+                        var tr = $("<tr/>").appendTo($("#individualResults > tbody"));
+
+                        if (!this.ValidScoresheet) {
+                            tr.css("backgroundColor", "#f00");
+                            tr.css("color", "#fff");
+                        }
+
+                        tr.click(y, function () {
+                            window.open(y.ScoresheetURL);
+                        });
+
+                        var td = $("<td/>", {
+                            text: this.Date
+                        }).appendTo(tr);
+                        td = $("<td/>", {
+                            text: this.EventName
+                        }).appendTo(tr);
+                        td = $("<td/>", {
+                            text: this.EventClub
+                        }).appendTo(tr);
+                        td = $("<td/>", {
+                            text: this.ClassName
+                        }).appendTo(tr);
+                        td = $("<td/>", {
+                            text: this.Gender
+                        }).appendTo(tr);
+                        td = $("<td/>", {
+                            text: this.DivisionName
+                        }).appendTo(tr);
+                        td = $("<td/>", {
+                            text: !!this.Handicap ? this.Handicap : "n/a"
+                        }).appendTo(tr);
+                        td = $("<td/>", {
+                            text: this.Score
+                        }).appendTo(tr);
+                        td = $("<td/>", {
+                            text: this.AdjustedTotal
+                        }).appendTo(tr);
+                        td = $("<td/>", {
+                            text: this.Rating
+                        }).appendTo(tr);
+                    });
+
+                    $('#divRankingScores').modal('show');
+                },
+                error: function (XMLHttpRequest, textStatus, errorThrown) { alert(errorThrown); }
+            });
+        }
+
+        function drawLines() {
+            if ($("#ddlEvent").length > 0 && $("#ddlEvent").attr("nonelimination") == "False") {
+                if ($(".pnlColumnContainer_0").length == 1) {
+                    if ($(".pnlColumnContainer_1").length == 1) {
+                        var done = false;
+                        for (var j = 0; !done; j++) {
+                            for (var i = 0; i < $(".pnlColumnContainer_" + j).find(".container").length; i += 2) {
+                                if ($(".pnlColumnContainer_" + (j + 1)).length > 0) {
+                                    var x1_1 = $(".pnlColumnContainer_" + j).find(".container").offset().left + $(".pnlColumnContainer_" + j).find(".container").eq(i).outerWidth() - 16;
+                                    var y1_1 = $(".pnlColumnContainer_" + j).find(".container").eq(i).offset().top - 104 - $(".pnlColumnContainer_" + j).find(".container").eq(i).height() / 2;
+                                    var y1_2 = $(".pnlColumnContainer_" + j).find(".container").eq(i + 1).offset().top - 104 - $(".pnlColumnContainer_" + j).find(".container").eq(i + 1).height() / 2;
+
+                                    var x2 = $(".pnlColumnContainer_" + (j + 1)).find(".container").eq(0).offset().left - 16;
+                                    var y2 = $(".pnlColumnContainer_" + (j + 1)).find(".container").eq(i / 2).offset().top - 104 - $(".pnlColumnContainer_1").find(".container").eq(i / 2).height() / 2;
+
+                                    var svg = $("<svg width='" + $("#UpdatePanel1").width() + "' height='" + $(".pnlColumnContainer_0").height() + "' style='position: absolute'><line x1='" + x1_1 + "' y1='" + y1_1 + "' x2='" + x2 + "' y2='" + y2 + "' stroke='gray'/></svg>");
+                                    $("#pnlContainer").append(svg);
+
+                                    var svg = $("<svg width='" + $("#UpdatePanel1").width() + "' height='" + $(".pnlColumnContainer_0").height() + "' style='position: absolute'><line x1='" + x1_1 + "' y1='" + y1_2 + "' x2='" + x2 + "' y2='" + y2 + "' stroke='gray'/></svg>");
+                                    $("#pnlContainer").append(svg);
+                                }
+                            }
+
+                            if ($(".pnlColumnContainer_" + j).length == 0)
+                                done = true;
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style media="screen" type="text/css">
+        .modal-dialog {
+            max-width: 1024px;
+        }
+
+        .small {
+            font-size: .7em;
+        }
+
+        .small2 {
+            font-size: .8em;
+        }
+    </style>
+<link href="/styles/cssMain.css?update=10" rel="stylesheet" type="text/css" /><link href="/styles/cssPrint.css?update=7" rel="stylesheet" type="text/css" media="print" />
+
+    <style type="text/css">
+        .bg-dark {
+            background-color: #555 !important;
+            border-bottom: 1px solid gray;
+        }
+
+        .nav-link {
+            font-size: 13pt !important;
+            color: #bbb !important;
+        }
+
+            .nav-link:hover {
+                color: #eee !important;
+            }
+
+        .table-bordered {
+            border: none !important;
+        }
+
+        .navbar,
+        .navbar-expand-lg .navbar-nav .nav-link {
+            padding: 0.25rem 1rem;
+        }
+
+        .navbar-brand {
+            padding-top: 0;
+            padding-bottom: 0;
+        }
+
+        .form-control,
+        .custom-select {
+            height: calc(1.5em + 0.5rem + 2px);
+            padding: 0.25rem 1.75rem 0.25rem .75rem;
+        }
+
+        .row.form-group {
+            margin-bottom: auto;
+        }
+
+        .table th,
+        .table td {
+            padding: 0.25rem 0.75rem;
+        }
+
+        .table-sm th,
+        .table-sm td {
+            padding: 0.1rem 0.3rem;
+        }
+
+        .col-form-label label {
+            margin-bottom: 0;
+        }
+
+        .custom-checkbox {
+            margin-left: 20px;
+        }
+    </style>
+</head>
+<body>
+    <form name="aspnetForm" method="post" action="./ViewResults.aspx?id=00ea39701-90b5-4b44-bc3c-7ca0b7a2db30" id="aspnetForm">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="" />
+
+
+<script src="/ScriptResource.axd?d=RXV-78Czbep1tInrnjdmHMGMC61OQWKUwQJZ8o4AZblEWaQwFj7rpxb1sBKfhjg8LtoUMKYqQwoJhWhl6YbEUqUpagPmRxqoxR65iL7cB-MH4ELit0iZ1C9sx2Sv5wG-FCw3G2BF9rh8RTWiwQRYYP32A1q9RfWDlBkDemezwq_NeKFGIn_FwBE1ecFGxn1p0&amp;t=1aa034c7" type="text/javascript"></script>
+<script type="text/javascript">
+//<![CDATA[
+if (typeof(Sys) === 'undefined') throw new Error('ASP.NET Ajax client-side framework failed to load.');
+//]]>
+</script>
+
+<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR" value="" />
+        
+        <div id="ctl00_UpdatePanel1">
+	
+                <div id="menuHeader">
+                    
+                    <a href="http://archery.org.au" target="_blank">
+                        <img src="images/aa-logo-small.gif" alt="Archery Australia" border="0" />
+                    </a>
+                    <div id="loadingContainer" class=""></div>
+                </div>
+            
+</div>
+
+        <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+            <a class="navbar-brand" href="Default.aspx">Welcome</a>
+            <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navBaa"
+                aria-controls="navBaa" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="navBaa">
+                <ul class="navbar-nav mr-auto">
+                    <li class="nav-item">
+                        <a class="nav-link spin" href="UpcomingEvents.aspx">Event Registration</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link spin" href="EventCalendar.aspx">Event Calendar</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link spin" href="/EventResults.aspx">Event Results</a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="dropRankings" data-toggle="dropdown"
+                            aria-haspopup="true" aria-expanded="false">Rankings</a>
+                        <div class="dropdown-menu" aria-labelledby="dropRankings">
+                            <a class="dropdown-item spin" href="NationalRankings.aspx">National Rankings</a>
+                            <a class="dropdown-item spin" href="RGBRankings.aspx">RGB Rankings</a>
+                            <div class="dropdown-divider"></div>
+                            <a class="dropdown-item spin" href="RoundBests.aspx">Round Bests</a>
+                            <a class="dropdown-item spin" href="OzBowBests.aspx">OzBow Bests</a>
+                        </div>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link spin" href="Records.aspx">Records</a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="dropClubStuff" data-toggle="dropdown"
+                            aria-haspopup="true" aria-expanded="false">Club Stuff</a>
+                        <div class="dropdown-menu" aria-labelledby="dropClubStuff">
+                            <a class="dropdown-item spin" href="ClubWall.aspx">Club Wall</a>
+                        </div>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="dropMyStuff" data-toggle="dropdown"
+                            aria-haspopup="true" aria-expanded="false">My Stuff</a>
+                        <div class="dropdown-menu" aria-labelledby="dropMyStuff">
+                            <a class="dropdown-item spin" href="Awards.aspx">Awards</a>
+                            <a class="dropdown-item spin" href="Performance.aspx">Bests</a>
+                            <a class="dropdown-item spin" href="ClassificationLookup.aspx">Classifications</a>
+                            <a class="dropdown-item spin" href="MyEvents.aspx">Events</a>
+                            <a class="dropdown-item spin" href="Handicaps.aspx">Handicaps</a>
+                            <div class="dropdown-divider"></div>
+                            <a class="dropdown-item spin" href="OzBow.aspx">OzBow</a>
+                            <div class="dropdown-divider"></div>
+                            <a class="dropdown-item" target="_blank" href="https://archersdiary.com/members">Member's Section</a>
+                        </div>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="dropTools" data-toggle="dropdown"
+                            aria-haspopup="true" aria-expanded="false">Tools & Info</a>
+                        <div class="dropdown-menu" aria-labelledby="dropTools">
+                            <a class="dropdown-item" href="https://archery.org.au/scorecards/"
+                                target="_blank">Scorecards</a>
+                            <a class="dropdown-item spin" href="OzBowMinimums.aspx">OzBow Minimum Scores</a>
+                            <a class="dropdown-item spin" href="TargetRounds.aspx">Target Rounds</a>
+                            <a class="dropdown-item spin" href="RatingCalculator.aspx">Rating Calculator</a>
+                            <a class="dropdown-item spin" href="Classifications.aspx">Classification Lookup</a>
+                            <a class="dropdown-item spin" href="WhatClass.aspx">Whats My Class</a>
+                            <div class="dropdown-divider"></div>
+                            <a class="dropdown-item spin" href="PaperWeight.aspx">Paper Weight</a>
+                            <a class="dropdown-item spin" href="StringBuilder.aspx">String Builder</a>
+                            <div class="dropdown-divider"></div>
+                            <a class="dropdown-item" href="http://support.archersdiary.com/Request.aspx" target="_blank">Contact Us</a>
+                            <a class="dropdown-item" href="About.aspx">About</a>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </nav>
+
+        <div class="container-fluid">
+            
+    <div id="UpdatePanel1">
+	
+            <p class="h3">Father's Day Fun Shoot, Father's Day Fun 25m - 7/09/2025</p><div class="row my-2"><div class="col-6"><b>Practice: </b>8:00 AM</div><div class="col-6"><b>Competition(s): </b>9:00 AM</div></div><div class="row my-2"><div class="col-6"><b>DOS: </b></div><div class="col-6"><b>Judge(s): </b></div></div><div class="row my-2"><div class="col-6"><b>Temperature: </b></div><div class="col-6"><b>Wind: </b></div></div><div class="row my-2"><div class="col-6"><b>Notes: </b></div></div><table class="table table-hover table-bordered table-striped" border="0">
+		<tr class="thead-dark">
+			<th>Archer</th><th>Gender</th><th class="d-none d-md-table-cell">Club</th><th>Class</th><th>Division</th><th>Round</th><th class="d-none d-md-table-cell">Dist 1</th><th class="d-none d-md-table-cell">Score</th><th class="d-none d-md-table-cell">Average</th><th>Total</th><th class="d-none d-md-table-cell">Average</th><th>Rating</th><th class="d-none d-md-table-cell">% GMB</th><th>Classification</th>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=788820" target="_blank">Archer 347</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>70+</td><td>Compound</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=789211" target="_blank">Archer 163</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>50+</td><td>Recurve</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=789352" target="_blank">Archer 049</a></td><td>Female</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Under 18</td><td>Recurve</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=789341" target="_blank">Archer 166</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Under 16</td><td>Recurve</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=789344" target="_blank">Archer 290</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>50+</td><td>Recurve</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=788216" target="_blank">Archer 164</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>60+</td><td>Longbow</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=789216" target="_blank">Archer 427</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Open</td><td>Recurve</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=789217" target="_blank">Archer 324</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Under 14</td><td>Recurve</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=789176" target="_blank">Archer 108</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Open</td><td>Barebow Recurve</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=788927" target="_blank">Archer 035</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Open</td><td>Compound</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=788966" target="_blank">Archer 042</a></td><td>Female</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Open</td><td>Recurve</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=788970" target="_blank">Archer 331</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Open</td><td>Recurve</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284383&amp;aid=788968" target="_blank">Archer 208</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Under 21</td><td>Recurve</td><td>Father's Day Fun 25m Custom</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td class="txt0" colspan="auto"><b>NOTES:</b><ul style='margin-bottom:0px; margin-top:0px'><li>Click on an archer's name to see that scoresheet</li><li>Scores shown in <span style='color:red'>red</span> indicate the archer's scoresheet has an error or is invalid. The scores displayed on this page are the valid scores that can be claimed by the archer.</li></ul></td>
+		</tr>
+	</table><p class="h3">Father's Day Fun Shoot, Father's Day Fun 30m - 7/09/2025</p><div class="row my-2"><div class="col-6"><b>Practice: </b>8:00 AM</div><div class="col-6"><b>Competition(s): </b>9:00 AM</div></div><div class="row my-2"><div class="col-6"><b>DOS: </b></div><div class="col-6"><b>Judge(s): </b></div></div><div class="row my-2"><div class="col-6"><b>Temperature: </b></div><div class="col-6"><b>Wind: </b></div></div><div class="row my-2"><div class="col-6"><b>Notes: </b></div></div><table class="table table-hover table-bordered table-striped" border="0">
+		<tr class="thead-dark">
+			<th>Archer</th><th>Gender</th><th class="d-none d-md-table-cell">Club</th><th>Class</th><th>Division</th><th>Round</th><th class="d-none d-md-table-cell">Dist 1</th><th class="d-none d-md-table-cell">Score</th><th class="d-none d-md-table-cell">Average</th><th>Total</th><th class="d-none d-md-table-cell">Average</th><th>Rating</th><th class="d-none d-md-table-cell">% GMB</th><th>Classification</th>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284384&amp;aid=788821" target="_blank">Archer 347</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>70+</td><td>Compound</td><td>Father's Day Fun 30m Custom</td><td class="d-none d-md-table-cell">30m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284384&amp;aid=789395" target="_blank">Archer 303</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>50+</td><td>Recurve</td><td>Father's Day Fun 30m Custom</td><td class="d-none d-md-table-cell">30m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284384&amp;aid=789354" target="_blank">Archer 056</a></td><td>Female</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Under 16</td><td>Recurve</td><td>Father's Day Fun 30m Custom</td><td class="d-none d-md-table-cell">30m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284384&amp;aid=788925" target="_blank">Archer 228</a></td><td>Female</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Open</td><td>Recurve</td><td>Father's Day Fun 30m Custom</td><td class="d-none d-md-table-cell">30m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284384&amp;aid=788928" target="_blank">Archer 035</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Open</td><td>Compound</td><td>Father's Day Fun 30m Custom</td><td class="d-none d-md-table-cell">30m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284384&amp;aid=788967" target="_blank">Archer 042</a></td><td>Female</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Open</td><td>Recurve</td><td>Father's Day Fun 30m Custom</td><td class="d-none d-md-table-cell">30m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284384&amp;aid=788971" target="_blank">Archer 331</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Open</td><td>Recurve</td><td>Father's Day Fun 30m Custom</td><td class="d-none d-md-table-cell">30m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=284384&amp;aid=788969" target="_blank">Archer 208</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>Under 21</td><td>Recurve</td><td>Father's Day Fun 30m Custom</td><td class="d-none d-md-table-cell">30m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td class="txt0" colspan="auto"><b>NOTES:</b><ul style='margin-bottom:0px; margin-top:0px'><li>Click on an archer's name to see that scoresheet</li><li>Scores shown in <span style='color:red'>red</span> indicate the archer's scoresheet has an error or is invalid. The scores displayed on this page are the valid scores that can be claimed by the archer.</li></ul></td>
+		</tr>
+	</table><p class="h3">Father's Day Fun Shoot, 60cm Practice - 7/09/2025</p><div class="row my-2"><div class="col-6"><b>Practice: </b>8:00 AM</div><div class="col-6"><b>Competition(s): </b>9:00 AM</div></div><div class="row my-2"><div class="col-6"><b>DOS: </b></div><div class="col-6"><b>Judge(s): </b></div></div><div class="row my-2"><div class="col-6"><b>Temperature: </b></div><div class="col-6"><b>Wind: </b></div></div><div class="row my-2"><div class="col-6"><b>Notes: </b></div></div><table class="table table-hover table-bordered table-striped" border="0">
+		<tr class="thead-dark">
+			<th>Archer</th><th>Gender</th><th class="d-none d-md-table-cell">Club</th><th>Class</th><th>Division</th><th>Round</th><th class="d-none d-md-table-cell">Dist 1</th><th class="d-none d-md-table-cell">Score</th><th class="d-none d-md-table-cell">Average</th><th>Total</th><th class="d-none d-md-table-cell">Average</th><th>Rating</th><th class="d-none d-md-table-cell">% GMB</th><th>Classification</th>
+		</tr><tr>
+			<td><a href="ViewScoresheet.aspx?eid=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30&amp;fid=288176&amp;aid=789444" target="_blank">Archer 107</a></td><td>Male</td><td class="d-none d-md-table-cell">Shirewood Forest Archers</td><td>70+</td><td>Recurve</td><td>Practice 25m 60cm</td><td class="d-none d-md-table-cell">25m</td><td class="d-none d-md-table-cell"><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="Black"><b>0</b></font></td><td class="d-none d-md-table-cell">0.00</td><td><font color="DarkGreen">0.0</font></td><td class="d-none d-md-table-cell" align="right">0.00</td><td>n/a</td>
+		</tr><tr>
+			<td class="txt0" colspan="auto"><b>NOTES:</b><ul style='margin-bottom:0px; margin-top:0px'><li>Click on an archer's name to see that scoresheet</li><li>Scores shown in <span style='color:red'>red</span> indicate the archer's scoresheet has an error or is invalid. The scores displayed on this page are the valid scores that can be claimed by the archer.</li></ul></td>
+		</tr>
+	</table><a class="btn btn-primary mb-4 mr-4" href="ViewEventClaims.aspx?id=0ea39701-90b5-4b44-bc3c-7ca0b7a2db30" target="_blank">View Event Awards</a>
+
+            <div class="modal fade" id="divRankingScores" tabindex="-1" role="dialog" aria-labelledby="modalLabel" aria-hidden="true">
+                <div class="modal-dialog" role="document">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h5 class="modal-title" id="modalLabel">Details</h5>
+                            <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                                <span aria-hidden="true">&times;</span>
+                            </button>
+                        </div>
+                        <div class="modal-body">
+
+                            <p class="h5" id="lblArcherName">
+                            </p>
+
+                            <table id="individualResults" class="table table-borderless table-sm">
+                                <thead>
+                                    <tr class="thead-dark">
+                                        <th width="80">Date
+                                        </th>
+                                        <th>Event Name
+                                        </th>
+                                        <th>Club
+                                        </th>
+                                        <th>Class
+                                        </th>
+                                        <th>Gender
+                                        </th>
+                                        <th>Division
+                                        </th>
+                                        <th width="60">Handicap
+                                        </th>
+                                        <th width="60">Score
+                                        </th>
+                                        <th width="60">Adjusted
+                                        </th>
+                                        <th width="60">Rating
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-primary" data-dismiss="modal">Close</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        
+</div>
+
+        </div>
+
+        <div id="divNoScript" class="divNoScript">
+            <noscript>
+                You should really turn on javascript (and cookies) to get the best from this site...
+            </noscript>
+        </div>
+        <script type="text/javascript">
+
+    var wnd;
+    function openWnd(loc) {
+        if (wnd) wnd.close();
+        var windowFeatures = 'left=100,top=50,width=700,height=450,scrollbars=1,resizable=1';
+        wnd = window.open(loc, "wnd", windowFeatures);
+        if (wnd)
+            wnd.focus();
+        else
+            alert("A pop-up window has been blocked");
+    }
+
+    var wndContact;
+    function firstContact() {
+        if (wndContact) wndContact.close();
+        var windowFeatures = 'left=100,top=50,width=480,height=400,scrollbars=0,resizable=0';
+        wndContact = window.open("/contact/Default.aspx", "wndContact", windowFeatures);
+        if (wndContact)
+            wndContact.focus();
+        else
+            alert("A pop-up window has been blocked");
+    }
+
+    function wStat(msg) {
+        window.status = msg;
+        return true;
+    }
+
+</script>
+<div id="footer" class="container-fluid">
+    <div class="row">
+        <div class="col">
+            <a onmouseover="return wStat('website disclaimer')" onmouseout="return wStat('');" href="javascript:openWnd('/footer/Disclaimer.htm')">disclaimer</a> |
+            <a onmouseover="return wStat('privacy statement')" onmouseout="return wStat('');" href="javascript:openWnd('/footer/Privacy.htm')">privacy</a> |
+            <a onmouseover="return wStat('cookies policy')" onmouseout="return wStat('');" href="javascript:openWnd('/footer/Cookies.htm')">cookies</a>
+        </div>
+        <div class="col text-center">
+            Copyright &copy; 2014 Paul Korosi. Copyright &copy; Archery Australia Inc.
+        </div>
+        <div class="col d-none d-md-inline align-content-end text-right">
+            For security purposes, all transactions on this site are logged
+        </div>
+    </div>
+</div>
+</form>
+</body>
+</html>

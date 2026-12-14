@@ -77,6 +77,7 @@ jobs:
           run tests/sql/captures-regression.sql
           run tests/sql/quiver-schema-regression.sql
           run tests/sql/entry-writer-regression.sql
+          run tests/sql/review-queue-regression.sql
           run tests/sql/capture-ingestion-regression.sql
           run tests/sql/result-achievements-regression.sql
       - name: End-to-end importer test (real database functions, fake website)

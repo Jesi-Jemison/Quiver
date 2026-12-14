@@ -193,3 +193,9 @@ Archive follow-up: owner approved Google Drive upload. The private Drive file's 
 - **Results 2018-2021 loaded** with the importer's results-only backfill (`results_only` input on Source import). Scorecard infill is deliberately waiting for the rebuilt pipeline.
 - **Pipeline rebuild, phases 1-2:** raw pages are kept in the private `quiver-captures` bucket (index table `quiver_captures`, Data Mage only) by the "Capture pages" workflow. The "Make fixtures" workflow pseudonymises them and fails if any known name remains; the result is in `tests/fixtures/archers-diary/`. The results parser (`scripts/source/results.mjs`, version `quiver-results-3`) parses all 18 real results fixtures with no refusals; round names that differ only in house style no longer raise `session_round_mismatch`.
 - **Fetch now:** the Data coverage page's button queues a check; the automation picks it up within about 10 minutes (`source-refresh-poll.yml`).
+
+## Update 13 Dec 2026 (evening): quiver schema live, Fetch now
+
+- Private `quiver` schema applied to production and filled from the public tables with `quiver.migrate_from_public()` and `quiver.migrate_cards_from_public()`: 217 members, 378 events, 5,046 entries, 5,005 scorecards, 75,456 ends. `quiver.reconcile()` shows zero per-year differences. The schema was applied by pasting SQL, so diff it against `supabase/migrations/202612130001_quiver_pipeline_schema.sql` before relying on exact parity.
+- "Fetch now" (Data coverage page): `api/fetch-now.js` checks the caller is a Data Mage, then dispatches the Source import workflow (id 440261375, apply=true). It needs the Vercel env var `GITHUB_DISPATCH_TOKEN` (fine-grained GitHub token, Actions read/write on this repo only; Production). Without it the button falls back to the 10-minute queue.
+- Still to build: record-parse functions, parse-to-DB writer, review queue admin page, runs logging.

@@ -34,8 +34,14 @@ export function classifyState(row, { eventDate, capturedOn }) {
   return since >= ZERO_AFTER_DAYS ? 'zero_after_event' : 'entered';
 }
 
-const same = (a, b) => (Number(a?.total) || 0) === (Number(b?.total) || 0) && (a?.classification ?? null) === (b?.classification ?? null) &&
-  JSON.stringify((a?.stages ?? []).map(s => [s.score, s.distance])) === JSON.stringify((b?.stages ?? []).map(s => [s.score, s.distance]));
+const nativeFacts = row => JSON.stringify({
+  total:row?.total ?? null, actual:row?.actual ?? null, average:row?.average ?? null,
+  rating:row?.rating ?? null, percentGmb:row?.percentGmb ?? null,
+  classification:row?.classification ?? null, handicap:row?.handicap ?? null,
+  allowed:row?.allowed ?? null, flaggedInvalid:row?.flaggedInvalid ?? null,
+  stages:(row?.stages ?? []).map(s => [s.index ?? null,s.score ?? null,s.distance ?? null,s.average ?? null])
+});
+const same = (a,b) => nativeFacts(a) === nativeFacts(b);
 
 /**
  * existing: [{ key, state, row }] currently stored for ONE results table.

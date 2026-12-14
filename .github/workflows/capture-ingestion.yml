@@ -1,0 +1,55 @@
+name: Private capture ingestion
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/capture-ingestion.yml']
+  workflow_dispatch:
+    inputs:
+      events:
+        description: 'Optional historical event IDs; blank rechecks two recent shoots'
+        type: string
+        default: ''
+      cards:
+        description: 'Scorecards per shoot, 0-100'
+        type: string
+        default: '100'
+      parse_only:
+        description: 'Parse stored captures without fetching pages'
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: ['Source import']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: source-import
+  cancel-in-progress: false
+jobs:
+  ingest:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: scripts
+      - name: Capture and parse private observations
+        env:
+          QUIVER_BOT_EMAIL: ${{ secrets.QUIVER_BOT_EMAIL }}
+          QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
+          EVENTS: ${{ inputs.events }}
+          CARDS: ${{ inputs.cards || '100' }}
+          PARSE_ONLY: ${{ github.event_name == 'push' && 'true' || inputs.parse_only || 'false' }}
+        run: |
+          set -euo pipefail
+          if [ "$PARSE_ONLY" != "true" ]; then
+            if [ -n "$EVENTS" ]; then
+              node scripts/capture_pages.mjs --events "$EVENTS" --cards "$CARDS"
+            else
+              node scripts/capture_pages.mjs --recent 2 --cards "$CARDS"
+            fi
+          fi
+          node scripts/ingest_captures.mjs --limit 500

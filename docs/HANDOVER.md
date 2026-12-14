@@ -1,3 +1,5 @@
+> 14 December PR completion: #94 weekly improvement merged as `3686fc8`, 179 tests and hosted CI passed. Baseline-v2 and the #84 capture migration are now installed with independent production readback. The v1 run stays unpublished; fresh v2 staging/review/publication/adoption and normal bot capture acceptance remain outstanding. #90 is closed; its valid schema/Fetch-now facts are reconciled in CURRENT_STATUS.md. Older migration-blocker statements below are historical.
+
 > Display continuation, 13 December: attendance-first staff totals, bow cohort shares and directly labelled annual tenure are live via [PR #92](https://github.com/Jesi-Jemison/Quiver/pull/92), squash `f82e6fc`. CI run 49097300746 passed 173 Node tests, four-width browser acceptance, SQL/migration and importer checks; production asset markers verified. Next: phone retry with the same filters, then resume the baseline-v2 migration and capture blockers in CURRENT_STATUS.md. This UI slice does not unblock capture migration, baseline-v2 publication or actual Member/Organiser acceptance.
 
 # Quiver implementation handover

@@ -1,5 +1,22 @@
 # Quiver current status
 
+## PR completion - 14 December 2026
+
+- Weekly improvement [#94](https://github.com/Jesi-Jemison/Quiver/pull/94) merged as `3686fc8`. Sydney calendar weeks show arrow-weighted accuracy, percentage-point changes and same-round/bow recorded-rating changes. Missing weeks remain unknown; repeated result IDs, invalid evidence, unknown rating scopes and nonfinite values are excluded. All 179 Node tests and hosted CI [49198093426](https://github.com/Jesi-Jemison/Quiver/actions/runs/49198093426) passed. This does not establish independent official rating parity or activate annual sporting awards.
+- Production baseline-v2 migration is now installed and read back; the previous v1 run remains unpublished. Fresh staging, reviewed publication and authorised summary adoption are still next steps.
+- Capture migration for [#84](https://github.com/Jesi-Jemison/Quiver/pull/84) is now installed. The connector confirmation expired, so the reviewed transaction was executed in the signed-in Quiver SQL editor. Independent readback confirms observation storage, fetch timestamps, Data Mage guards, RLS and no anonymous read/worker access. History records `202612130002`. The previous migration blocker is resolved; combined-head CI and the first normal bot ingestion run must still be checked before claiming operational acceptance.
+- Handover PR #90 is closed without merge. Its schema-copy facts already appear below; Fetch now #89 is merged and dispatches immediately only when its production GitHub dispatch token is configured, otherwise it uses the polling queue. No credentials were copied or changed. The older “schema applied” wording does not mean capture ingestion or attendance publication had already run.
+
+
+## Attendance and chart display - 13 December 2026
+
+Annual tenure now shows two-decimal year values and active-member counts beside each point, with internal horizontal scrolling on narrow screens instead of a visible dropdown table. Bow cohorts show member totals and percentages of the selected attended-member cohort. Staff overview totals count distinct positive-score members, with registrations secondary; recent shoots, event cards and member cards/profiles prioritise attendance. Future attendance stays unknown. The public catalogue membership total remains explicitly labelled as all memberships because its aggregate API does not provide distinct all-time attended members. Arrow histogram requests now allow the server’s existing 60-second processing budget instead of aborting at 15 seconds; backend query performance remains a separate concern. No sporting calculations, source records, roles or publication state changed. Released in [PR #92](https://github.com/Jesi-Jemison/Quiver/pull/92), squash `f82e6fc`. [CI run 49097300746](https://github.com/Jesi-Jemison/Quiver/actions/runs/49097300746) passed all 173 Node tests, browser checks at 320/390/430/1280px, migrations/SQL and importer E2E. Production app.js returned HTTP 200 with the point-label, bow-percentage and attendance-KPI markers. Next device check: reload the phone dashboard and inspect the same selected period; the arrow histogram backend timeout remains separately unverified.
+
+## Login/data-loading repair - 13 December 2026
+
+PR #91 merged as `c85222a` after all 172 Node tests and hosted migration/SQL/importer CI passed (run 49095759443). Owner account confirmation and Data Mage role were intact; a successful auth event coincided with PostgREST timeouts in `quiver_home_dashboard`. Staff startup now loads four core tables directly instead of the large aggregate RPC and unrelated fallback tables. Client requests have deadlines; expired sessions renew, and valid sign-ins survive subsequent data failures with an accurate message. Histogram requests forward caller JWTs and bypass shared caching for authenticated reads. No role grants, source facts or privacy boundaries changed. Actual owner password and phone were not used for testing; user retry is still the final device check.
+
+
 ## Continuation release - 13 December 2026
 
 - **Staff annual observed-tenure chart is live:** #85 merged as `8efe7e3`; #87 mobile containment fix merged as `731ba0b`. Production app.js/styles.css were read back and contain the chart, wrapping tenure table and hidden chart-summary fix. Mean tenure uses global first positive attendance, distinct active members, category/date filters and each year's explicit cutoff. Exact values/counts are available without hover. Public/basic-member tenure and a separate club-DIV selector remain open.
@@ -12,6 +29,9 @@
 
 **Next executable sequence:** obtain a functioning authorised migration execution path; apply the v2 baseline migration, stage/review/check/publish the new version through the normal bot workflow, then implement authorised UI/export adoption. Apply #84's separate capture migration before merging its workflow and running parse-only/historical capture. Continue public aggregate tenure, club-DIV filtering, actual role acceptance and the remaining rating/ranking/allocation/payment/weather workflows independently. Keep policy-dependent activation provisional.
 
+
+
+**Held capture branch reconciliation:** #84 has been brought forward again to include the merged baseline-v2 guard and all current-main documentation; its head is `6b60ea5`. The combined-head CI is a new check, distinct from the earlier successful capture-only run. Production readback still confirms no observation table, no installed baseline-v2 start function, 594 ready staged tasks, zero publications and 10,178 retained legacy notifications.
 
 ## Implementation continuation - 13 December 2026
 

@@ -1,5 +1,8 @@
 name: Private capture ingestion
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/capture-ingestion.yml']
   workflow_dispatch:
     inputs:
       events:
@@ -25,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ingest:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -39,7 +42,7 @@ jobs:
           QUIVER_BOT_PASSWORD: ${{ secrets.QUIVER_BOT_PASSWORD }}
           EVENTS: ${{ inputs.events }}
           CARDS: ${{ inputs.cards || '100' }}
-          PARSE_ONLY: ${{ inputs.parse_only || 'false' }}
+          PARSE_ONLY: ${{ github.event_name == 'push' && 'true' || inputs.parse_only || 'false' }}
         run: |
           set -euo pipefail
           if [ "$PARSE_ONLY" != "true" ]; then

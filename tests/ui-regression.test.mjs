@@ -157,7 +157,7 @@ test("overview contains five filtered metrics and one activity visualisation",()
  assert.match(html,/Filter the dashboard/);assert.match(html,/dashboard-gender/);assert.doesNotMatch(html,/id="dashboard-from"/);assert.doesNotMatch(html,/id="dashboard-to"/);
  h.run('state.dashboardFilters={...dashboardFilters(),year:"Custom"};renderOverview();');
  assert.match(h.elements.get('#content').innerHTML,/id="dashboard-from"/);assert.match(h.elements.get('#content').innerHTML,/id="dashboard-to"/);
- for(const label of ["Memberships (Total)","Memberships (Active)","Events","Accuracy","Arrows"])assert.ok(html.includes(label));
+ for(const label of ["Members attended","Memberships (Active)","Events","Accuracy","Arrows"])assert.ok(html.includes(label));
  assert.equal((html.match(/Active members over time/g)||[]).length,1);
  assert.doesNotMatch(html,/Active members per year/);assert.match(html,/bow-bar-chart/);
 });
@@ -294,7 +294,7 @@ test("annual observed tenure chart exposes exact counts and keeps gaps missing",
  h.run('state.dashboardHistogram={key:dashboardHistogramKey(dashboardFilters()),bins:[],misses:0,xs:0};renderOverview();');
  const html=h.elements.get('#content').innerHTML;
  assert.match(html,/Average observed tenure by year/);
- assert.match(html,/Exact values and member counts/);
+ assert.doesNotMatch(html,/<summary>Exact values/);assert.match(html,/tenure-point-value/);assert.match(html,/tenure-point-count/);
  assert.match(html,/Observed tenure by calendar year/);
  assert.match(html,/Active members/);
  const gap=h.run('observedTenureChart([{year:2020,cutoff:"2020-12-31",mean_years:null,member_count:0}])');
@@ -305,4 +305,128 @@ test("public overview does not expose staff tenure calculations or individual hi
  h.run('state.data.publicMode=true;state.data.publicSummary={members:1,events:1};renderOverview();');
  const html=h.elements.get('#content').innerHTML;
  assert.doesNotMatch(html,/Average observed tenure|Observed tenure by calendar year/);
+});
+
+test('successful authentication survives a subsequent data-loading failure',async()=>{
+ const h=harness(),saved=new Map();h.ctx.sessionStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+ h.ctx.FormData=class{get(k){return k==='email'?'fixture@example.invalid':'synthetic-password';}};
+ h.ctx.fetch=async()=>({ok:true,json:async()=>({access_token:'synthetic',refresh_token:'synthetic-refresh',expires_in:3600,user:{id:'fixture'}})});
+ h.run('state.config={supabaseUrl:"https://fixture.invalid",supabaseAnonKey:"fixture"};loadRemoteData=async()=>{throw Error("Data read timed out")};');
+ const button={disabled:false};await h.run('signIn')({preventDefault(){},currentTarget:{querySelector(){return button;}}});
+ assert.equal(button.disabled,false);assert.equal(h.run('state.session.access_token'),'synthetic');
+ assert.ok(saved.has('quiverSession'));assert.match(h.elements.get('#auth-message').textContent,/Signed in, but club data/);
+});
+test('an expired session is renewed before data access',async()=>{
+ const h=harness(),saved=new Map([['quiverSession',JSON.stringify({access_token:'expired',refresh_token:'fixture-refresh',expires_at:1})]]);
+ h.ctx.sessionStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+ let calls=0;h.ctx.fetch=async(url,options)=>{calls++;assert.match(url,/grant_type=refresh_token/);assert.equal(JSON.parse(options.body).refresh_token,'fixture-refresh');return{ok:true,json:async()=>({access_token:'renewed',expires_in:3600,refresh_token:'rotated'})};};
+ h.run('state.config={supabaseUrl:"https://fixture.invalid",supabaseAnonKey:"fixture"}');
+ assert.equal((await h.run('restoreSession()')).access_token,'renewed');assert.equal(calls,1);assert.equal(JSON.parse(saved.get('quiverSession')).refresh_token,'rotated');
+});
+test('staff startup uses core tables without the expensive home RPC or unrelated coverage tables',async()=>{
+ const h=harness();const tables=[];
+ h.run('state.data.localMode=false;state.session={access_token:"fixture"};loadCurrentRole=async()=>"data_mage";loadMyArcher=async()=>null;loadArcherProfile=async()=>null;loadClassificationProjection=async()=>{};loadDerivedProjection=async()=>{};');
+ h.ctx.captureTable=async(name)=>{tables.push(name);return name==='quiver_members'?[{member_number:'fixture'}]:[]};
+ h.run('loadTable=captureTable;setData=()=>{}');await h.run('loadRemoteData()');
+ assert.deepEqual(tables.sort(),['quiver_events','quiver_members','quiver_results','quiver_snapshot_meta']);
+});
+test('a stalled request produces a retryable error instead of hanging indefinitely',async()=>{
+ const h=harness();h.ctx.fetch=()=>new Promise(()=>{});h.ctx.setTimeout=fn=>{queueMicrotask(fn);return 1};h.ctx.clearTimeout=()=>{};
+ await assert.rejects(h.run('quiverFetch("https://fixture.invalid")'),/connection took too long/);
+});
+test('bow shares use the selected distinct-member total and event headlines use attendance',()=>{
+ const h=harness();const bow=h.run('bowDivisionColumns([{name:"Recurve",count:3},{name:"Longbow",count:1}])');
+ assert.match(bow,/3 · 75\.0%/);assert.match(bow,/1 · 25\.0%/);
+ const card=h.run('eventCard({event_key:"test",event_name:"Test",event_date:"2020-01-01",registered_count:33,attended_count:30,no_show_count:3})');
+ assert.match(card,/event-count"><b>30<\/b>attended/);assert.match(card,/33 registered/);
+ const future=h.run('eventCard({event_key:"future",event_date:"2099-01-01",registered_count:3,attended_count:0})');
+ assert.match(future,/not held yet/);assert.doesNotMatch(future,/>0<\/b>attended/);
+});
+
+test("rolling club division is separate from bow type and staff-only in member cards and table",()=>{
+ const h=harness();
+ h.run('state.view="members";state.isAdmin=true;state.frequentClubDivisions=new Map([["123456","DIV 2"]]);state.memberLayout="cards";renderMembers()');
+ assert.match(h.elements.get('#content').innerHTML,/<small>Club division \(12m\)<\/small><strong>DIV 2<\/strong>/);
+ assert.match(h.elements.get('#content').innerHTML,/<small>Frequent Bow Type<\/small><strong>Recurve<\/strong>/);
+ h.run('state.memberLayout="table";renderMembers()');
+ assert.match(h.elements.get('#content').innerHTML,/<th>Club division \(12m\)<\/th>/);
+ h.run('state.frequentClubDivisions=new Map();state.memberLayout="cards";renderMembers()');
+ assert.match(h.elements.get('#content').innerHTML,/<small>Club division \(12m\)<\/small><strong>Not recorded<\/strong>/);
+ h.run('state.isAdmin=false;state.isDataMage=false;renderMembers()');
+ assert.doesNotMatch(h.elements.get('#content').innerHTML,/<small>Club division \(12m\)<\/small>/);
+});
+
+test("member rolling average is arrow-weighted and registration baseline excludes only earlier no-shows",()=>{
+ const h=harness();
+ h.run(`state.data.results=[
+  {member_number:"123456",event_key:"before",event_date:"2024-01-01",score:0},
+  {member_number:"123456",event_key:"old",event_date:"2024-02-01",score:80,verified_arrows:10,verified_arrow_points:80,rating:"20"},
+  {member_number:"123456",event_key:"recent",event_date:"2026-01-01",score:12,verified_arrows:2,verified_arrow_points:12,rating:"30"},
+  {member_number:"123456",event_key:"recent",event_date:"2026-01-01",score:30,verified_arrows:10,verified_arrow_points:30,rating:"30"},
+  {member_number:"123456",event_key:"after",event_date:"2026-03-01",score:0,rating:"99"},
+  {member_number:"123456",event_key:"future",event_date:"2099-01-01",score:0}];`);
+ const info=h.run('memberInsights("123456")');
+ assert.equal(info.registered,3);assert.equal(info.attended,2);assert.equal(info.noShows,1);
+ assert.equal(info.memberEvents.length,5);
+ assert.equal(info.rollingPerformance.average,42/12);
+ assert.equal(info.lifetimePerformance.average,122/22);
+ assert.equal(info.latestRating.values[0],"30");
+ assert.equal(h.run('memberArrowAverage([{score:10,verified_arrows:2,verified_arrow_points:null}]).average'),null);
+ assert.equal(h.run('memberAverageLabel(null)'),"—");
+});
+test("member source placing displays recorded scope and never invents a ranking",()=>{
+ const h=harness();
+ h.run('state.frequentClubDivisions=new Map([["123456",{division:"DIV 2",placing:{date:"2026-11-22",places:[{rank:2,scope:"Recurve Open"}]}}]])');
+ assert.equal(h.run('memberPlacingLabel(latestSourcePlacing(state.data.members[0],memberInsights("123456")))'),"#2 (Recurve Open)");
+ h.run('state.frequentClubDivisions=new Map()');
+ assert.equal(h.run('memberPlacingLabel(latestSourcePlacing(state.data.members[0],memberInsights("123456")))'),"Not recorded");
+});
+
+test("member performance history uses dated percentage accuracy and native round ratings rather than total scores",()=>{
+ const h=harness();
+ h.run(`state.data.results=[
+ {member_number:"123456",result_id:"r1",event_key:"a",event_date:"2026-11-01",event_name:"First",score:400,verified_arrows:10,verified_arrow_points:50,rating:"16.4",round_name:"Newcastle"},
+ {member_number:"123456",result_id:"r2",event_key:"b",event_date:"2026-11-08",event_name:"Second",score:300,verified_arrows:20,verified_arrow_points:120,rating:"21.5",round_name:"Junior Shire"},
+ {member_number:"123456",result_id:"r3",event_key:"c",event_date:"2026-11-15",score:0,rating:"99"}];
+ state.sourceFacts={rows:{r2:{source_rank:2,source_rank_scope:"Recurve Open"}}};`);
+ const history=h.run('memberPerformanceHistory(memberInsights("123456"))');
+ assert.deepEqual(Array.from(history.accuracy,r=>r.value),[50,60]);
+ assert.deepEqual(Array.from(history.ratings,r=>r.value),[16.4,21.5]);
+ assert.equal(history.placings[0].value,2);
+ const html=h.run('memberPerformanceMarkup(memberInsights("123456"))');
+ assert.match(html,/50\.0%/);assert.match(html,/21\.5/);assert.match(html,/Recurve Open/);
+ assert.doesNotMatch(html,/Combined event scores/);
+});
+
+test("weekly improvement weights arrows, respects missing weeks and compares ratings within round and bow",()=>{
+ const h=harness();
+ h.run(`state.data.results=[
+ {member_number:"123456",event_key:"a",event_date:"2026-10-18",score:50,verified_arrows:10,verified_arrow_points:50,rating:"20",division:"Recurve",round_name:"Junior Shire"},
+ {member_number:"123456",event_key:"b",event_date:"2026-10-25",score:60,verified_arrows:10,verified_arrow_points:60,rating:"25",division:"Recurve",round_name:"Junior Shire"},
+ {member_number:"123456",event_key:"c",event_date:"2026-11-08",score:70,verified_arrows:10,verified_arrow_points:70,rating:"30",division:"Recurve",round_name:"Junior Shire"},
+ {member_number:"123456",event_key:"d",event_date:"2026-11-15",score:80,verified_arrows:10,verified_arrow_points:80,rating:"40",division:"Recurve",round_name:"Newcastle"}];`);
+ const weeks=h.run('memberWeeklyImprovement(memberInsights("123456"))');
+ assert.equal(weeks[1].accuracyChange,10);assert.equal(weeks[1].ratingChanges[0].delta,5);
+ assert.equal(weeks[2].accuracyChange,null);assert.equal(weeks[2].ratingChanges.length,0);
+ assert.equal(weeks[3].ratingChanges.length,0);
+ assert.match(h.run('memberImprovementMarkup(memberInsights("123456"))'),/Improvement over time/);
+});
+
+test("weekly improvement excludes repeated results, invalid evidence and unknown rating scopes",()=>{
+ const h=harness();
+ h.run(`state.data.results=[
+ {result_id:"w1",member_number:"123456",event_key:"a",event_date:"2026-10-18",score:12,verified_arrows:2,verified_arrow_points:12,rating:"20",division:"Recurve",round_name:"Junior Shire"},
+ {result_id:"w1",member_number:"123456",event_key:"a",event_date:"2026-10-18",score:12,verified_arrows:2,verified_arrow_points:12,rating:"20",division:"Recurve",round_name:"Junior Shire"},
+ {result_id:"w2",member_number:"123456",event_key:"b",event_date:"2026-10-18",score:30,verified_arrows:10,verified_arrow_points:30,rating:"40",division:"Recurve",round_name:"Junior Shire"},
+ {result_id:"invalid",member_number:"123456",event_key:"c",event_date:"2026-10-18",score:100,verified_arrows:10,verified_arrow_points:100,rating:"100",division:"Recurve",round_name:"Junior Shire"},
+ {result_id:"unknown",member_number:"123456",event_key:"d",event_date:"2026-10-25",score:70,verified_arrows:10,verified_arrow_points:70,rating:"100",division:"Recurve",round_name:"Unlabelled round"},
+ {result_id:"bad-date",member_number:"123456",event_key:"e",event_date:"bad-date",score:100,rating:"99"},
+ {result_id:"future",member_number:"123456",event_key:"f",event_date:"2099-01-01",score:100,rating:"99"}];
+ state.sourceFacts={rows:{invalid:{flagged_invalid:true}}};`);
+ const weeks=h.run('memberWeeklyImprovement(memberInsights("123456"))');
+ assert.equal(weeks.length,2);
+ assert.equal(weeks[0].accuracy,35);assert.equal(weeks[0].arrows,12);
+ assert.equal(weeks[0].ratingMeans.get("Recurve · Junior Shire"),30);
+ assert.equal(weeks[1].accuracyChange,35);assert.equal(weeks[1].ratingMeans.size,0);
+ assert.equal(weeks[1].ratingChanges.length,0);
 });

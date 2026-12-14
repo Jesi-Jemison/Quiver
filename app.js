@@ -2,6 +2,34 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const content = $("#content");
 const QI = globalThis.QuiverIntelligence;
+async function quiverFetch(url, options = {}) {
+  const {timeoutMs=15000,...requestOptions}=options;
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  let timer;
+  try {
+    return await Promise.race([
+      fetch(url, {...requestOptions, ...(controller ? {signal:controller.signal} : {})}),
+      new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(Error("The connection took too long. Please retry."));},timeoutMs);})
+    ]);
+  } finally { clearTimeout(timer); }
+}
+function rememberSession(session) {
+  if(!session?.access_token)throw Error("The sign-in response did not include a session. Please retry.");
+  state.session={...session,expires_at:session.expires_at||Math.floor(Date.now()/1000)+Number(session.expires_in||3600)};
+  sessionStorage.setItem("quiverSession",JSON.stringify(state.session));
+}
+async function restoreSession() {
+  let saved;try{saved=JSON.parse(sessionStorage.getItem("quiverSession")||"null");}catch{sessionStorage.removeItem("quiverSession");return null;}
+  if(!saved?.access_token)return null;
+  let expires=saved.expires_at;
+  if(!expires){try{expires=JSON.parse(atob(saved.access_token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).exp;}catch{}}
+  if(expires&&expires>Date.now()/1000+60)return saved;
+  if(!saved.refresh_token){sessionStorage.removeItem("quiverSession");return null;}
+  const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"},body:JSON.stringify({refresh_token:saved.refresh_token})});
+  if(!response.ok){if([400,401,403].includes(response.status)){sessionStorage.removeItem("quiverSession");return null;}throw Error("Your session could not be renewed. Please retry.");}
+  rememberSession(await response.json());return state.session;
+}
+
 function labDemoEnabled(){return globalThis.QuiverLabDemo?.enabled===true;}
 const prefersCardResults = window.matchMedia?.("(max-width: 720px)")?.matches ?? false;
 const state = {
@@ -10,7 +38,7 @@ const state = {
   memberQuery: "", eventQuery: "", cardQuery: "", milestoneQuery: "", milestoneLayout: "table", selectedMilestoneId: null, groupBy: "alphabetical", activeTrendPeriod: "yearly", resultSort:"first", navigationHistory:[], poppingHistory:false, darkMode:localStorage.getItem("quiverDarkMode")==="true", distributionView:"bars", eventLayout: "cards", resultLayout: prefersCardResults ? "cards" : "table", memberLayout: prefersCardResults ? "cards" : "table", showUpcoming: true, upcomingCollapsed: false, memberEventFilter: "attended", scorecardLayout: "card",
   dbTable: "quiver_members", dbRows: [], dbOffset: 0, dbSelected: null,
   loadedViews: new Set(), loadedEventKeys: new Set(), loadedScorecardEvents: new Set(), eventTypes: {}, eventTypesLoaded: false,
-  memberInsightsCache: null, memberPage: 1, memberGroupFields: [], memberDirectoryDivisions: null, memberDirectoryDivisionLoading: false,
+  memberInsightsCache: null, memberPage: 1, memberGroupFields: [], memberDirectoryDivisions: null, memberDirectoryDivisionLoading: false, frequentClubDivisions: null, frequentClubDivisionLoading: false, frequentClubDivisionError: false,
 };
 let dashboardFiltersPinned = localStorage.getItem("quiverDashboardFiltersPinned") === "true";
 function requireWritableBackend(){if(state.config?.writeEnabled===false)throw Error("This preview is read-only. Production data writes are disabled; use a separately configured test database to exercise saves.");}
@@ -180,6 +208,31 @@ function activeMember(member) {
   return Boolean(attended&&attended>=lower&&attended<=snapshot);
 }
 
+function memberReportingDate(){
+  return state.data?.localMode&&state.data.meta?.snapshot_through ? String(state.data.meta.snapshot_through).slice(0,10) : new Intl.DateTimeFormat("en-CA",{timeZone:"Australia/Sydney",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+}
+function memberArrowAverage(rows){
+  let points=0,arrows=0;
+  const seen=new Set();
+  for(const row of rows){
+    if(row.result_id&&seen.has(row.result_id))continue;
+    if(row.result_id)seen.add(row.result_id);
+    const n=Number(row.verified_arrows),p=Number(row.verified_arrow_points);
+    if(Number(row.score)<=0||row.verified_arrow_points==null||row.verified_arrow_points===""||!Number.isFinite(n)||n<=0||!Number.isFinite(p)||p<0||p>n*10)continue;
+    arrows+=n;points+=p;
+  }
+  return {average:arrows?points/arrows:null,arrows};
+}
+function latestMemberRating(rows){
+  const ratings=rows.filter(row=>Number(row.score)>0&&/^\d+(?:\.\d+)?$/.test(String(row.rating??"").trim())&&Number(row.rating)>0)
+    .sort((a,b)=>String(b.event_date).localeCompare(String(a.event_date))||String(a.result_id||a.event_key||"").localeCompare(String(b.result_id||b.event_key||"")));
+  if(!ratings.length)return null;
+  const date=ratings[0].event_date;
+  const recent=ratings.filter(row=>row.event_date===date);
+  return {date,values:[...new Set(recent.map(row=>String(row.rating).trim()))]};
+}
+function memberRatingLabel(rating){return rating?rating.values.join(" / "):"Not recorded";}
+function memberAverageLabel(value){return value==null?"—":number(value,2);}
 function memberInsights(memberNumber, sourceRows = null) {
   const rows = (sourceRows ?? state.data?.results ?? []).filter(r=>String(r.member_number)===String(memberNumber)).filter(r=>r.event_date).sort((a,b)=>String(a.event_date).localeCompare(String(b.event_date)));
   const {firstSeen,lastSeen,firstRegistration,lastRegistration} = QI.attendanceDates(rows);
@@ -204,14 +257,20 @@ function memberInsights(memberNumber, sourceRows = null) {
     eventMap.set(key,event);
   }
   const memberEvents=[...eventMap.values()].map(event=>({...event,noShow:!event.attended&&event.noShow,rounds:[...event.rounds].map(([name,score])=>({name,score})).sort((a,b)=>a.name.localeCompare(b.name))})).sort((a,b)=>String(b.event_date).localeCompare(String(a.event_date)));
-  const registered=memberEvents.length;
-  const attended=memberEvents.filter(e=>e.attended).length;
-  const noShows=memberEvents.filter(e=>e.noShow).length;
+  const asOf=memberReportingDate();
+  const eligibleEvents=memberEvents.filter(e=>firstSeen&&e.event_date>=firstSeen&&e.event_date<=asOf);
+  const registered=eligibleEvents.length;
+  const attended=eligibleEvents.filter(e=>e.attended).length;
+  const noShows=eligibleEvents.filter(e=>e.noShow).length;
+  const performanceRows=attendedRows.filter(row=>row.event_date<=asOf);
+  const rollingPerformance=memberArrowAverage(performanceRows.filter(row=>row.event_date>=QI.previousYear(asOf)));
+  const lifetimePerformance=memberArrowAverage(performanceRows);
+  const latestRating=latestMemberRating(performanceRows);
   const clubEvents=(state.data.events||[]).filter(e=>e.event_date&&firstSeen&&lastSeen&&e.event_date>=firstSeen&&e.event_date<=lastSeen).length;
   const attendedInRange=memberEvents.filter(e=>e.attended&&firstSeen&&lastSeen&&e.event_date>=firstSeen&&e.event_date<=lastSeen).length;
   const recentDivisions=countByEvent(recentRows.filter(row=>Number(row.score)>0),"division");
   const latestClass=[...rows].reverse().find(r=>String(r.class_name||"").trim())?.class_name||"—";
-  return {rows,firstSeen,lastSeen,firstRegistration,lastRegistration,recentRows,memberEvents,registered,attended,noShows,clubEvents,attendedInRange,attendanceRate:clubEvents?attendedInRange/clubEvents:null,noShowRate:registered?noShows/registered:null,latestClass,recentDivision:recentDivisions[0]?.name||"-",recentDivisionCounts:recentDivisions,classCounts:countByEvent(attendedRows,"class_name"),divisionCounts:countByEvent(attendedRows,"division")};
+  return {rows,firstSeen,lastSeen,firstRegistration,lastRegistration,recentRows,memberEvents,registered,attended,noShows,rollingPerformance,lifetimePerformance,latestRating,clubEvents,attendedInRange,attendanceRate:clubEvents?attendedInRange/clubEvents:null,noShowRate:registered?noShows/registered:null,latestClass,recentDivision:recentDivisions[0]?.name||"-",recentDivisionCounts:recentDivisions,classCounts:countByEvent(attendedRows,"class_name"),divisionCounts:countByEvent(attendedRows,"division")};
 }
 function memberInsightsIndex(){
   const results=state.data?.results||[],members=state.data?.members||[],cached=state.memberInsightsCache;
@@ -239,7 +298,7 @@ function participationIcon(type) {
 function eventParticipation(event,upcoming=false,compact=false) {
   const registered=upcoming&&!Number(event.registered_count)?"Unknown":number(event.registered_count);
   const attended=upcoming?"Not held yet":number(event.attended_count);
-  return `<div class="participation-stats ${compact?"is-compact":""}"><span class="participation-stat" title="Registered" aria-label="Registered: ${registered}">${participationIcon("registered")}${compact?"":'<span class="participation-label">Registered</span>'}<b>${registered}</b></span><span class="participation-stat" title="Attended" aria-label="Attended: ${attended}">${participationIcon("attended")}${compact?"":'<span class="participation-label">Attended</span>'}<b>${attended}</b></span></div>`;
+  return `<div class="participation-stats ${compact?"is-compact":""}"><span class="participation-stat participation-primary" title="Attended" aria-label="Attended: ${attended}">${participationIcon("attended")}<span class="participation-label">Attended</span><b>${attended}</b></span><span class="participation-stat participation-secondary" title="Registered" aria-label="Registered: ${registered}">${participationIcon("registered")}<span class="participation-label">Registered</span><b>${registered}</b></span></div>`;
 }
 function archersDiaryIcon(value,label="Open Archer’s Diary source") {
   const href=safeHref(value);
@@ -334,7 +393,7 @@ function head(title, subtitle, eyebrow = "Club overview", right = "") {
   return `${state.config?.writeEnabled===false?'<div class="preview-readonly" role="status">Review preview - production data writes are disabled.</div>':""}<div class="page-head"><div><div class="eyebrow">${esc(eyebrow)}</div><div class="page-title-with-art">${pageArt()}<h1>${esc(title)}</h1></div><p>${esc(subtitle)}</p></div>${right}</div>`;
 }
 function kpi(label, value, note, icon = "◉") {
-  const artwork = {"Memberships (Total)":"members","Memberships (Active)":"activeMembers","Events":"events","Accuracy":"coverage","Arrows":"scorecards"}[label];
+  const artwork = {"Memberships (Total)":"members","Members attended":"members","Memberships (Active)":"activeMembers","Events":"events","Accuracy":"coverage","Arrows":"scorecards"}[label];
   if (artwork) icon = uiArt(artwork);
   return `<article class="kpi-card"><div class="kpi-top"><span>${esc(label)}</span><span class="kpi-badge ${artwork?"kpi-badge--art":""}" aria-hidden="true">${icon}</span></div><div class="kpi-value">${esc(value)}</div><div class="kpi-note">${esc(note)}</div></article>`;
 }
@@ -386,7 +445,7 @@ async function loadArrowFilterStats(){
   if(state.data.localMode){
     const rows=await loadArrowFilterRows();state.arrowFilterStats=filteredArrowStats(rows,filters);return state.arrowFilterStats;
   }
-  const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_arrow_distribution`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({
+  const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_arrow_distribution`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({
     p_year:filters.year==="All"?null:filters.year,
     p_division:filters.division==="All"?null:filters.division,
     p_class_name:filters.class_name==="All"?null:filters.class_name
@@ -461,7 +520,7 @@ function dashboardModel(data,filters=dashboardFilters()) {
     for(const row of eventRows){const key=String(row.member_number);byMember.set(key,(byMember.get(key)||false)||Number(row.score)>0);}
     return {...event,registered_count:byMember.size,attended_count:[...byMember.values()].filter(Boolean).length,no_show_count:[...byMember.values()].filter(x=>!x).length};
   });
-  return {rows,active,totalMembers,events,arrows,accuracy:arrows?points/(10*arrows):null,divisionRows,recent,end};
+  return {rows,active,totalMembers,attendedMembers:new Set(attended.map(r=>String(r.member_number)).filter(Boolean)).size,registeredMembers:selectedMembers.size,events,arrows,accuracy:arrows?points/(10*arrows):null,divisionRows,recent,end};
 }
 function dashboardHistogramKey(filters) { return JSON.stringify([filters.from,filters.to,filters.class_name,filters.division,filters.gender]); }
 function localDashboardHistogram(data,filters) {
@@ -489,7 +548,7 @@ async function requestDashboardHistogram(){
     if(state.data.localMode)stats=localDashboardHistogram(state.data,effective);
     else {
       const qs=new URLSearchParams();for(const [k,v] of Object.entries(effective))if(k!=="year"&&v&&v!=="All")qs.set(k,v);
-      const response=await fetch("/api/dashboard-arrows?"+qs.toString(),{cache:"no-store"});if(!response.ok)throw new Error("Arrow distribution is temporarily unavailable.");
+      const response=await quiverFetch("/api/dashboard-arrows?"+qs.toString(),{cache:"no-store",timeoutMs:65000,headers:state.session?.access_token?{authorization:`Bearer ${state.session.access_token}`}:{}});if(!response.ok)throw new Error("Arrow distribution is temporarily unavailable.");
       stats=await response.json();
     }
     if(key!==dashboardHistogramKey(dashboardFilters()))return;
@@ -498,8 +557,8 @@ async function requestDashboardHistogram(){
   if(state.view==="overview")renderOverview();
 }
 function bowDivisionColumns(rows){
- const max=Math.max(1,...rows.map(row=>Number(row.count)||0));
- return rows.length?'<div class="bow-bar-chart" role="group" aria-label="Members by most common Bow Type">'+rows.map(({name,count})=>'<div class="bow-bar-row"><div class="bow-bar-label">'+bowTypeIcon(name)+'<strong>'+esc(name)+'</strong></div><div class="bow-bar-track"><button class="bow-bar-fill" '+chartTotal(name,count,"members")+' style="width:'+Math.max(3,Math.round((Number(count)||0)/max*100))+'%"><span>'+number(count)+'</span></button></div></div>').join("")+'</div>'+chartSummary(rows,"name","count","Members by Bow Type"):'<div class="empty-state">No attended bow types match these filters.</div>';
+ const max=Math.max(1,...rows.map(row=>Number(row.count)||0)),total=rows.reduce((n,row)=>n+(Number(row.count)||0),0);
+ return rows.length?'<div class="bow-bar-chart" role="group" aria-label="Members by most common Bow Type">'+rows.map(({name,count})=>'<div class="bow-bar-row"><div class="bow-bar-label">'+bowTypeIcon(name)+'<strong>'+esc(name)+'</strong><span class="bow-bar-figures">'+number(count)+' · '+(total?100*Number(count)/total:0).toFixed(1)+'%</span></div><div class="bow-bar-track"><button class="bow-bar-fill" '+chartTotal(name,count,"members")+' style="width:'+Math.max(3,Math.round((Number(count)||0)/max*100))+'%"><span aria-hidden="true">'+number(count)+'</span></button></div></div>').join("")+'</div>'+chartSummary(rows,"name","count","Members by Bow Type"):'<div class="empty-state">No attended bow types match these filters.</div>';
 }
 function renderPublicOverview(){
   const d=state.data,summary=d.publicSummary||{},events=[...(d.events||[])].sort((a,b)=>String(b.event_date).localeCompare(String(a.event_date))).slice(0,8);
@@ -510,13 +569,13 @@ function renderPublicOverview(){
 
 function observedTenureChart(rows){
   if(!rows.length)return '<div class="empty-state">No positive-score attendance matches these filters.</div>';
-  const max=Math.max(1,...rows.map(r=>r.mean_years||0)),width=560/Math.max(1,rows.length-1);
+  const chartWidth=Math.max(640,rows.length*60),max=Math.max(1,...rows.map(r=>r.mean_years||0)),width=(chartWidth-80)/Math.max(1,rows.length-1);
   const points=rows.map((r,i)=>r.mean_years===null?null:{...r,x:40+i*width,y:190-r.mean_years/max*150});
   const segments=[];let current=[];for(const p of points){if(p)current.push(p);else if(current.length){segments.push(current);current=[];}}if(current.length)segments.push(current);
   const lines=segments.map(group=>'<polyline points="'+group.map(p=>p.x+','+p.y).join(' ')+'" fill="none" stroke="#78a467" stroke-width="3"/>').join('');
-  const dots=points.filter(Boolean).map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="4" fill="#6d965f"><title>'+p.year+': '+p.mean_years.toFixed(2)+' years; '+p.member_count+' active members; cutoff '+p.cutoff+'</title></circle>').join('');
-  const table='<div class="table-scroll"><table class="tenure-values"><caption>Observed tenure by calendar year</caption><thead><tr><th>Year</th><th>Mean years</th><th>Active members</th><th>Cutoff</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r.year+'</td><td>'+(r.mean_years===null?'Not available':r.mean_years.toFixed(2))+'</td><td>'+r.member_count+'</td><td>'+esc(r.cutoff)+'</td></tr>').join('')+'</tbody></table></div>';
-  return '<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Mean observed tenure in years"><line x1="40" y1="190" x2="600" y2="190" stroke="#e4ebe3"/>'+lines+dots+'<text x="40" y="218" fill="#87918a" font-size="10">'+rows[0].year+'</text><text x="600" y="218" text-anchor="end" fill="#87918a" font-size="10">'+rows.at(-1).year+'</text></svg><details><summary>Exact values and member counts</summary>'+table+'</details>';
+  const dots=points.filter(Boolean).map(p=>'<circle cx="'+p.x+'" cy="'+p.y+'" r="4" fill="#6d965f"><title>'+p.year+': '+p.mean_years.toFixed(2)+' years; '+p.member_count+' active members; cutoff '+p.cutoff+'</title></circle><text class="tenure-point-value" x="'+p.x+'" y="'+(p.y-14)+'" text-anchor="middle">'+p.mean_years.toFixed(2)+'y</text><text class="tenure-point-count" x="'+p.x+'" y="'+(p.y+18)+'" text-anchor="middle">n='+p.member_count+'</text><text x="'+p.x+'" y="218" text-anchor="middle" font-size="10" fill="#68776c">'+p.year+'</text>').join('');
+  const table='<table class="sr-only chart-accessible-summary"><caption>Observed tenure by calendar year</caption><thead><tr><th>Year</th><th>Mean years</th><th>Active members</th><th>Cutoff</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r.year+'</td><td>'+(r.mean_years===null?'Not available':r.mean_years.toFixed(2))+'</td><td>'+r.member_count+'</td><td>'+esc(r.cutoff)+'</td></tr>').join('')+'</tbody></table>';
+  return '<div class="labelled-trend-scroll"><svg class="trend-chart" style="min-width:'+chartWidth+'px" viewBox="0 0 '+chartWidth+' 230" role="img" aria-label="Mean observed tenure in years; n is active members"><line x1="40" y1="190" x2="'+(chartWidth-40)+'" y2="190" stroke="#e4ebe3"/>'+lines+dots+'</svg></div><p class="small-muted">Years of observed tenure · n = active members. Scroll sideways to see every labelled year.</p>'+table;
 }
 
 function renderOverview() {
@@ -535,11 +594,11 @@ function renderOverview() {
   const bins=histogram?.bins||[],maxBin=Math.max(1,...bins.map(b=>b.count)),plottedArrows=bins.reduce((sum,bin)=>sum+Number(bin.count||0),0);
   const filterMarkup=`<section class="panel dashboard-filters ${dashboardFiltersPinned?"is-pinned":""}" aria-label="Dashboard filters"><div class="dashboard-filter-heading"><div><h2>Filter the dashboard</h2><p>Choose a year, or select Custom range to enter dates. Reset restores all years and categories.</p></div><div class="dashboard-filter-actions"><button type="button" class="secondary-button dashboard-pin-button" id="dashboard-pin" aria-pressed="${dashboardFiltersPinned}" title="${dashboardFiltersPinned?"Filters stay visible while you scroll":"Keep filters visible while you scroll"}">${dashboardFiltersPinned?"Unpin filters":"Pin filters"}</button><button type="button" class="secondary-button" id="dashboard-reset">Reset filters</button></div></div><div class="dashboard-filter-fields">${yearControl}${dateControls}${selectFilter("Class","dashboard-class",options("class_name"),filters.class_name)}${selectFilter("Bow Type","dashboard-division",options("division"),filters.division)}${selectFilter("Gender","dashboard-gender",options("gender"),filters.gender)}</div></section>`;
   const arrowChart=histogram?.error?`<div class="callout">${esc(histogram.error)} <button class="subtle-link" id="dashboard-retry-arrows">Retry</button></div>`:!histogram?.bins?'<div class="empty-state">Loading the matching verified arrow scores…</div>':plottedArrows===0?'<div class="empty-state">No verified arrows match these filters.</div>':`<div class="group-tabs distribution-toggle" aria-label="Arrow chart display"><button class="group-tab ${state.distributionView==="bars"?"active":""}" data-action="distribution-view" data-view="bars">Score bars</button><button class="group-tab ${state.distributionView==="target"?"active":""}" data-action="distribution-view" data-view="target">Target view</button></div>${state.distributionView==="bars"?`<div class="score-bars">${bins.map(b=>`<div class="score-col" ${chartTotal(b.label,b.count,"verified arrows")}>${arrowStack(b.count,Number(b.score??b.label)===10?histogram.xs:0,Number(b.count)?Math.max(3,Math.round(b.count/maxBin*128)):0)}<span>${b.label}</span></div>`).join("")}</div>`:`${distributionTarget(bins,histogram.xs,histogram.misses,6)}`}${chartSummary(bins,"label","count","Arrow score totals")}<div class="score-legend"><span class="score-chip">M misses: ${number(histogram.misses)}</span><span class="score-chip">10s: ${number(Math.max(0,(bins.find(b=>Number(b.score??b.label)===10)?.count||0)-histogram.xs))}</span><span class="score-chip">Xs: ${number(histogram.xs)}</span></div><p class="small-muted">Expanded scorecard marks: ${number(plottedArrows)}.${plottedArrows===model.arrows?"":" Result summaries and expanded scorecards currently have different coverage."}</p>`;
-  content.innerHTML=`${head("The club at a glance","Explore the club records with one set of filters.","Shirewood Forest Archers","")}${filterMarkup}<div class="kpi-grid dashboard-kpis">${kpi("Memberships (Total)",number(model.totalMembers),"Distinct members in the selection")}${kpi("Memberships (Active)",number(model.active),"Positive score in the latest 12 months of the selection")}${kpi("Events",number(model.events.length),"Distinct shoots matching the filters")}${kpi("Accuracy",pct(model.accuracy),"Verified arrow points / possible points")}${kpi("Arrows",number(model.arrows),"Verified arrows in matching result summaries")}</div>
+  content.innerHTML=`${head("The club at a glance","Explore the club records with one set of filters.","Shirewood Forest Archers","")}${filterMarkup}<div class="kpi-grid dashboard-kpis">${kpi("Members attended",number(model.attendedMembers),`${number(model.registeredMembers)} registered in the selection`)}${kpi("Memberships (Active)",number(model.active),"Positive score in the latest 12 months of the selection")}${kpi("Events",number(model.events.length),"Distinct shoots matching the filters")}${kpi("Accuracy",pct(model.accuracy),"Verified arrow points / possible points")}${kpi("Arrows",number(model.arrows),"Verified arrows in matching result summaries")}</div>
   <section class="panel dashboard-chart-panel">${panelTitle("Active members over time","Distinct members with a positive result in the preceding 12 months, within the selected filters.",`<label class="filter-label"><span class="filter-field-label">Trend interval</span><select class="filter-select" id="active-period"><option value="yearly" ${state.activeTrendPeriod==="yearly"?"selected":""}>Yearly</option><option value="monthly" ${state.activeTrendPeriod==="monthly"?"selected":""}>Monthly · last 24 months</option></select></label>`)}${trend.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Filtered active members over time">${trendSvg(trend)}</svg>`:'<div class="empty-state">No attended results match these filters.</div>'}</section>
   <section class="panel dashboard-chart-panel">${panelTitle("Average observed tenure by year","Elapsed years since first positive result, among members active in each selected year. Historical years use their own cutoff; current/custom selections stop at the shown date. Recorded history may begin after actual membership.")}${observedTenureChart(tenure)}</section>
   <section class="panel dashboard-chart-panel">${panelTitle("Most common bow types","Members grouped by their most frequent attended bow type within the selection. Each member is counted once.")}${bowDivisionColumns(model.divisionRows)}</section>
-  <div class="grid-even"><section class="panel">${panelTitle("Arrow score distribution","Verified arrows only. M counts as zero; X is included in the 10 bucket.")}${arrowChart}</section><section class="panel">${panelTitle("Recent recorded shoots","Registrations and attendance within the selected filters.",'<button class="subtle-link" data-action="view" data-view="events">Browse events</button>')}<div class="event-list">${model.recent.map(eventCard).join("")||'<div class="empty-state">No shoots match these filters.</div>'}</div></section></div><div class="callout"><strong>Selection rules:</strong> Total includes registered members; Active requires a positive score. Activity is measured over the 12 months ending ${dateLabel(model.end)} and is limited to the selected dates, class, bow type and gender. Accuracy and arrows use verified records. Blank arrows are not misses.</div>`;
+  <div class="grid-even"><section class="panel">${panelTitle("Arrow score distribution","Verified arrows only. M counts as zero; X is included in the 10 bucket.")}${arrowChart}</section><section class="panel">${panelTitle("Recent recorded shoots","Registrations and attendance within the selected filters.",'<button class="subtle-link" data-action="view" data-view="events">Browse events</button>')}<div class="event-list">${model.recent.map(eventCard).join("")||'<div class="empty-state">No shoots match these filters.</div>'}</div></section></div><div class="callout"><strong>Selection rules:</strong> The main member total counts distinct members with a positive score; registrations are shown separately. Active requires a positive score in the trailing year. Activity is measured over the 12 months ending ${dateLabel(model.end)} and is limited to the selected dates, class, bow type and gender. Accuracy and arrows use verified records. Blank arrows are not misses.</div>`;
   const update=(key,value)=>{
     let next;try{next=QI.changeDateFilter(dashboardFilters(),key,value);}catch(error){notify(error.message);renderOverview();return;}
     if(next.from&&next.to&&next.from>next.to){notify("The start date must be on or before the end date.");renderOverview();return;}
@@ -556,7 +615,7 @@ function renderOverview() {
 
 function eventCard(event) {
   const [day, month] = slugDate(event.event_date);
-  return `<div class="event-card" data-action="event" data-event="${esc(event.event_key)}"><div class="event-date"><b>${esc(day)}</b><small>${esc(month)}</small></div><div><div class="event-title">${esc(event.event_name)}</div><div class="event-meta">${number(event.attended_count)} attended · ${number(event.no_show_count)} registered no-shows</div></div><div class="event-count"><b>${number(event.registered_count)}</b>registered</div></div>`;
+  return `<div class="event-card" data-action="event" data-event="${esc(event.event_key)}"><div class="event-date"><b>${esc(day)}</b><small>${esc(month)}</small></div><div><div class="event-title">${esc(event.event_name)}</div><div class="event-meta">${number(event.registered_count)} registered · ${number(event.no_show_count)} no-shows</div></div><div class="event-count"><b>${isUpcomingEvent(event)?"—":number(event.attended_count)}</b>${isUpcomingEvent(event)?"not held yet":"attended"}</div></div>`;
 }
 function bindFilter(id,key,rerender,stateKey){
   const control=$("#"+id); if(!control)return;
@@ -568,7 +627,7 @@ async function loadMemberDirectoryDivisions(){
   try{
     const values=new Map();let offset=0;
     do{
-      const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_member_directory_divisions",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_offset:offset})});
+      const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_member_directory_divisions",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_offset:offset})});
       if(!response.ok)throw Error("Directory divisions unavailable");
       const page=await response.json();
       for(const row of page.rows||[])values.set(String(row.member_number),row.competition_division);
@@ -615,7 +674,34 @@ function directoryDivision(member,summaries){
   const row=summaries.get(member.member_number)?.memberEvents.find(event=>event.attended&&event.rows.some(item=>/^DIV [123]$/i.test(competitionDivisionFor(item))))?.rows.find(item=>/^DIV [123]$/i.test(competitionDivisionFor(item)));
   return row?competitionDivisionFor(row):state.memberDirectoryDivisions?.get(String(member.member_number));
 }
+async function loadFrequentClubDivisions(){
+  if(state.data?.localMode||!canManageClubRecords()||state.frequentClubDivisions||state.frequentClubDivisionLoading||state.frequentClubDivisionError)return;
+  state.frequentClubDivisionLoading=true;
+  try{
+    const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_member_frequent_club_divisions",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
+    if(!response.ok)throw Error("Frequent club divisions unavailable");
+    state.frequentClubDivisions=new Map(Object.entries(await response.json()));
+  }catch{state.frequentClubDivisionError=true;}
+  finally{state.frequentClubDivisionLoading=false;if(state.view==="members")renderMembers();}
+}
+function frequentClubDivisionLabel(member){
+  if(state.frequentClubDivisionError)return "Unavailable";
+  if(state.frequentClubDivisions){const value=state.frequentClubDivisions.get(String(member.member_number));return (typeof value==="string"?value:value?.division)||"Not recorded";}
+  return state.data?.localMode?"Not recorded":"Loading…";
+}
+function latestSourcePlacing(member,info){
+  const metric=state.frequentClubDivisions?.get(String(member.member_number));
+  if(metric&&typeof metric==="object"&&metric.placing)return metric.placing;
+  const facts=state.sourceFacts?.rows||{};
+  const rows=(info?.rows||[]).filter(r=>Number(r.score)>0&&Number(facts[r.result_id]?.source_rank)>0&&!facts[r.result_id]?.flagged_invalid);
+  const latest=rows.at(-1);
+  if(!latest)return null;
+  const places=rows.filter(r=>r.event_date===latest.event_date).map(r=>({rank:facts[r.result_id].source_rank,scope:facts[r.result_id].source_rank_scope||r.round_name||"Scope not recorded"}));
+  return {date:latest.event_date,places};
+}
+function memberPlacingLabel(placing){return placing?.places?.length?[...new Set(placing.places.map(p=>"#"+p.rank+" ("+p.scope+")"))].join(" / "):"Not recorded";}
 function renderMembers() {
+  void loadFrequentClubDivisions();
   if(!state.data.localMode&&!state.memberDirectoryDivisions&&!state.memberDirectoryDivisionLoading&&!state.memberDirectoryDivisionError)void loadMemberDirectoryDivisions();
   const d=state.data; const search=state.memberQuery.trim().toLowerCase();
   const summaries=memberInsightsIndex();
@@ -640,10 +726,10 @@ function renderMembers() {
   const pageStart=(state.memberPage-1)*pageSize,visibleMembers=members.slice(pageStart,pageStart+pageSize);
   const memberGroups=groupDirectoryMembers(visibleMembers,summaries,d.results||[],state.memberGroupFields,state.memberDirectoryDivisions);
   const pagination=pageCount>1?'<nav class="member-pagination" aria-label="Member list pages"><button type="button" class="secondary-button" data-member-page="prev" '+(state.memberPage===1?'disabled':'')+'>Previous</button><span>Page '+state.memberPage+' of '+pageCount+' · showing '+(pageStart+1)+'–'+Math.min(pageStart+pageSize,members.length)+' of '+number(members.length)+' members</span><button type="button" class="secondary-button" data-member-page="next" '+(state.memberPage===pageCount?'disabled':'')+'>Next</button></nav>':'';
-  const memberTable=`<table><thead><tr><th>Member</th><th>Activity</th><th>Registered</th><th>Attended</th><th>First seen</th><th>Last seen</th><th>Frequent bow type</th><th>Last recorded class</th><th>Avg / accuracy</th></tr></thead><tbody>${members.length?memberGroups.map(group=>`${state.memberGroupFields.length?`<tr><th colspan="9" scope="colgroup">${esc(group.label)} (${number(group.members.length)} on this page)</th></tr>`:""}${group.members.map(member=>{const summary=summaries.get(member.member_number);return `<tr class="clickable" data-action="member" data-member="${esc(member.member_number)}"><td><span class="member-identity">${memberAvatar(member)}<span><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></span></span></td><td>${badge(activeMember(member)?"Active":"Inactive")}${divisionRecommendationMarkup(member.member_number)}</td><td>${number(summary.registered)}</td><td>${number(summary.attended)}</td><td>${dateLabel(summary.firstSeen)}</td><td>${dateLabel(summary.lastSeen)}</td><td>${esc(summary.recentDivision)}${summary.recentDivisionCounts[0]?`<div class="small-muted">${number(summary.recentDivisionCounts[0].count)} recorded events</div>`:""}</td><td>${esc(summary.latestClass)}</td><td><span class="score-value">${number(member.average_arrow_score,2)}</span><div class="small-muted">${pct(member.overall_accuracy)}</div></td></tr>`}).join("")}`).join(""):`<tr><td class="empty-row" colspan="9">No members match these filters.</td></tr>`}</tbody></table>`;
-  const memberCards=members.length?memberGroups.map(group=>`${state.memberGroupFields.length?`<h3 class="member-group-heading">${esc(group.label)} (${number(group.members.length)} on this page)</h3>`:""}${group.members.map(member=>{const summary=summaries.get(member.member_number);return `<button type="button" class="member-directory-card clickable" data-action="member" data-member="${esc(member.member_number)}"><div class="member-directory-card-head"><span class="member-identity">${memberAvatar(member)}<span><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></span></span>${badge(activeMember(member)?"Active":"Inactive")}</div>${divisionRecommendationMarkup(member.member_number)}<div class="member-directory-card-stats"><div><small>Registered</small><strong>${number(summary.registered)}</strong></div><div><small>Attended</small><strong>${number(summary.attended)}</strong></div><div><small>Average arrow</small><strong>${number(member.average_arrow_score,2)}</strong></div><div><small>Accuracy</small><strong>${pct(member.overall_accuracy)}</strong></div><div><small>Frequent Bow Type</small><strong>${esc(summary.recentDivision)}</strong></div><div><small>Last class</small><strong>${esc(summary.latestClass)}</strong></div></div><div class="member-directory-card-dates"><span>First seen <b>${dateLabel(summary.firstSeen)}</b></span><span>Last seen <b>${dateLabel(summary.lastSeen)}</b></span></div></button>`}).join("")}`).join(""):`<div class="empty-state">No members match these filters.</div>`;
+  const memberTable=`<table><thead><tr><th>Member</th><th>Activity</th><th>Registered</th><th>Attended</th><th>First seen</th><th>Last seen</th><th>Frequent bow type</th>${canManageClubRecords()?`<th>Club division (12m)</th>`:""}<th>Last recorded class</th><th>Accuracy (12m)</th><th>Lifetime accuracy</th><th>Latest rating</th><th>Latest source placing</th></tr></thead><tbody>${members.length?memberGroups.map(group=>`${state.memberGroupFields.length?`<tr><th colspan="${canManageClubRecords()?13:12}" scope="colgroup">${esc(group.label)} (${number(group.members.length)} on this page)</th></tr>`:""}${group.members.map(member=>{const summary=summaries.get(member.member_number);return `<tr class="clickable" data-action="member" data-member="${esc(member.member_number)}"><td><span class="member-identity">${memberAvatar(member)}<span><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></span></span></td><td>${badge(activeMember(member)?"Active":"Inactive")}${divisionRecommendationMarkup(member.member_number)}</td><td>${number(summary.registered)}</td><td>${number(summary.attended)}</td><td>${dateLabel(summary.firstSeen)}</td><td>${dateLabel(summary.lastSeen)}</td><td>${esc(summary.recentDivision)}${summary.recentDivisionCounts[0]?`<div class="small-muted">${number(summary.recentDivisionCounts[0].count)} recorded events</div>`:""}</td>${canManageClubRecords()?`<td>${esc(frequentClubDivisionLabel(member))}</td>`:""}<td>${esc(summary.latestClass)}</td><td><span class="score-value">${pct(summary.rollingPerformance.average==null?null:summary.rollingPerformance.average/10)}</span></td><td>${pct(summary.lifetimePerformance.average==null?null:summary.lifetimePerformance.average/10)}</td><td>${esc(memberRatingLabel(summary.latestRating))}<div class="small-muted">${dateLabel(summary.latestRating?.date)}</div></td><td>${esc(memberPlacingLabel(latestSourcePlacing(member,summary)))}</td></tr>`}).join("")}`).join(""):`<tr><td class="empty-row" colspan="${canManageClubRecords()?13:12}">No members match these filters.</td></tr>`}</tbody></table>`;
+  const memberCards=members.length?memberGroups.map(group=>`${state.memberGroupFields.length?`<h3 class="member-group-heading">${esc(group.label)} (${number(group.members.length)} on this page)</h3>`:""}${group.members.map(member=>{const summary=summaries.get(member.member_number);return `<button type="button" class="member-directory-card clickable" data-action="member" data-member="${esc(member.member_number)}"><div class="member-directory-card-head"><span class="member-identity">${memberAvatar(member)}<span><span class="member-name">${esc(member.name)}</span><span class="member-id">#${esc(member.member_number)}</span></span></span>${badge(activeMember(member)?"Active":"Inactive")}</div>${divisionRecommendationMarkup(member.member_number)}<div class="member-directory-card-stats"><div class="participation-primary"><small>Attended</small><strong>${number(summary.attended)}</strong></div><div class="participation-secondary"><small>Registered</small><strong>${number(summary.registered)}</strong></div><div><small>Accuracy (12m)</small><strong>${pct(summary.rollingPerformance.average==null?null:summary.rollingPerformance.average/10)}</strong></div><div><small>Lifetime accuracy</small><strong>${pct(summary.lifetimePerformance.average==null?null:summary.lifetimePerformance.average/10)}</strong></div><div><small>Latest rating</small><strong>${esc(memberRatingLabel(summary.latestRating))}</strong><small>${dateLabel(summary.latestRating?.date)}</small></div><div><small>Latest source placing</small><strong>${esc(memberPlacingLabel(latestSourcePlacing(member,summary)))}</strong></div><div><small>Frequent Bow Type</small><strong>${esc(summary.recentDivision)}</strong></div><div><small>Last class</small><strong>${esc(summary.latestClass)}</strong></div>${canManageClubRecords()?`<div><small>Club division (12m)</small><strong>${esc(frequentClubDivisionLabel(member))}</strong></div>`:""}</div><div class="member-directory-card-dates"><span>First seen <b>${dateLabel(summary.firstSeen)}</b></span><span>Last seen <b>${dateLabel(summary.lastSeen)}</b></span></div></button>`}).join("")}`).join(""):`<div class="empty-state">No members match these filters.</div>`;
   const layoutToggle=`<div class="group-tabs member-layout-toggle" role="group" aria-label="Member list layout"><button type="button" class="group-tab ${state.memberLayout==="table"?"active":""}" data-member-layout="table" aria-pressed="${state.memberLayout==="table"}">Table</button><button type="button" class="group-tab ${state.memberLayout==="cards"?"active":""}" data-member-layout="cards" aria-pressed="${state.memberLayout==="cards"}">Cards</button></div>`;
-  content.innerHTML=`${head("Member directory","Search members and compare their activity, attendance history, latest class and most frequent recent division.","Members")}<section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="member-search" value="${esc(state.memberQuery)}" placeholder="Search name or member number" /></div>${selectFilter("Bow Type","member-division",divisions,filters.division)}${selectFilter("Division","member-competition",clubDivisions,filters.competition_division)}<label class="filter-label">Sort by<select class="filter-select" id="member-sort"><option value="name">Name</option>${Object.entries(directoryFields).map(([key,label])=>`<option value="${key}" ${state.memberSort===key?"selected":""}>${label}</option>`).join("")}</select></label>${selectFilter("Last class","member-class",classes,filters.class_name)}${selectFilter("Gender","member-gender",[...new Set(d.members.map(m=>m.last_gender).filter(Boolean))].sort(),filters.gender)}<label class="active-members-toggle"><input id="member-active-only" type="checkbox" ${filters.activeOnly?"checked":""}>Active members only</label>${layoutToggle}</div><fieldset class="control-set member-group-controls"><legend>Group members (select more than one)</legend><div class="group-tabs">${[["bow","Bow Type"],["division","Club Division"],["gender","Gender"],["class_name","Class"]].map(([field,label])=>`<button type="button" class="group-tab ${state.memberGroupFields.includes(field)?"active":""}" data-member-group="${field}" aria-pressed="${state.memberGroupFields.includes(field)}">${label}</button>`).join("")}</div></fieldset>${state.memberLayout==="cards"?`<div class="member-directory-cards">${memberCards}</div>`:`<div class="table-scroll">${memberTable}</div>`}${pagination}<div class="table-toolbar"><span class="small-muted">${number(members.length)} members shown. Division frequency counts distinct recorded events in the 12 months ending with each member last appearing in the records.</span></div></section>`;
+  content.innerHTML=`${head("Member directory","Search members and compare their activity, attendance history, latest class and most frequent recent division.","Members")}<section class="panel table-panel"><div class="table-toolbar"><div class="search-wrap"><input class="search-input" id="member-search" value="${esc(state.memberQuery)}" placeholder="Search name or member number" /></div>${selectFilter("Bow Type","member-division",divisions,filters.division)}${selectFilter("Division","member-competition",clubDivisions,filters.competition_division)}<label class="filter-label">Sort by<select class="filter-select" id="member-sort"><option value="name">Name</option>${Object.entries(directoryFields).map(([key,label])=>`<option value="${key}" ${state.memberSort===key?"selected":""}>${label}</option>`).join("")}</select></label>${selectFilter("Last class","member-class",classes,filters.class_name)}${selectFilter("Gender","member-gender",[...new Set(d.members.map(m=>m.last_gender).filter(Boolean))].sort(),filters.gender)}<label class="active-members-toggle"><input id="member-active-only" type="checkbox" ${filters.activeOnly?"checked":""}>Active members only</label>${layoutToggle}</div><fieldset class="control-set member-group-controls"><legend>Group members (select more than one)</legend><div class="group-tabs">${[["bow","Bow Type"],["division","Club Division"],["gender","Gender"],["class_name","Class"]].map(([field,label])=>`<button type="button" class="group-tab ${state.memberGroupFields.includes(field)?"active":""}" data-member-group="${field}" aria-pressed="${state.memberGroupFields.includes(field)}">${label}</button>`).join("")}</div></fieldset>${state.memberLayout==="cards"?`<div class="member-directory-cards">${memberCards}</div>`:`<div class="table-scroll">${memberTable}</div>`}${pagination}<div class="table-toolbar"><span class="small-muted">${number(members.length)} members shown. Bow type frequency uses the 12 months ending at each member’s last attended shoot. Club division and rolling arrow metrics use the last 12 months to today. Arrow averages are weighted by verified arrows. Registration counts start at first attended shoot. Source placing is not the annual SWFA ranking, which is not published.</span></div></section>`;
 
   $("#member-search")?.addEventListener("input",e=>{state.memberQuery=e.target.value;state.memberPage=1;renderMembers();const input=$("#member-search");input.focus();input.setSelectionRange(input.value.length,input.value.length)});
   for(const [id,key] of [["member-division","division"],["member-competition","competition_division"],["member-class","class_name"],["member-gender","gender"]]){$("#"+id)?.addEventListener("change",event=>{state.memberFilters={...filters,[key]:event.target.value};state.memberPage=1;renderMembers();});}
@@ -670,20 +756,91 @@ function memberAchievementChart(info,memberNumber){
   const extras=state.sourceFacts?.achievements?.[memberNumber];
   return `<section class="panel"><h2>Classifications and awards</h2>${rows.length?`<div class="classification-columns" role="group" aria-label="Attended shoots by classification">${rows.map(row=>`<div ${chartTotal(row.label,row.count,"shoots")}><strong>${row.count}</strong><i style="height:${80*row.count/max}px"></i><span>${esc(row.label)}</span></div>`).join("")}</div>${chartSummary(rows,"label","count","Classification counts")}`:"<p>No source classifications recorded.</p>"}${extras?`<p>Bronze All Gold &middot; <strong>${number(extras.bronze_all_gold)} recorded ends</strong></p>`:""}</section>`;
 }
+function memberPerformanceHistory(info){
+  const accuracy=[],ratings=[],placings=[];
+  const facts=state.sourceFacts?.rows||{};
+  for(const event of info.memberEvents.filter(e=>e.attended&&e.event_date<=memberReportingDate()).sort((a,b)=>a.event_date.localeCompare(b.event_date))){
+    const rows=event.rows.filter(r=>Number(r.score)>0&&!facts[r.result_id]?.flagged_invalid);
+    const stats=memberArrowAverage(rows);
+    if(stats.average!=null)accuracy.push({date:event.event_date,name:event.event_name,value:stats.average*10,detail:stats.arrows+" verified arrows"});
+    for(const row of rows){
+      const rating=String(row.rating??"").trim();
+      if(/^\d+(?:\.\d+)?$/.test(rating)&&Number(rating)>0)ratings.push({date:event.event_date,name:event.event_name,value:Number(rating),detail:row.round_name||""});
+      const fact=facts[row.result_id];
+      if(Number(fact?.source_rank)>0)placings.push({date:event.event_date,name:event.event_name,value:Number(fact.source_rank),detail:fact.source_rank_scope||row.round_name||"Scope not recorded"});
+    }
+  }
+  return {accuracy,ratings,placings};
+}
+function memberMetricChart(rows,{label,suffix="",digits=1,maximum=null,connect=false,reverse=false}){
+  if(!rows.length)return '<div class="empty-state">No recorded '+esc(label.toLowerCase())+' available.</div>';
+  const dates=[...new Set(rows.map(r=>r.date))].sort();
+  const max=maximum??Math.max(1,...rows.map(r=>r.value));
+  const min=reverse?1:0;
+  const x=d=>dates.length===1?320:48+544*dates.indexOf(d)/(dates.length-1);
+  const y=v=>reverse?30+(v-min)/(max-min||1)*140:170-(v-min)/(max-min||1)*140;
+  const fmt=v=>number(v,digits)+suffix;
+  const points=rows.map(r=>`${x(r.date)},${y(r.value)}`).join(" ");
+  const ticks=dates.filter((d,i)=>dates.length<=5||i===0||i===dates.length-1||i%Math.ceil((dates.length-1)/4)===0);
+  return `<svg class="trend-chart" viewBox="0 0 640 210" role="img" aria-label="${esc(label)} over time"><line x1="48" y1="170" x2="592" y2="170" stroke="#e4ebe3"/><text x="4" y="30" font-size="11" fill="currentColor">${fmt(reverse?min:max)}</text><text x="4" y="170" font-size="11" fill="currentColor">${fmt(reverse?max:min)}</text>${connect?`<polyline points="${points}" fill="none" stroke="#78a467" stroke-width="3"/>`:""}${rows.map(r=>`<circle cx="${x(r.date)}" cy="${y(r.value)}" r="4" fill="#6d965f"><title>${esc(dateLabel(r.date)+" · "+r.name+" · "+r.detail+": "+fmt(r.value))}</title></circle>${rows.length<=10?`<text x="${x(r.date)}" y="${y(r.value)-8}" text-anchor="middle" font-size="12" fill="currentColor">${fmt(r.value)}</text>`:""}`).join("")}${ticks.map(d=>`<text x="${x(d)}" y="194" text-anchor="middle" font-size="11" fill="currentColor">${esc(dateLabel(d,{day:"numeric",month:"short",year:"2-digit"}))}</text>`).join("")}</svg><details><summary>Recorded values</summary><div class="table-scroll"><table><thead><tr><th>Date</th><th>Event / scope</th><th>${esc(label)}</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${dateLabel(r.date)}</td><td>${esc(r.name)}<div class="small-muted">${esc(r.detail)}</div></td><td>${fmt(r.value)}</td></tr>`).join("")}</tbody></table></div></details>`;
+}
+function memberWeeklyImprovement(info){
+  const weeks=new Map(), facts=state.sourceFacts?.rows||{};
+  const monday=date=>{const d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10);};
+  const nextWeek=date=>{const d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+7);return d.toISOString().slice(0,10);};
+  const today=memberReportingDate();
+  for(const row of QI.uniqueRows(info.rows).filter(r=>Number(r.score)>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(r.event_date||""))&&Number.isFinite(Date.parse(r.event_date+"T12:00:00Z"))&&r.event_date<=today&&!facts[r.result_id]?.flagged_invalid)){
+    const week=monday(row.event_date);
+    if(!weeks.has(week))weeks.set(week,[]);
+    weeks.get(week).push(row);
+  }
+  const output=[];
+  for(const [week,rows] of [...weeks].sort(([a],[b])=>a.localeCompare(b))){
+    const stats=memberArrowAverage(rows);
+    // Ratings are compared only within a known bow type and discipline; don't mix unknown disciplines.
+    const accuracy=stats.average==null?null:stats.average*10;
+    const ratings=new Map();
+    for(const row of rows){
+      const raw=String(row.rating??"").trim();
+      if(!/^\d+(?:\.\d+)?$/.test(raw)||!Number.isFinite(Number(raw))||Number(raw)<=0)continue;
+      const bow=String(row.division||"").trim(),round=String(row.round_name||"").trim();
+      if(!bow||!round||/^(?:unknown|unspecified|unlabelled|unlabeled)\b/i.test(round)||/^(?:unknown|unspecified)\b/i.test(bow))continue;
+      const key=bow+" · "+round;
+      if(!ratings.has(key))ratings.set(key,[]);
+      ratings.get(key).push(Number(raw));
+    }
+    const ratingMeans=new Map([...ratings].map(([key,values])=>[key,values.reduce((a,b)=>a+b,0)/values.length]));
+    const previous=output.at(-1),adjacent=previous&&nextWeek(previous.week)===week;
+    const ratingChanges=adjacent?[...ratingMeans].filter(([key])=>previous.ratingMeans.has(key)).map(([key,value])=>({key,delta:value-previous.ratingMeans.get(key)})):[];
+    output.push({week,accuracy,arrows:stats.arrows,accuracyChange:adjacent&&accuracy!=null&&previous.accuracy!=null?accuracy-previous.accuracy:null,ratingMeans,ratingChanges});
+  }
+  return output;
+}
+function memberImprovementMarkup(info){
+  const weeks=memberWeeklyImprovement(info);
+  const signed=(n,suffix)=>n==null?"—":(n>0?"+":"")+number(n,1)+suffix;
+  const latest=weeks.at(-1);
+  return `<section class="panel member-improvement-panel">${panelTitle("Improvement over time","Monday–Sunday weeks in Sydney. Accuracy is arrow-weighted; change is versus the immediately preceding calendar week. Missing weeks are not treated as zero.")}${latest?`<div class="recent-profile-grid"><div class="coverage-stat"><b>${signed(latest.accuracyChange," pp")}</b><span>Latest recorded week accuracy change</span></div><div class="coverage-stat"><b>${latest.accuracy==null?"—":number(latest.accuracy,1)+"%"}</b><span>Latest recorded week accuracy · ${number(latest.arrows)} verified arrows</span></div></div>`:""}<div class="table-scroll"><table><thead><tr><th>Week beginning</th><th>Accuracy</th><th>Change (pp)</th><th>Rating by round / bow</th><th>Same-round rating change</th></tr></thead><tbody>${weeks.slice().reverse().map(w=>`<tr><td>${dateLabel(w.week)}</td><td>${w.accuracy==null?"—":number(w.accuracy,1)+"%"}</td><td>${signed(w.accuracyChange," pp")}</td><td>${[...w.ratingMeans].map(([key,v])=>esc(key)+": "+number(v,1)).join("<br>")||"—"}</td><td>${w.ratingChanges.map(r=>esc(r.key)+": "+signed(r.delta,"")).join("<br>")||"—"}</td></tr>`).join("")||'<tr><td colspan="5">No attended weeks recorded.</td></tr>'}</tbody></table></div><p class="small-muted">Raw accuracy changes can reflect different distances or faces rather than skill improvement. Rating changes here are conservative same-round comparisons; cross-round rating parity and published SWFA rankings remain separate work.</p></section>`;
+}
+function memberPerformanceMarkup(info){
+  const history=memberPerformanceHistory(info);
+  return `<h3>Accuracy (%)</h3><p class="small-muted">Verified arrow points as a percentage of possible points for each attended shoot.</p>${memberMetricChart(history.accuracy,{label:"Accuracy",suffix:"%",maximum:100,connect:true})}<h3>Archer's Diary rating</h3><p class="small-muted">Recorded rating for each round. Multiple rounds can have different ratings.</p>${memberMetricChart(history.ratings,{label:"Rating"})}<h3>Ranking / event placing</h3><p class="small-muted">Recorded source placing within its original scope (1 is best). Annual SWFA ranking is not published.</p>${memberMetricChart(history.placings,{label:"Source placing",digits:0,reverse:true})}`;
+}
 function renderMemberProfile(memberNumber,returnMarkup=false) {
   const personalProfile=state.myArcher?.claim_status==="approved"&&state.myArcher.member_number===memberNumber;
   const member=state.data.members.find(x=>x.member_number===memberNumber);
   if(!member){if(returnMarkup)return "";state.view="members";render();return;}
   const info=memberInsights(memberNumber);
   const attendedEvents=info.memberEvents.filter(event=>event.attended).sort((a,b)=>String(a.event_date).localeCompare(String(b.event_date)));
-  const trendRows=attendedEvents.slice(-10).map(event=>({label:yearOf(event.event_date),value:event.score,name:`${dateLabel(event.event_date)} · ${event.event_name}`}));
+
   const badgeRules=new Map((state.data.milestone_catalogue||[]).map(rule=>[rule.milestone_id,rule]));
   const evidence=(state.data.milestones||[]).filter(item=>item.member_number===memberNumber&&badgeRules.get(item.milestone_id)?.display_as_badge!==false).sort((a,b)=>String(a.occurrence_date).localeCompare(String(b.occurrence_date)));
   const journeyRules=(state.data.milestone_catalogue||[]).filter(rule=>rule.display_as_badge!==false&&String(rule.measure||"").toLowerCase()==="shoots"&&Number(rule.threshold)>0).sort((a,b)=>Number(a.threshold)-Number(b.threshold));
   const distribution=member.score_distribution||{};
   const visibleEvents=state.memberEventFilter==="all"?info.memberEvents:info.memberEvents.filter(event=>event.attended);
   const frequencyTable=(title,rows,label)=>`<section class="member-frequency"><h3>${title}</h3><div class="table-scroll"><table><thead><tr><th>${label}</th><th>Attended events</th></tr></thead><tbody>${rows.map(row=>`<tr><td>${esc(row.name)}</td><td>${number(row.count)}</td></tr>`).join("")||`<tr><td colspan="2" class="empty-row">No attended records</td></tr>`}</tbody></table></div></section>`;
-  let profileHtml=`<div class="profile-top">${memberAvatar(member,true)}<div class="profile-heading"><div class="eyebrow">Member profile · ${esc(member.member_number)}</div><h1>${esc(member.name)}</h1><p>Membership length: <strong>${QI.membership(info.firstSeen,info.lastSeen).label}</strong> (first through last seen, inclusive)</p><p>First seen ${dateLabel(info.firstSeen)} · Last seen ${dateLabel(info.lastSeen)}</p></div><button class="icon-text-button" data-action="view" data-view="${personalProfile?"my-archer":"members"}">${controlIcon("back")}<span>${personalProfile?"Back to Archer Profile":"Back to members"}</span></button></div><div class="profile-kpis"><div class="mini-stat"><span>Activity</span><b>${activeMember(member)?"Active":"Inactive"}</b><small>12 months to snapshot date</small></div><div class="mini-stat"><span>Registered events</span><b>${number(info.registered)}</b><small>Distinct event entries</small></div><div class="mini-stat"><span>Attended events</span><b>${number(info.attended)}</b><small>At least one score above zero</small></div><div class="mini-stat"><span>Club attendance</span><b>${pct(info.attendanceRate)}</b><small>${number(info.attendedInRange)} of ${number(info.clubEvents)} club events between first and last seen</small></div><div class="mini-stat"><span>No-show rate</span><b>${pct(info.noShowRate)}</b><small>${number(info.noShows)} zero-score events of ${number(info.registered)} registrations</small></div><div class="mini-stat"><span>Average arrow</span><b>${number(member.average_arrow_score,2)}</b><small>Out of 10</small></div><div class="mini-stat"><span>Overall accuracy</span><b>${pct(member.overall_accuracy)}</b><small>${number(member.verified_arrows)} verified arrows</small></div></div><div class="grid-two"><section class="panel">${panelTitle("Performance over time","Combined event scores for attended shoots")}${trendRows.length?`<svg class="trend-chart" viewBox="0 0 640 230" role="img" aria-label="Member score trend">${trendSvg(trendRows)}</svg>`:`<div class="empty-state">No attended scores are available to plot.</div>`}</section><section class="panel">${panelTitle("Recent shooting profile",`12 months from ${dateLabel(QI.previousYear(info.lastSeen))} through ${dateLabel(info.lastSeen)}. Window ends at this member's last seen date.`)}<div class="recent-profile-grid"><div class="coverage-stat"><b>${esc(info.recentDivision)}</b><span>Most frequent Bow Type · latest 12 months</span></div><div class="coverage-stat"><b>${esc(info.latestClass)}</b><span>Last recorded class</span></div><div class="coverage-stat"><b>${esc(member.last_gender||"—")}</b><span>Latest recorded gender</span></div><div class="coverage-stat"><b>${esc(member.last_round||"—")}</b><span>Latest recorded round</span></div><div class="coverage-stat"><b>${number(distribution.M||0)}</b><span>Recorded misses (M)</span></div><div class="coverage-stat"><b>${number(distribution.X||0)}</b><span>Special X tens</span></div></div></section></div>${profileArrowComparisonMarkup(memberNumber)}<section class="panel member-history-panel">${panelTitle("Bow type and class history","Counts are distinct attended events across all available years.")}<div class="member-frequency-grid">${frequencyTable("Bow Types",info.divisionCounts,"Bow Type")}${frequencyTable("Classes",info.classCounts,"Class")}</div></section><section class="panel table-panel member-events-panel">${panelTitle("Event history",state.memberEventFilter==="all"?"All registered events, including zero-score no-shows.":"All attended events. Switch to registrations to include no-shows.",`<div class="group-tabs"><button class="group-tab ${state.memberEventFilter==="attended"?"active":""}" data-action="member-events-filter" data-filter="attended">Attended</button><button class="group-tab ${state.memberEventFilter==="all"?"active":""}" data-action="member-events-filter" data-filter="all">All registrations</button></div>`)}<div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Status</th><th>Round scores</th><th>Overall</th><th>Stored event results</th><th>Scorecards and original links</th></tr></thead><tbody>${visibleEvents.length?visibleEvents.map(event=>`<tr><td>${dateLabel(event.event_date)}</td><td><span class="member-name">${esc(event.event_name)}</span></td><td>${badge(event.attended?"Attended":event.noShow?"Registered, did not attend":"Registration recorded")}</td><td>${event.rounds.map(round=>`<span class="round-score-chip">${esc(round.name)}: ${number(round.score)}</span>`).join("")||"—"}</td><td class="score-value">${number(event.score)}</td><td>${storedResultsButton(event.event_key)} ${archersDiaryIcon(event.results_url,"Open original results on Archer's Diary")}</td><td>${resultScorecardLinks(event.rows)}</td></tr>`).join(""):`<tr><td colspan="7" class="empty-row">${state.memberEventFilter==="attended"&&info.memberEvents.length?"No attended events are recorded. Switch to All registrations to review no-shows.":"No event registrations are recorded for this member."}</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">Club attendance rate = attended events divided by all events recorded between first and last seen. No-show rate = zero-score registered events divided by all events registered.</span></div></section><section class="panel" style="margin-bottom:16px">${panelTitle("Attendance milestones","Progress is calculated from distinct attended events in the records.")}<div class="milestone-grid">${journeyRules.map(rule=>{const target=Number(rule.threshold);const done=info.attended;const ratio=Math.min(100,Math.round(done/target*100));return `<article class="milestone-card"><div class="milestone-top">${milestoneIcon(rule)}${badge(done>=target?"Threshold met":"In progress")}</div><h3>${esc(rule.milestone_name||rule.milestone_id)}</h3><p>${number(Math.min(done,target))} of ${number(target)} attended shoots${done>=target?" · first met by current snapshot":""}</p><div class="progress-track"><div class="progress-fill" style="width:${ratio}%"></div></div></article>`}).join("")||`<div class="empty-state">No attendance-threshold milestones are listed.</div>`}</div></section>`;
+  let profileHtml=`<div class="profile-top">${memberAvatar(member,true)}<div class="profile-heading"><div class="eyebrow">Member profile · ${esc(member.member_number)}</div><h1>${esc(member.name)}</h1><p>Membership length: <strong>${QI.membership(info.firstSeen,info.lastSeen).label}</strong> (first through last seen, inclusive)</p><p>First seen ${dateLabel(info.firstSeen)} · Last seen ${dateLabel(info.lastSeen)}</p></div><button class="icon-text-button" data-action="view" data-view="${personalProfile?"my-archer":"members"}">${controlIcon("back")}<span>${personalProfile?"Back to Archer Profile":"Back to members"}</span></button></div><div class="profile-kpis"><div class="mini-stat"><span>Activity</span><b>${activeMember(member)?"Active":"Inactive"}</b><small>12 months to snapshot date</small></div><div class="mini-stat"><span>Attended events</span><b>${number(info.attended)}</b><small>At least one score above zero</small></div><div class="mini-stat participation-secondary"><span>Registered events</span><b>${number(info.registered)}</b><small>Distinct event entries from first attended shoot</small></div><div class="mini-stat"><span>Club attendance</span><b>${pct(info.attendanceRate)}</b><small>${number(info.attendedInRange)} of ${number(info.clubEvents)} club events between first and last seen</small></div><div class="mini-stat"><span>No-show rate</span><b>${pct(info.noShowRate)}</b><small>${number(info.noShows)} zero-score events of ${number(info.registered)} registrations</small></div><div class="mini-stat"><span>Accuracy (12m)</span><b>${pct(info.rollingPerformance.average==null?null:info.rollingPerformance.average/10)}</b><small>${number(info.rollingPerformance.arrows)} verified arrows</small></div><div class="mini-stat"><span>Lifetime accuracy</span><b>${pct(info.lifetimePerformance.average==null?null:info.lifetimePerformance.average/10)}</b><small>${number(info.lifetimePerformance.arrows)} verified arrows</small></div><div class="mini-stat"><span>Latest rating</span><b>${esc(memberRatingLabel(info.latestRating))}</b><small>${dateLabel(info.latestRating?.date)}</small></div><div class="mini-stat"><span>Latest source placing</span><b>${esc(memberPlacingLabel(latestSourcePlacing(member,info)))}</b><small>Annual SWFA ranking not published</small></div></div><div class="grid-two"><section class="panel">${panelTitle("Performance over time","Comparable accuracy, rating and recorded placing for attended shoots.")}${memberPerformanceMarkup(info)}</section><section class="panel">${panelTitle("Recent shooting profile",`12 months from ${dateLabel(QI.previousYear(info.lastSeen))} through ${dateLabel(info.lastSeen)}. Window ends at this member's last seen date.`)}<div class="recent-profile-grid"><div class="coverage-stat"><b>${esc(info.recentDivision)}</b><span>Most frequent Bow Type · latest 12 months</span></div><div class="coverage-stat"><b>${esc(info.latestClass)}</b><span>Last recorded class</span></div><div class="coverage-stat"><b>${esc(member.last_gender||"—")}</b><span>Latest recorded gender</span></div><div class="coverage-stat"><b>${esc(member.last_round||"—")}</b><span>Latest recorded round</span></div><div class="coverage-stat"><b>${number(distribution.M||0)}</b><span>Recorded misses (M)</span></div><div class="coverage-stat"><b>${number(distribution.X||0)}</b><span>Special X tens</span></div></div></section></div>${profileArrowComparisonMarkup(memberNumber)}<section class="panel member-history-panel">${panelTitle("Bow type and class history","Counts are distinct attended events across all available years.")}<div class="member-frequency-grid">${frequencyTable("Bow Types",info.divisionCounts,"Bow Type")}${frequencyTable("Classes",info.classCounts,"Class")}</div></section><section class="panel table-panel member-events-panel">${panelTitle("Event history",state.memberEventFilter==="all"?"All registered events, including zero-score no-shows.":"All attended events. Switch to registrations to include no-shows.",`<div class="group-tabs"><button class="group-tab ${state.memberEventFilter==="attended"?"active":""}" data-action="member-events-filter" data-filter="attended">Attended</button><button class="group-tab ${state.memberEventFilter==="all"?"active":""}" data-action="member-events-filter" data-filter="all">All registrations</button></div>`)}<div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Status</th><th>Round scores</th><th>Overall</th><th>Stored event results</th><th>Scorecards and original links</th></tr></thead><tbody>${visibleEvents.length?visibleEvents.map(event=>`<tr><td>${dateLabel(event.event_date)}</td><td><span class="member-name">${esc(event.event_name)}</span></td><td>${badge(event.attended?"Attended":event.noShow?"Registered, did not attend":"Registration recorded")}</td><td>${event.rounds.map(round=>`<span class="round-score-chip">${esc(round.name)}: ${number(round.score)}</span>`).join("")||"—"}</td><td class="score-value">${number(event.score)}</td><td>${storedResultsButton(event.event_key)} ${archersDiaryIcon(event.results_url,"Open original results on Archer's Diary")}</td><td>${resultScorecardLinks(event.rows)}</td></tr>`).join(""):`<tr><td colspan="7" class="empty-row">${state.memberEventFilter==="attended"&&info.memberEvents.length?"No attended events are recorded. Switch to All registrations to review no-shows.":"No event registrations are recorded for this member."}</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">Club attendance rate = attended events divided by all events recorded between first and last seen. No-show rate = zero-score registered events divided by registrations since first positive attendance. Earlier registrations remain visible in history but do not count.</span></div></section><section class="panel" style="margin-bottom:16px">${panelTitle("Attendance milestones","Progress is calculated from distinct attended events in the records.")}<div class="milestone-grid">${journeyRules.map(rule=>{const target=Number(rule.threshold);const done=info.attended;const ratio=Math.min(100,Math.round(done/target*100));return `<article class="milestone-card"><div class="milestone-top">${milestoneIcon(rule)}${badge(done>=target?"Threshold met":"In progress")}</div><h3>${esc(rule.milestone_name||rule.milestone_id)}</h3><p>${number(Math.min(done,target))} of ${number(target)} attended shoots${done>=target?" · first met by current snapshot":""}</p><div class="progress-track"><div class="progress-fill" style="width:${ratio}%"></div></div></article>`}).join("")||`<div class="empty-state">No attendance-threshold milestones are listed.</div>`}</div></section>`;
+  profileHtml+=memberImprovementMarkup(info);
   profileHtml+=memberAchievementChart(info,memberNumber);
   profileHtml+=divisionBadgesMarkup(memberNumber);
   profileHtml+=verifiedSourceLinksMarkup(null,memberNumber);
@@ -728,11 +885,11 @@ function trendSvg(rows) {
 function renderEventCollection(events,upcoming=false) {
   if(!events.length)return `<div class="empty-state">${upcoming?"No future events are included in the current snapshot.":"No events match these filters."}</div>`;
   if(state.eventLayout==="cards")return `<div class="shoot-grid">${events.map(event=>eventListCard(event,upcoming)).join("")}</div>`;
-  return `<div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Type</th><th>Registered / attended</th><th>Source</th></tr></thead><tbody>${events.map(event=>`<tr class="clickable" data-action="event" data-event="${esc(event.event_key)}"><td>${dateLabel(event.event_date)}</td><td><span class="member-name">${esc(event.event_name)}</span></td><td>${eventTypeControl(event)}</td><td>${eventParticipation(event,upcoming)}</td><td>${link(event.results_url,"Original source ↗")}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Type</th><th>Attended / registered</th><th>Source</th></tr></thead><tbody>${events.map(event=>`<tr class="clickable" data-action="event" data-event="${esc(event.event_key)}"><td>${dateLabel(event.event_date)}</td><td><span class="member-name">${esc(event.event_name)}</span></td><td>${eventTypeControl(event)}</td><td>${eventParticipation(event,upcoming)}</td><td>${link(event.results_url,"Original source ↗")}</td></tr>`).join("")}</tbody></table></div>`;
 }
 async function loadEventTypes(force=false){
   if(state.data?.localMode||(!force&&state.eventTypesLoaded))return;
-  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_event_types",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
+  const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_event_types",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
   if(!response.ok)throw Error("Event types are temporarily unavailable.");
   const rows=await response.json();state.eventTypes=Object.fromEntries((rows||[]).map(row=>[row.event_key,row]));state.eventTypesLoaded=true;
 }
@@ -740,7 +897,7 @@ async function saveEventType(eventKey,type){
   if(!canEditEventTypes())throw Error("Organizer or Data Mage access is required to change event type.");
   if(!["league","non_league"].includes(type))throw Error("Choose League or Non League.");
   requireWritableBackend();
-  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_set_event_type_manual",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event_key:eventKey,p_shoot_type:type})});
+  const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_set_event_type_manual",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event_key:eventKey,p_shoot_type:type})});
   if(!response.ok){let message="Could not save the event type.";try{const detail=await response.json();message=detail.message||detail.details||message;}catch{}throw Error(message);}
   const row=await response.json();state.eventTypes||={};state.eventTypes[eventKey]=row;
   if(state.view==="event-detail"&&state.selectedEvent===eventKey){state.sourceFacts=null;await loadSourceFacts({event:eventKey},true);await renderEventDetail(eventKey);}
@@ -816,7 +973,7 @@ function renderResultMembers(entries) {
 }
 async function loadVerifiedSourceLinks(eventKey=null,memberNumber=null){
  if(state.data?.localMode)return;
- try{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_source_links",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event:eventKey,p_member:memberNumber})});if(response.ok){const links=await response.json();state.verifiedSourceLinks=[...(state.verifiedSourceLinks||[]).filter(l=>!((!eventKey||l.event_key===eventKey)&&(!memberNumber||l.member_number===memberNumber))),...links];}}catch{}
+ try{const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_source_links",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event:eventKey,p_member:memberNumber})});if(response.ok){const links=await response.json();state.verifiedSourceLinks=[...(state.verifiedSourceLinks||[]).filter(l=>!((!eventKey||l.event_key===eventKey)&&(!memberNumber||l.member_number===memberNumber))),...links];}}catch{}
 }
 function verifiedSourceLinksMarkup(eventKey=null,memberNumber=null){
  const links=(state.verifiedSourceLinks||[]).filter(l=>(!eventKey||l.event_key===eventKey)&&(!memberNumber||l.member_number===memberNumber));
@@ -845,7 +1002,7 @@ async function renderEventDetail(eventKey) {
       return compareDimension(resultDimension(a.rows[0],sort),resultDimension(b.rows[0],sort))||compareArcherNames(a.member_name,b.member_name);
     })
   }));
-  content.innerHTML=`<div class="page-head"><div><div class="eyebrow">Event detail · ${dateLabel(event.event_date)}</div><h1>${esc(event.event_name)}</h1><p>Recorded results by member.</p></div><button class="icon-text-button" data-action="view" data-view="events">${controlIcon("back")}<span>Back to events</span></button></div><div class="event-detail-meta"><span class="score-chip">${number(eventCounts.registered)} registered</span><span class="score-chip">${number(eventCounts.attended)} attended</span><span class="score-chip">${number(eventCounts.noShows)} no-shows</span>${archersDiaryIcon(event.results_url,"Open original results on Archer's Diary")}</div><section id="event-results" class="panel table-panel"><div class="results-controls"><div class="results-filter-row"><div class="control-description"><strong>Filter results</strong><p>Narrow which results are shown.</p></div><div class="filter-fields">${resultFilters("event-detail",filters,all)}</div></div><div class="results-organise-row"><fieldset class="control-set"><legend>Group by</legend><p>Arrange matching results into sections.</p><div class="group-tabs" aria-label="Group results">${["alphabetical",...Object.keys(resultDimensions)].map(value=>`<button type="button" class="group-tab ${state.groupBy===value?"active":""}" aria-pressed="${state.groupBy===value}" data-action="group" data-group="${value}">${value==="alphabetical"?"No grouping":resultDimensions[value]}</button>`).join("")}</div></fieldset><fieldset class="control-set"><legend>Sort by</legend><div class="group-tabs" aria-label="Sort results"><button type="button" class="group-tab ${state.resultSort==="first"?"active":""}" data-action="result-sort" data-sort="first">First name A–Z</button><button type="button" class="group-tab ${state.resultSort==="last"?"active":""}" data-action="result-sort" data-sort="last">Last name A–Z</button>${Object.entries(resultDimensions).map(([value,label])=>`<button type="button" class="group-tab ${state.resultSort===value?"active":""}" aria-pressed="${state.resultSort===value}" data-action="result-sort" data-sort="${value}">${label}</button>`).join("")}</div></fieldset><fieldset class="control-set"><legend>Display</legend><div class="group-tabs" aria-label="Results layout"><button type="button" class="group-tab ${state.resultLayout==="table"?"active":""}" data-action="result-layout" data-layout="table">Table</button><button type="button" class="group-tab ${state.resultLayout==="cards"?"active":""}" data-action="result-layout" data-layout="cards">Cards</button></div></fieldset></div></div>${groups.map(group=>{const key=JSON.stringify([eventKey,state.groupBy,group.label]);return `<details class="result-group" data-result-group="${esc(key)}" ${state.collapsedResultGroups?.has(key)?"":"open"}><summary><h2>${esc(group.label)} <span class="small-muted">· ${group.entries.length} members</span></h2></summary><div class="result-group-body">${renderResultMembers(group.entries)}</div></details>`;}).join("")||`<div class="empty-state">No results in this view. Try clearing a filter or selecting another group.</div>`}</section>${eventSourcePanel(eventKey)}${verifiedSourceLinksMarkup(eventKey)}<p class="small-muted">${number(filtered.length)} result rows for ${number(summarizeResultRows(filtered).length)} members shown. Overall adds recorded result totals for this event; a combined card is counted once. A zero score means registered but did not attend.</p>`;
+  content.innerHTML=`<div class="page-head"><div><div class="eyebrow">Event detail · ${dateLabel(event.event_date)}</div><h1>${esc(event.event_name)}</h1><p>Recorded results by member.</p></div><button class="icon-text-button" data-action="view" data-view="events">${controlIcon("back")}<span>Back to events</span></button></div><div class="event-detail-meta"><span class="score-chip participation-primary">${number(eventCounts.attended)} attended</span><span class="score-chip participation-secondary">${number(eventCounts.registered)} registered</span><span class="score-chip">${number(eventCounts.noShows)} no-shows</span>${archersDiaryIcon(event.results_url,"Open original results on Archer's Diary")}</div><section id="event-results" class="panel table-panel"><div class="results-controls"><div class="results-filter-row"><div class="control-description"><strong>Filter results</strong><p>Narrow which results are shown.</p></div><div class="filter-fields">${resultFilters("event-detail",filters,all)}</div></div><div class="results-organise-row"><fieldset class="control-set"><legend>Group by</legend><p>Arrange matching results into sections.</p><div class="group-tabs" aria-label="Group results">${["alphabetical",...Object.keys(resultDimensions)].map(value=>`<button type="button" class="group-tab ${state.groupBy===value?"active":""}" aria-pressed="${state.groupBy===value}" data-action="group" data-group="${value}">${value==="alphabetical"?"No grouping":resultDimensions[value]}</button>`).join("")}</div></fieldset><fieldset class="control-set"><legend>Sort by</legend><div class="group-tabs" aria-label="Sort results"><button type="button" class="group-tab ${state.resultSort==="first"?"active":""}" data-action="result-sort" data-sort="first">First name A–Z</button><button type="button" class="group-tab ${state.resultSort==="last"?"active":""}" data-action="result-sort" data-sort="last">Last name A–Z</button>${Object.entries(resultDimensions).map(([value,label])=>`<button type="button" class="group-tab ${state.resultSort===value?"active":""}" aria-pressed="${state.resultSort===value}" data-action="result-sort" data-sort="${value}">${label}</button>`).join("")}</div></fieldset><fieldset class="control-set"><legend>Display</legend><div class="group-tabs" aria-label="Results layout"><button type="button" class="group-tab ${state.resultLayout==="table"?"active":""}" data-action="result-layout" data-layout="table">Table</button><button type="button" class="group-tab ${state.resultLayout==="cards"?"active":""}" data-action="result-layout" data-layout="cards">Cards</button></div></fieldset></div></div>${groups.map(group=>{const key=JSON.stringify([eventKey,state.groupBy,group.label]);return `<details class="result-group" data-result-group="${esc(key)}" ${state.collapsedResultGroups?.has(key)?"":"open"}><summary><h2>${esc(group.label)} <span class="small-muted">· ${group.entries.length} members</span></h2></summary><div class="result-group-body">${renderResultMembers(group.entries)}</div></details>`;}).join("")||`<div class="empty-state">No results in this view. Try clearing a filter or selecting another group.</div>`}</section>${eventSourcePanel(eventKey)}${verifiedSourceLinksMarkup(eventKey)}<p class="small-muted">${number(filtered.length)} result rows for ${number(summarizeResultRows(filtered).length)} members shown. Overall adds recorded result totals for this event; a combined card is counted once. A zero score means registered but did not attend.</p>`;
   content.querySelector('#event-league-form')?.addEventListener('submit',saveEventLeague);
   void loadEventClaims(event).then(()=>{
     const panel=state.view==="event-detail"&&state.selectedEvent===eventKey?$("#event-claims"):null;
@@ -953,8 +1110,8 @@ async function loadTable(table, filter = "", columns = "*") {
   const rows = [];
   const headers = databaseHeaders();
   for (let start=0; ; start+=1000) {
-    const response = await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${table}?select=${columns}${filter}`, { headers: { ...headers, range: `${start}-${start+999}` } });
-    if (!response.ok) throw new Error("data unavailable");
+    const response = await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${table}?select=${columns}${filter}`, { headers: { ...headers, range: `${start}-${start+999}` } });
+    if (!response.ok) { const error=new Error(`Could not load ${table} (HTTP ${response.status}). Please retry.`);error.status=response.status;throw error; }
     const page = await response.json();
     rows.push(...page);
     if (page.length < 1000) break;
@@ -1054,7 +1211,7 @@ async function getCardEnds(card) {
   if (state.data.localMode) return state.data.ends.filter(x=>x.card_id===card.card_id);
   if (state.endsCache.has(card.card_id)) return state.endsCache.get(card.card_id);
   const url = `${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_ends?select=*&card_id=eq.${encodeURIComponent(card.card_id)}&order=line_number.asc`;
-  const response = await fetch(url, { headers: databaseHeaders() });
+  const response = await quiverFetch(url, { headers: databaseHeaders() });
   if (!response.ok) throw new Error("The scorecard data is unavailable. Try again in a moment.");
   const rows = await response.json();
   const own=state.myArcher?.claim_status==="approved"&&String(state.myArcher.member_number)===String(card.member_number);
@@ -1166,10 +1323,10 @@ async function uploadMilestoneArtwork(input){
     const base=state.config.supabaseUrl.replace(/\/$/,"");
     const name=file.name.toLowerCase().replace(/[^a-z0-9._-]+/g,"-").slice(-100)||"milestone-icon";
     const objectPath="milestones/"+encodeURIComponent(id)+"/"+crypto.randomUUID()+"-"+encodeURIComponent(name);
-    let response=await fetch(base+"/storage/v1/object/quiver-milestone-art/"+objectPath,{method:"POST",headers:databaseHeaders({"content-type":file.type}),body:file});
+    let response=await quiverFetch(base+"/storage/v1/object/quiver-milestone-art/"+objectPath,{method:"POST",headers:databaseHeaders({"content-type":file.type}),body:file});
     if(!response.ok)throw new Error(await response.text());
     const badgeUrl=base+"/storage/v1/object/public/quiver-milestone-art/"+objectPath;
-    response=await fetch(base+"/rest/v1/quiver_milestone_catalogue?milestone_id=eq."+encodeURIComponent(id),{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({badge_url:badgeUrl})});
+    response=await quiverFetch(base+"/rest/v1/quiver_milestone_catalogue?milestone_id=eq."+encodeURIComponent(id),{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({badge_url:badgeUrl})});
     if(!response.ok)throw new Error(await response.text());
     const saved=await response.json();
     if(saved.length!==1||saved[0].badge_url!==badgeUrl)throw new Error("The artwork uploaded, but the badge assignment was not saved. Check Data Mage access.");
@@ -1188,7 +1345,7 @@ async function saveMilestoneDisplay(input) {
   if(!rule)return;
   const previous=rule[field]!==false; const value=input.checked;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_milestone_catalogue?milestone_id=eq.${encodeURIComponent(rule.milestone_id)}`;
-  const response=await fetch(url,{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=minimal"}),body:JSON.stringify({[field]:value})});
+  const response=await quiverFetch(url,{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=minimal"}),body:JSON.stringify({[field]:value})});
   if(!response.ok){input.checked=previous;notify(response.status===400?"Apply the milestone display migration in Supabase, then refresh this page.":"Could not save the milestone setting. Confirm your Data Mage access and try again.");return;}
   rule[field]=value;notify("Milestone display setting saved.");renderMilestones();
 }
@@ -1204,7 +1361,7 @@ async function saveMilestoneBadge(input) {
   const url=state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/quiver_milestone_catalogue?milestone_id=eq."+encodeURIComponent(rule.milestone_id);
   input.disabled=true;
   try {
-    const response=await fetch(url,{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({badge_url:badgeUrl})});
+    const response=await quiverFetch(url,{method:"PATCH",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({badge_url:badgeUrl})});
     if(!response.ok)throw new Error("Could not save the badge choice. Apply the milestone display migration in Supabase first.");
     const saved=await response.json();if(saved.length!==1||saved[0].badge_url!==badgeUrl)throw new Error("The badge choice was not saved. Check Data Mage access.");
     Object.assign(rule,saved[0]);renderMilestones();notify("Milestone badge saved.");
@@ -1214,7 +1371,7 @@ async function labRpc(name,payload,write=false){
   if(!state.session||!["organizer","data_mage"].includes(state.currentRole))throw Error("Organiser or Data Mage sign-in required.");
   if(!["quiver_swfa_rating_inputs","quiver_lab_read","quiver_lab_review_event","quiver_lab_save_draft","quiver_ingest_request"].includes(name))throw Error("Unsupported club lab operation.");
   if(write)requireWritableBackend();
-  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)});
+  const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)});
   if(!response.ok){let data;try{data=await response.json();}catch{}throw Error(data?.message||"Private lab request failed.");}
   return response.json();
 }
@@ -1251,7 +1408,7 @@ async function reviewClaim(button){
   button.disabled=true;
   try{
     const userId=button.dataset.user;const approve=button.dataset.claimDecision==="approve";
-    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_review_archer_claim`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,approve,note:null})});
+    const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_review_archer_claim`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,approve,note:null})});
     if(!response.ok)throw new Error(await response.text());
     notify(approve?"Archer profile approved.":"Archer profile request rejected.");await renderDataMagePanel();
   }catch(error){button.disabled=false;notify(error.message||"Could not review the request.");}
@@ -1262,7 +1419,7 @@ async function assignRole(button){
   if(!newRole)return;
   button.disabled=true;
   try{
-    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_assign_user_role`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,new_role:newRole})});
+    const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_assign_user_role`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({target_user_id:userId,new_role:newRole})});
     if(!response.ok)throw new Error(await response.text());
     notify("Account role updated.");await renderDataMagePanel();
   }catch(error){button.disabled=false;notify(error.message||"Could not update this role.");}
@@ -1277,18 +1434,18 @@ function renderCoverage() {
   const resultRows = rows.reduce((n,r)=>n+(Number(r.result_rows)||0),0);
   const ends = rows.reduce((n,r)=>n+(Number(r.verified_ends)||0),0);
   content.innerHTML = `${head("Data coverage", "See which years have event records, results and verified scorecards, plus the source provenance and rows needing review.", "Workbook snapshot")}<div class="coverage-grid"><div class="coverage-stat"><b>${number(captured)}</b><span>Captured event records</span></div><div class="coverage-stat"><b>${number(resultRows)}</b><span>Result rows in coverage table</span></div><div class="coverage-stat"><b>${number(ends)}</b><span>Verified ends</span></div><div class="coverage-stat"><b>${number(sources.length || state.data.meta.source_url_count)}</b><span>Source URL records</span></div><div class="coverage-stat"><b>${number(issues.length || state.data.meta.data_quality_count)}</b><span>Data quality review rows</span></div><div class="coverage-stat"><b>${esc(state.data.meta.snapshot_through||"—")}</b><span>Latest results snapshot date</span></div></div><section class="panel table-panel"><div class="table-toolbar">${panelTitle("Year-by-year coverage", "Capture counts come from the workbook, not a live refresh.")}</div><div class="table-scroll"><table><thead><tr><th>Year</th><th>Captured events</th><th>Events with results</th><th>Result rows</th><th>Positive results</th><th>Scorecard URLs</th><th>Scorecards verified</th><th>Verified ends</th></tr></thead><tbody>${years.map(r=>`<tr><td>${esc(r.year)}</td><td>${number(r.captured_event_records)}</td><td>${number(r.events_with_results)}</td><td>${number(r.result_rows)}</td><td>${number(r.positive_result_rows)}</td><td>${number(r.linked_scorecard_urls)}</td><td>${number(r.verified_scorecards)}</td><td>${number(r.verified_ends)}</td></tr>`).join("")}</tbody></table></div></section><section class="panel table-panel" style="margin-top:16px"><div class="table-toolbar">${panelTitle("Data quality queue", "Unmatched source cards and other review issues are kept visible.")}</div><div class="table-scroll"><table><thead><tr><th>Issue</th><th>Date</th><th>Member</th><th>Event ID</th><th>Review</th><th>Source</th></tr></thead><tbody>${issues.slice(0,300).map(r=>`<tr><td class="quality-issue">${esc(r.issue)}</td><td>${dateLabel(r.event_date)}</td><td>${esc(r.member_name||"—")}<div class="small-muted">${esc(r.member_number||"")}</div></td><td>${esc(r.event_id||"—")}</td><td>${esc(r.review||"—")}</td><td>${link(r.scorecard_url,"Open card")}</td></tr>`).join("") || `<tr><td colspan="6" class="empty-row">${state.isAdmin ? "No data quality details were loaded." : "Detailed review notes are available to organisers."}</td></tr>`}</tbody></table></div><div class="table-toolbar"><span class="small-muted">${state.isAdmin ? `Showing the first 300 of ${number(issues.length)} rows.` : "Source inventory and review notes are organiser-only."}</span></div></section>`;
-  if(state.session&&state.isAdmin&&window.QuiverSourceCoverage){const target=document.createElement('section');target.className='panel';content.prepend(target);void window.QuiverSourceCoverage.render({target,esc,number,rpc:async(name,payload)=>{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});if(!response.ok)throw Error('Source coverage unavailable');return response.json();}});}
+  if(state.session&&state.isAdmin&&window.QuiverSourceCoverage){const target=document.createElement('section');target.className='panel';content.prepend(target);void window.QuiverSourceCoverage.render({target,esc,number,rpc:async(name,payload)=>{const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});if(!response.ok)throw Error('Source coverage unavailable');return response.json();}});}
   if(state.session&&state.isAdmin&&window.QuiverSourceRefresh){
     const refreshPanel=document.createElement('section');refreshPanel.className='panel';content.prepend(refreshPanel);
-    void window.QuiverSourceRefresh.render({target:refreshPanel,esc,rpc:async(name,payload)=>{
-      const res=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});
+    void window.QuiverSourceRefresh.render({target:refreshPanel,esc,fetchNow:async()=>{try{const r=await quiverFetch('/api/fetch-now',{method:'POST',headers:{authorization:'Bearer '+state.session.access_token}});return r.status===202?'started':'queue';}catch{return 'queue';}},rpc:async(name,payload)=>{
+      const res=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});
       if(!res.ok){const body=await res.json().catch(()=>({}));throw Error((body.code||res.status)+' '+(body.message||''));}return res.json();
     }});
   }
   if(state.session&&state.isAdmin&&window.QuiverDependencies){
     const panel=document.createElement('section');panel.className='panel';content.prepend(panel);
     void window.QuiverDependencies.render({target:panel,isDataMage:state.isDataMage,esc,rpc:async(name,payload)=>{
-      const res=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});
+      const res=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/'+name,{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify(payload)});
       if(!res.ok)throw Error('Evidence checks unavailable');return res.json();
     }});
   }}
@@ -1323,12 +1480,12 @@ async function requestArcherProfile(event){
   event.preventDefault();
   try{requireWritableBackend();}catch(error){notify(error.message);return;}
   event.preventDefault();const memberNumber=new FormData(event.currentTarget).get("member_number");const message=$("#archer-message");
-  const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({user_id:state.session.user.id,member_number:memberNumber,claim_status:"pending"})});
+  const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify({user_id:state.session.user.id,member_number:memberNumber,claim_status:"pending"})});
   if(!response.ok){message.textContent=response.status===409?"This account or member record already has a request. Contact a Data Mage if it needs changing.":`Could not submit the request: ${await response.text()}`;return;}
   state.myArcher=(await response.json())[0];renderMyArcher();notify("Archer profile request sent for review.");
 }
 
-async function adminRpc(name,payload){if(/prepare|review_admin_change|commit_admin_change|log_recalculation_retry/.test(name))requireWritableBackend();if(!state.isDataMage||!state.session)throw Error("Data Mage sign-in required.");const res=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)});if(!res.ok){let error;try{error=await res.json();}catch{}throw Error(error?.message||"The database could not complete this request.");}const text=await res.text();return text?JSON.parse(text):null;}
+async function adminRpc(name,payload){if(/prepare|review_admin_change|commit_admin_change|log_recalculation_retry/.test(name))requireWritableBackend();if(!state.isDataMage||!state.session)throw Error("Data Mage sign-in required.");const res=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(payload)});if(!res.ok){let error;try{error=await res.json();}catch{}throw Error(error?.message||"The database could not complete this request.");}const text=await res.text();return text?JSON.parse(text):null;}
 function databaseFieldType(name,value){const column=state.dbColumnTypes?.[state.dbTable]?.find(column=>column.name===name);if(column){if(column.type==="boolean")return "boolean";if(["smallint","integer","bigint","numeric","real","double precision"].includes(column.type))return "number";if(["json","jsonb","ARRAY"].includes(column.type))return "json";if(column.type==="date")return "date";if(column.type.startsWith("timestamp"))return "datetime-local";}if(typeof value==="boolean")return "boolean";if(typeof value==="number")return "number";if(value!==null&&typeof value==="object")return "json";if(/_date$|^date$/.test(name))return "date";if(/_at$/.test(name))return "datetime-local";if(/_url$/.test(name))return "url";return "text";}
 function databaseFormMarkup(row){const key=DATABASE_TABLES[state.dbTable].key;return Object.entries(row).map(([name,value])=>{const type=databaseFieldType(name,value),locked=name===key&&state.dbSelected!=="__new__",id="db-field-"+name;let input;if(type==="boolean")input=`<select id="${esc(id)}" data-db-field="${esc(name)}" data-field-type="boolean"><option value="true" ${value?"selected":""}>True</option><option value="false" ${!value?"selected":""}>False</option></select>`;else if(type==="json")input=`<textarea id="${esc(id)}" data-db-field="${esc(name)}" data-field-type="json">${esc(JSON.stringify(value,null,2))}</textarea>`;else input=`<input id="${esc(id)}" type="${type}" ${type==="number"?'step="any"':""} data-db-field="${esc(name)}" data-field-type="${type}" value="${esc(type==="datetime-local"&&value?String(value).slice(0,19):value??"")}" ${locked?"readonly":""}>`;return `<label class="db-field" for="${esc(id)}"><span>${esc(name)}</span>${input}<span class="db-null-option"><input type="checkbox" data-db-null="${esc(name)}" ${value===null?"checked":""} ${locked?"disabled":""}>Null</span></label>`;}).join("");}
 function bindDatabaseForm(){const json=$("#db-json"),container=$("#db-form-fields");if(!json||!container)return;const rebuild=()=>{try{const row=JSON.parse(json.value);if(!row||Array.isArray(row)||typeof row!=="object")throw Error("Expected an object");container.innerHTML=databaseFormMarkup(row);$("#db-message").textContent="Form and JSON are synchronised. Review changes before saving.";}catch(error){$("#db-message").textContent="Invalid JSON: "+error.message;}};rebuild();json.addEventListener("input",rebuild);container.addEventListener("input",event=>{const field=event.target.closest("[data-db-field],[data-db-null]");if(!field)return;try{const row=JSON.parse(json.value),name=field.dataset.dbField||field.dataset.dbNull,input=container.querySelector('[data-db-field="'+CSS.escape(name)+'"]'),nullable=container.querySelector('[data-db-null="'+CSS.escape(name)+'"]');if(field.dataset.dbField)nullable.checked=false;const raw=input.value,type=input.dataset.fieldType;row[name]=nullable.checked?null:type==="boolean"?raw==="true":type==="number"?(raw===""?null:Number(raw)):type==="json"?JSON.parse(raw):type==="datetime-local"&&raw?new Date(raw+"Z").toISOString():raw;json.value=JSON.stringify(row,null,2);$("#db-message").textContent="Unsaved changes. Review before saving.";}catch(error){$("#db-message").textContent="Invalid field: "+error.message;}});}
@@ -1349,7 +1506,7 @@ function databaseHeaders(extra={}) { return {apikey:state.config.supabaseAnonKey
 async function loadDatabaseRows() {
   const key=DATABASE_TABLES[state.dbTable].key;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/${state.dbTable}?select=*&order=${encodeURIComponent(key)}.asc`;
-  const response=await fetch(url,{headers:databaseHeaders({range:`${state.dbOffset}-${state.dbOffset+99}`})});
+  const response=await quiverFetch(url,{headers:databaseHeaders({range:`${state.dbOffset}-${state.dbOffset+99}`})});
   if(!response.ok)throw new Error(await response.text());
   state.dbRows=await response.json();
 }
@@ -1414,8 +1571,8 @@ function renderCalendar(){
   content.innerHTML=`${head("Club calendar","Shoots, practice sessions and club dates in one place.","Calendar")}<section class="panel calendar-month-nav"><button class="secondary-button" data-action="calendar-month" data-step="-1">← Previous</button><strong>${new Intl.DateTimeFormat("en-AU",{month:"long",year:"numeric"}).format(start)}</strong><button class="secondary-button" data-action="calendar-month" data-step="1">Next →</button></section><section class="panel calendar-month-panel"><div class="calendar-key"><span><i class="calendar-key-dot shoot"></i>Shoots</span><span><i class="calendar-key-dot practice"></i>Practice</span><span><i class="calendar-key-dot club_event"></i>Club events</span></div><div class="calendar-agenda"><div class="calendar-agenda-label">Month agenda</div>${agenda}</div><div class="club-calendar-scroll"><div class="club-calendar-grid"><div class="club-calendar-weekdays">${weekdays.map(day=>`<span>${day}</span>`).join("")}</div><div class="club-calendar-days">${cells}</div></div></div></section>${state.isAdmin?`<details class="panel calendar-admin-details"><summary>Add a club event or practice session</summary><form id="calendar-create-form" class="calendar-create-form"><label>Title<input name="title" required maxlength="120"></label><label>Type<select name="kind"><option value="practice">Practice session</option><option value="club_event">Club event</option><option value="agm">AGM</option><option value="presentation">Presentation</option><option value="anniversary">Member anniversary</option></select></label><label>Starts<input name="starts_at" type="datetime-local" required></label><label>Ends<input name="ends_at" type="datetime-local"></label><label>Repeats<select name="recurrence"><option value="none">One time</option><option value="weekly">Weekly</option><option value="fortnightly">Fortnightly</option><option value="monthly">Monthly</option></select></label><label>Repeat until<input name="recurrence_until" type="date"></label><label>Details<input name="details" maxlength="500"></label><button class="primary-button" type="submit">Add to calendar</button></form></details>`:""}`;
   $("#calendar-create-form")?.addEventListener("submit",createCalendarEvent);
 }
-async function createCalendarEvent(e){e.preventDefault();try{requireWritableBackend();}catch(error){notify(error.message);return;}e.preventDefault();if(!canManageClubRecords())return;const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));const payload={title:data.title,kind:data.kind,starts_at:new Date(data.starts_at).toISOString(),ends_at:data.ends_at?new Date(data.ends_at).toISOString():null,details:data.details||null,recurrence:data.recurrence,recurrence_until:data.recurrence_until?new Date(`${data.recurrence_until}T23:59:59`).toISOString():null,created_by:state.session.user.id};const res=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_events`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not save this club date. Apply the calendar migration, then try again.");return;}state.calendarEvents=[...(state.calendarEvents||[]),...(await res.json())];renderCalendar();notify("Added to the club calendar.");}
-async function toggleCalendarResponse(button){try{requireWritableBackend();}catch(error){notify(error.message);return;}if(!state.session)return;const field=button.dataset.field;const eventId=button.dataset.id;const prior=(state.calendarResponses||[]).find(x=>x.event_id===eventId);const payload={user_id:state.session.user.id,event_id:eventId,pinned:field==="pinned"?!prior?.pinned:!!prior?.pinned,attending:field==="attending"?!prior?.attending:!!prior?.attending};const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_responses?on_conflict=user_id,event_id`;const res=await fetch(url,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not update your calendar RSVP.");return;}state.calendarResponses=[...(state.calendarResponses||[]).filter(x=>x.event_id!==eventId),...(await res.json())];renderCalendar();}
+async function createCalendarEvent(e){e.preventDefault();try{requireWritableBackend();}catch(error){notify(error.message);return;}e.preventDefault();if(!canManageClubRecords())return;const form=e.currentTarget;const data=Object.fromEntries(new FormData(form));const payload={title:data.title,kind:data.kind,starts_at:new Date(data.starts_at).toISOString(),ends_at:data.ends_at?new Date(data.ends_at).toISOString():null,details:data.details||null,recurrence:data.recurrence,recurrence_until:data.recurrence_until?new Date(`${data.recurrence_until}T23:59:59`).toISOString():null,created_by:state.session.user.id};const res=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_events`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not save this club date. Apply the calendar migration, then try again.");return;}state.calendarEvents=[...(state.calendarEvents||[]),...(await res.json())];renderCalendar();notify("Added to the club calendar.");}
+async function toggleCalendarResponse(button){try{requireWritableBackend();}catch(error){notify(error.message);return;}if(!state.session)return;const field=button.dataset.field;const eventId=button.dataset.id;const prior=(state.calendarResponses||[]).find(x=>x.event_id===eventId);const payload={user_id:state.session.user.id,event_id:eventId,pinned:field==="pinned"?!prior?.pinned:!!prior?.pinned,attending:field==="attending"?!prior?.attending:!!prior?.attending};const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_calendar_responses?on_conflict=user_id,event_id`;const res=await quiverFetch(url,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify(payload)});if(!res.ok){notify("Could not update your calendar RSVP.");return;}state.calendarResponses=[...(state.calendarResponses||[]).filter(x=>x.event_id!==eventId),...(await res.json())];renderCalendar();}
 function render() {
   if (!state.data) return;
   const restricted=["members","milestones","coverage"].includes(state.view)||(state.view.startsWith("lab-")&&!labDemoEnabled());
@@ -1446,7 +1603,7 @@ function render() {
 }
 async function loadDerivedProjection(){
  if(state.data?.localMode||!state.config)return;
- try{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_derived_summary",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});if(response.ok)state.derivedProjection=await response.json();}catch{}
+ try{const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_derived_summary",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});if(response.ok)state.derivedProjection=await response.json();}catch{}
 }
 function applyDerivedProjection(){
  const p=state.derivedProjection;if(!p?.current||!state.data)return;
@@ -1455,7 +1612,7 @@ function applyDerivedProjection(){
  state.data.events=(state.data.events||[]).map(e=>{const c=events.get(e.event_key);return c?{...e,registered_count:c.registered,attended_count:c.attended,no_show_count:c.registered-c.attended,derived_version:p.version_id}:e;});
 }
 async function achievementRpc(name,body){
-  const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{
+  const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/"+name,{
     method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify(body)
   });
   if(!response.ok)throw Error("Result achievements could not load");
@@ -1469,14 +1626,14 @@ async function loadSourceFacts({event=null,member=null},force=false){
  try{
   const rows=[],stages=[],events=[];let offset=0;
   do{
-   const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_source_facts",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event:event,p_member:member,p_offset:offset})});
+   const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_source_facts",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({p_event:event,p_member:member,p_offset:offset})});
    if(!response.ok)throw Error('Source dimensions are temporarily unavailable.');
    const page=await response.json();rows.push(...page.rows);stages.push(...page.stages);events.push(...page.events);offset=page.next_offset;
   }while(offset!==null);
   for(const row of rows)cache.rows[row.result_id]=row;
   for(const stage of stages)cache.stages[stage.stage_id]=stage;
   for(const item of events)cache.events[item.event_key]=item;
-    if(event){cache.awards||={};try{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/quiver_event_award_evidence',{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify({p_event:event})});if(!response.ok)throw Error('Award history unavailable');cache.awards[event]=await response.json();}catch{cache.awardErrors||={};cache.awardErrors[event]=true;}}
+    if(event){cache.awards||={};try{const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,'')+'/rest/v1/rpc/quiver_event_award_evidence',{method:'POST',headers:databaseHeaders({'content-type':'application/json'}),body:JSON.stringify({p_event:event})});if(!response.ok)throw Error('Award history unavailable');cache.awards[event]=await response.json();}catch{cache.awardErrors||={};cache.awardErrors[event]=true;}}
   if(member){
     cache.achievements||={};
     try{cache.achievements[member]=await achievementRpc("quiver_member_achievements",{p_member:String(member)});}catch{}
@@ -1495,7 +1652,7 @@ async function loadEventClaims(event){
   const url="https://archersdiary.com/ViewEventClaims.aspx?id="+id;
   state.eventClaims[event.event_key]={url,loading:true};
   try{
-    const response=await fetch("/api/event-claims?id="+id);
+    const response=await quiverFetch("/api/event-claims?id="+id);
     if(!response.ok)throw Error("Awards unavailable");
     state.eventClaims[event.event_key]={url,rows:(await response.json()).rows};
   }catch{state.eventClaims[event.event_key]={url,error:true};}
@@ -1531,7 +1688,7 @@ async function saveEventLeague(event){
 
 async function loadClassificationProjection(){
  if(state.classificationProjection||state.data?.localMode)return;
- try{const response=await fetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_classifications",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});if(response.ok)state.classificationProjection=await response.json();}catch{}
+ try{const response=await quiverFetch(state.config.supabaseUrl.replace(/\/$/,"")+"/rest/v1/rpc/quiver_public_classifications",{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});if(response.ok)state.classificationProjection=await response.json();}catch{}
 }
 function competitionDivisionFor(row){
  const matches=(state.classificationProjection?.competition||[]).filter(m=>m.event_key===row.event_key&&m.round_name===row.round_name&&row.event_date>=m.effective_from&&(!m.effective_to||row.event_date<=m.effective_to));
@@ -1638,7 +1795,7 @@ async function navigate(view,preserveSelection=false) {
 function notify(message) { const toast=$("#toast"); toast.textContent=message; toast.classList.add("visible"); setTimeout(()=>toast.classList.remove("visible"),2600); }
 
 async function localStart() {
-  const response = await fetch("/api/local-snapshot", { cache:"no-store" });
+  const response = await quiverFetch("/api/local-snapshot", { cache:"no-store" });
   if (!response.ok) throw new Error("local snapshot unavailable");
   const snapshot = await response.json();
   snapshot.localMode = true;
@@ -1646,7 +1803,7 @@ async function localStart() {
   setData(snapshot.meta,snapshot);
 }
 async function getConfig() {
-  const response = await fetch("/api/config", { cache:"no-store" });
+  const response = await quiverFetch("/api/config", { cache:"no-store" });
   if (!response.ok) throw new Error("Supabase configuration is not available.");
   const cfg = await response.json();
   if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) throw new Error("Supabase URL and anon key have not been set.");
@@ -1673,14 +1830,16 @@ async function signIn(event) {
   event.preventDefault();
   const form = new FormData(event.currentTarget);
   const msg=$("#auth-message"); msg.textContent="Signing in…";
+  const submit=event.currentTarget.querySelector("button[type=submit]");if(submit)submit.disabled=true;
+  let authenticated=false;
   try {
-    const response = await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/token?grant_type=password`, { method:"POST", headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"}, body:JSON.stringify({email:form.get("email"),password:form.get("password")}) });
+    const response = await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/token?grant_type=password`, { method:"POST", headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"}, body:JSON.stringify({email:form.get("email"),password:form.get("password")}) });
     if (!response.ok) throw new Error("Sign-in failed. Check the email and password.");
-    state.session=await response.json();
-    sessionStorage.setItem("quiverSession",JSON.stringify(state.session));
+    rememberSession(await response.json());authenticated=true;msg.textContent="Signed in. Loading club data…";
     await loadRemoteData();
     closeAuthModal();notify(state.isAdmin?"Signed in as an organiser.":"Signed in.");
-  } catch (error) { msg.textContent=error.message || "Could not sign in."; }
+  } catch (error) { msg.textContent=authenticated?"Signed in, but club data could not load. "+error.message:error.message||"Could not sign in."; }
+  finally {if(submit)submit.disabled=false;}
 }
 async function signUp(event) {
   event.preventDefault();
@@ -1688,7 +1847,7 @@ async function signUp(event) {
   event.preventDefault();const form=new FormData(event.currentTarget);const msg=$("#auth-message");msg.textContent="Creating your account…";
   try{
     const signupUrl=new URL(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/signup`);signupUrl.searchParams.set("redirect_to","https://swfa.jesicat.online/");
-    const response=await fetch(signupUrl.toString(),{method:"POST",headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"},body:JSON.stringify({email:form.get("email"),password:form.get("password")})});
+    const response=await quiverFetch(signupUrl.toString(),{method:"POST",headers:{apikey:state.config.supabaseAnonKey,"content-type":"application/json"},body:JSON.stringify({email:form.get("email"),password:form.get("password")})});
     const result=await response.json();if(!response.ok)throw new Error(result.msg||result.message||result.error_description||"Could not create the account.");
     if(result.access_token){state.session=result;sessionStorage.setItem("quiverSession",JSON.stringify(result));await loadRemoteData();closeAuthModal();notify("Account created. You can request your Archer profile.")}
     else msg.textContent="Account created. Check your inbox and junk/spam folder for your Quiver confirmation email, currently sent through Supabase. Follow the link, then return to Quiver to sign in and request your Archer profile.";
@@ -1696,12 +1855,12 @@ async function signUp(event) {
 }
 async function checkIsAdmin(){
   if(!state.session?.access_token)return false;
-  try{const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_is_admin`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});return response.ok&&await response.json()===true}catch{return false}
+  try{const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_is_admin`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});return response.ok&&await response.json()===true}catch{return false}
 }
 async function loadCurrentRole(){
   if(!state.session?.access_token)return "member";
   try{
-    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_current_role`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});
+    const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_current_role`,{method:"POST",headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${state.session.access_token}`,"content-type":"application/json"},body:"{}"});
     if(response.ok)return await response.json();
   }catch{}
   return await checkIsAdmin()?"organizer":"member";
@@ -1709,7 +1868,7 @@ async function loadCurrentRole(){
 async function loadMyArcher(){
   if(!state.session?.user?.id)return null;
   const url=`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/quiver_user_archers?select=*&user_id=eq.${encodeURIComponent(state.session.user.id)}&limit=1`;
-  const response=await fetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
+  const response=await quiverFetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
   const rows=await response.json();return rows[0]||null;
 }
 async function loadArcherProfile(){
@@ -1717,9 +1876,9 @@ async function loadArcherProfile(){
   const base=state.config.supabaseUrl.replace(/\/$/,"");
   try{
     const url=`${base}/rest/v1/quiver_profiles?select=*&user_id=eq.${encodeURIComponent(state.session.user.id)}&limit=1`;
-    const response=await fetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
+    const response=await quiverFetch(url,{headers:databaseHeaders()});if(!response.ok)return null;
     const profile=(await response.json())[0]||null;if(!profile?.avatar_path)return profile;
-    const signed=await fetch(`${base}/storage/v1/object/sign/quiver-avatars/${profile.avatar_path}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({expiresIn:3600})});
+    const signed=await quiverFetch(`${base}/storage/v1/object/sign/quiver-avatars/${profile.avatar_path}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:JSON.stringify({expiresIn:3600})});
     if(signed.ok){const data=await signed.json();profile.avatar_url=data.signedURL?.startsWith("http")?data.signedURL:`${base}/storage/v1${data.signedURL}`;}
     return profile;
   }catch{return null}
@@ -1735,54 +1894,43 @@ async function uploadArcherAvatar(event){
   if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024){msg.textContent="Choose a PNG, JPEG or WebP under 5 MB.";return;}
   const base=state.config.supabaseUrl.replace(/\/$/,"");const ext=file.type==="image/jpeg"?"jpg":file.type.split("/")[1];const path=`${state.session.user.id}/avatar.${ext}`;
   try{
-    let response=await fetch(`${base}/storage/v1/object/quiver-avatars/${path}`,{method:"POST",headers:databaseHeaders({"content-type":file.type,"x-upsert":"true"}),body:file});
+    let response=await quiverFetch(`${base}/storage/v1/object/quiver-avatars/${path}`,{method:"POST",headers:databaseHeaders({"content-type":file.type,"x-upsert":"true"}),body:file});
     if(!response.ok)throw new Error(await response.text());
-    response=await fetch(`${base}/rest/v1/quiver_profiles?on_conflict=user_id`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify({user_id:state.session.user.id,email:state.session.user.email,avatar_path:path,updated_at:new Date().toISOString()})});
+    response=await quiverFetch(`${base}/rest/v1/quiver_profiles?on_conflict=user_id`,{method:"POST",headers:databaseHeaders({"content-type":"application/json",prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify({user_id:state.session.user.id,email:state.session.user.email,avatar_path:path,updated_at:new Date().toISOString()})});
     if(!response.ok)throw new Error(await response.text());
     state.profile=await loadArcherProfile();renderMyArcher();notify("Profile photo updated.");
   }catch(error){msg.textContent=error.message||"Could not upload this photo."}
 }
 async function loadRemoteData() {
   content.innerHTML=`<section class="loading-state"><div class="spinner"></div><h1>Preparing the club dashboard</h1><p>Loading the club overview…</p></section>`;
-  state.isAdmin=await checkIsAdmin();state.currentRole=await loadCurrentRole();state.isDataMage=state.currentRole==="data_mage";state.myArcher=await loadMyArcher();state.profile=await loadArcherProfile();
+  state.currentRole=await loadCurrentRole();state.isDataMage=state.currentRole==="data_mage";state.isAdmin=["organizer","data_mage"].includes(state.currentRole);
+  [state.myArcher,state.profile]=await Promise.all([loadMyArcher().catch(()=>null),loadArcherProfile().catch(()=>null)]);
   state.classificationProjection=null;state.derivedProjection=null;
   await Promise.all([loadClassificationProjection(),loadDerivedProjection()]);
   state.loadedViews=new Set();state.loadedEventKeys=new Set();state.loadedScorecardEvents=new Set();state.cardsLoaded=false;state.arrowFilterRows=null;state.arrowFilterStats=null;
   if(!canManageClubRecords()){
     // Public and member mode: only aggregates, events and the signed-in member's own approved records are requested.
-    const rpcJson=async name=>{try{const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/${name}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});return response.ok?await response.json():null;}catch{return null;}};
+    const rpcJson=async name=>{try{const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/${name}`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});return response.ok?await response.json():null;}catch{return null;}};
     const [metaRows,events,summary,directory]=await Promise.all([loadTable("quiver_snapshot_meta"),loadTable("quiver_events"),rpcJson("quiver_public_club_summary"),state.session?rpcJson("quiver_member_directory"):Promise.resolve(null)]);
     const meta=metaRows.find(x=>x.meta_key==="workbook_snapshot")?.meta_value||{};
     setData(meta,{meta,members:[],events,results:[],dashboardResults:[],dashboardEvents:events,scorecards:[],ends:[],milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],memberDirectory:Array.isArray(directory)?directory:[],publicSummary:summary||{},publicMode:true,localMode:false});
     return;
   }
-  try{
-    const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/rest/v1/rpc/quiver_home_dashboard`,{method:"POST",headers:databaseHeaders({"content-type":"application/json"}),body:"{}"});
-    if(response.ok){
-      const home=await response.json();
-      if(home?.members?.length){
-        const meta=home.meta||{};
-        const [dashboardResults,dashboardEvents]=await Promise.all([loadTable("quiver_results","","result_id,member_number,event_key,event_date,event_name,score,division,class_name,gender,round_name,verified_arrows,verified_arrow_points"),loadTable("quiver_events")]);
-        state.dashboardHistogram=null;
-        setData(meta,{meta,members:home.members,events:dashboardEvents,results:dashboardResults,dashboardResults,dashboardEvents,scorecards:[],ends:[],milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],homeSummary:home,localMode:false});
-        return;
-      }
-    }
-  }catch{}
-  // Compatibility fallback while the compact dashboard migration is being rolled out.
-  const [metaRows,members,events,results,milestones,catalogue,coverage,monthly,yearly,sourceUrls,dataQuality] = await Promise.all([
-    loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results"),loadTable("quiver_milestones"),loadTable("quiver_milestone_catalogue"),loadTable("quiver_coverage"),loadTable("quiver_growth_monthly"),loadTable("quiver_growth_yearly"),
-    state.isAdmin?loadTable("quiver_source_urls"):Promise.resolve([]),state.isAdmin?loadTable("quiver_data_quality"):Promise.resolve([])
+  // Load the core records directly. The aggregate home RPC repeatedly timed out
+  // while constructing a whole-club payload, then fell back to unrelated tables.
+  const [metaRows,members,events,results]=await Promise.all([
+    loadTable("quiver_snapshot_meta"),loadTable("quiver_members"),loadTable("quiver_events"),loadTable("quiver_results")
   ]);
-  if (!members.length) throw new Error("No Quiver snapshot has been imported into this database yet.");
-  const meta=metaRows.find(x=>x.meta_key==="workbook_snapshot")?.meta_value || {};
-  setData(meta,{meta,members,events,results,milestones,milestone_catalogue:catalogue,coverage,growth_monthly:monthly,growth_yearly:yearly,source_urls:sourceUrls,data_quality:dataQuality,localMode:false});
+  const meta=metaRows.find(x=>x.meta_key==="workbook_snapshot")?.meta_value||{};
+  state.dashboardHistogram=null;
+  setData(meta,{meta,members,events,results,dashboardResults:results,dashboardEvents:events,
+    milestones:[],milestone_catalogue:[],coverage:[],growth_monthly:[],growth_yearly:[],source_urls:[],data_quality:[],localMode:false});
 }
 async function consumeSignupConfirmation(){
   const params=new URLSearchParams(location.hash.replace(/^#/,""));
   const accessToken=params.get("access_token");
   if(!accessToken||params.get("type")!=="signup")return null;
-  const response=await fetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/user`,{headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${accessToken}`}});
+  const response=await quiverFetch(`${state.config.supabaseUrl.replace(/\/$/,"")}/auth/v1/user`,{headers:{apikey:state.config.supabaseAnonKey,authorization:`Bearer ${accessToken}`}});
   if(!response.ok)throw new Error("Your email was confirmed. Sign in to continue.");
   const user=await response.json();
   const expiresIn=Number(params.get("expires_in")||3600);
@@ -1836,10 +1984,10 @@ async function start() {
   try {
     await getConfig();
     if(labDemoEnabled())state.view=globalThis.QuiverLabDemo.initialView;
-    state.session=await consumeSignupConfirmation()||JSON.parse(sessionStorage.getItem("quiverSession")||"null");
+    state.session=await consumeSignupConfirmation()||await restoreSession();
     if (!state.session?.access_token)state.session=null;
     try { await loadRemoteData(); } catch (error) {
-      if(state.session){state.session=null;state.isAdmin=false;state.myArcher=null;sessionStorage.removeItem("quiverSession");try{await loadRemoteData();return}catch{}}
+      if(state.session&&error.status===401){state.session=null;state.isAdmin=false;state.isDataMage=false;state.myArcher=null;sessionStorage.removeItem("quiverSession");try{await loadRemoteData();return}catch{}}
       showSetup(error.message||"Database tables are not available yet. Apply the Quiver migrations and import the snapshot.");
     }
   } catch (error) { showSetup(error.message); }

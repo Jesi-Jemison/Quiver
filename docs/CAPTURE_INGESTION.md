@@ -18,9 +18,10 @@ The Bounded attendance calculations workflow now accepts a run ID so interrupted
 
 Attendance publication does not implement the remaining reconciliation, milestone, weighted-rating, ranking or longitudinal adapters. Unsupported legacy jobs must stay queued. UI/export adoption is separate from creating a publication.
 
-## Continuation and blockers
+## Release and continuation - 14 December 2026
 
-- Two implementation continuations are scheduled for 14:04 and 15:04 Sydney on 13 December, with current-main discovery and blocker reporting.
-- The local Windows sandbox rejects process creation because its permission profile contains an invalid Unix path. Implementation/tests use an isolated Vercel sandbox instead; this is an execution-environment blocker, not a request for credentials.
-- Real Member/Organiser browser acceptance still requires appropriate authorised accounts. Do not create production role grants merely to satisfy a test.
-- Target allocation needs club range constraints; payment activation needs verified club payee/fees; weather needs verified venue coordinates; sporting policy choices and independent Rating parity remain unresolved. Implement provisional/draft workflows where possible; do not activate guesses.
+The production capture migration was applied through the authorised Quiver SQL editor after connector confirmations expired. Independent readback verified the observation table, timestamp column, three functions, enabled RLS, Data Mage checks and no anonymous table/worker access. Migration history records 202612130002. Baseline-v2 attendance functions are also installed; this is not a publication or consumer-adoption claim.
+
+A push changing this workflow on main performs a bounded parse-only pass through the normal automation Data Mage credentials. It fetches no new source pages. Subsequent successful main source imports trigger the two-shoot capture/parse flow. Manual historical capture remains bounded to 20 explicit events and 100 cards per event. Review the actual workflow counts before claiming ingestion or infill completion.
+
+Both earlier scheduled continuations failed; no new schedules were created. Real Member/Organiser acceptance, canonical correction adoption, historical scorecard completeness, remaining metric families and policy-dependent activation remain separate work. Target allocation needs verified range constraints, payment activation needs club payee/fees, weather needs verified venue coordinates and sporting awards need adopted rules.

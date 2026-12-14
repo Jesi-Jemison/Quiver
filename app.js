@@ -789,7 +789,7 @@ function memberWeeklyImprovement(info){
   const monday=date=>{const d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10);};
   const nextWeek=date=>{const d=new Date(date+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+7);return d.toISOString().slice(0,10);};
   const today=memberReportingDate();
-  for(const row of info.rows.filter(r=>Number(r.score)>0&&r.event_date<=today&&!facts[r.result_id]?.flagged_invalid)){
+  for(const row of QI.uniqueRows(info.rows).filter(r=>Number(r.score)>0&&/^\d{4}-\d{2}-\d{2}$/.test(String(r.event_date||""))&&Number.isFinite(Date.parse(r.event_date+"T12:00:00Z"))&&r.event_date<=today&&!facts[r.result_id]?.flagged_invalid)){
     const week=monday(row.event_date);
     if(!weeks.has(week))weeks.set(week,[]);
     weeks.get(week).push(row);
@@ -802,9 +802,9 @@ function memberWeeklyImprovement(info){
     const ratings=new Map();
     for(const row of rows){
       const raw=String(row.rating??"").trim();
-      if(!/^\d+(?:\.\d+)?$/.test(raw)||Number(raw)<=0)continue;
+      if(!/^\d+(?:\.\d+)?$/.test(raw)||!Number.isFinite(Number(raw))||Number(raw)<=0)continue;
       const bow=String(row.division||"").trim(),round=String(row.round_name||"").trim();
-      if(!bow||!round)continue;
+      if(!bow||!round||/^(?:unknown|unspecified|unlabelled|unlabeled)\b/i.test(round)||/^(?:unknown|unspecified)\b/i.test(bow))continue;
       const key=bow+" · "+round;
       if(!ratings.has(key))ratings.set(key,[]);
       ratings.get(key).push(Number(raw));
@@ -819,7 +819,6 @@ function memberWeeklyImprovement(info){
 function memberImprovementMarkup(info){
   const weeks=memberWeeklyImprovement(info);
   const signed=(n,suffix)=>n==null?"—":(n>0?"+":"")+number(n,1)+suffix;
-  const changes=weeks.filter(w=>w.accuracyChange!=null).map(w=>({date:w.week,name:"Week beginning "+dateLabel(w.week),value:w.accuracyChange,detail:"Raw accuracy change in percentage points"}));
   const latest=weeks.at(-1);
   return `<section class="panel member-improvement-panel">${panelTitle("Improvement over time","Monday–Sunday weeks in Sydney. Accuracy is arrow-weighted; change is versus the immediately preceding calendar week. Missing weeks are not treated as zero.")}${latest?`<div class="recent-profile-grid"><div class="coverage-stat"><b>${signed(latest.accuracyChange," pp")}</b><span>Latest recorded week accuracy change</span></div><div class="coverage-stat"><b>${latest.accuracy==null?"—":number(latest.accuracy,1)+"%"}</b><span>Latest recorded week accuracy · ${number(latest.arrows)} verified arrows</span></div></div>`:""}<div class="table-scroll"><table><thead><tr><th>Week beginning</th><th>Accuracy</th><th>Change (pp)</th><th>Rating by round / bow</th><th>Same-round rating change</th></tr></thead><tbody>${weeks.slice().reverse().map(w=>`<tr><td>${dateLabel(w.week)}</td><td>${w.accuracy==null?"—":number(w.accuracy,1)+"%"}</td><td>${signed(w.accuracyChange," pp")}</td><td>${[...w.ratingMeans].map(([key,v])=>esc(key)+": "+number(v,1)).join("<br>")||"—"}</td><td>${w.ratingChanges.map(r=>esc(r.key)+": "+signed(r.delta,"")).join("<br>")||"—"}</td></tr>`).join("")||'<tr><td colspan="5">No attended weeks recorded.</td></tr>'}</tbody></table></div><p class="small-muted">Raw accuracy changes can reflect different distances or faces rather than skill improvement. Rating changes here are conservative same-round comparisons; cross-round rating parity and published SWFA rankings remain separate work.</p></section>`;
 }

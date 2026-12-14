@@ -25,6 +25,9 @@ do $$ declare snap jsonb; r jsonb; begin
    '[{"op":"state","key":"aid:555","state":"scored","archer":"Writer Archer One","division":"Recurve","ageClass":"Open","total":412,"rating":"12","native":{"total":412}}]'::jsonb,'[]'::jsonb);
  if (select count(*) from quiver.entry_states s join quiver.entries en using(entry_id) where en.legacy_result_id='__ew_r1' and s.state='scored') <> 1 then raise exception 'replay duplicated state'; end if;
 end $$;
+do $$ begin
+ if (select count(*) from quiver.runs where summary ? 'applied_capture')<>0 then raise exception 'unexpected run'; end if;
+end $$;
 select set_config('request.jwt.claim.sub','77000000-0000-0000-0000-000000000002',true);
 do $$ begin
  begin perform public.quiver_entry_snapshot('__ew_e1'); raise exception 'member read snapshot'; exception when others then if sqlerrm like 'member read%' then raise; end if; end;

@@ -56,6 +56,10 @@ begin
   for o in select * from jsonb_array_elements(coalesce(p_review, '[]'::jsonb)) loop
     insert into quiver.review_items (kind, event_id, detail) values (coalesce(o->>'code', 'review'), v_event, o - 'code'); rev := rev + 1;
   end loop;
+  if p_capture is not null then
+    insert into quiver.runs (mode, finished_at, status, summary)
+    values ('routine', now(), 'ok', jsonb_build_object('applied_capture', p_capture, 'round', p_round_label, 'inserted', ins, 'changed', chg, 'review', rev));
+  end if;
   return jsonb_build_object('inserted', ins, 'changed', chg, 'review', rev);
 end $$;
 revoke all on function public.quiver_entry_snapshot(text), public.quiver_apply_entry_ops(text, text, integer, text, date, uuid, jsonb, jsonb) from public, anon;
@@ -74,8 +78,7 @@ begin
     join public.quiver_captures c using (capture_id)
     join quiver.events ev on lower(ev.source_event_id) = lower(c.source_event_id) or lower(ev.source_event_id) = '0' || lower(c.source_event_id)
     where c.kind = 'results' and o.status in ('ok','shell') and o.parser_version = 'quiver-results-3'
-      and not exists (select 1 from quiver.entry_states s where s.capture_id = o.capture_id)
-      and not exists (select 1 from quiver.review_items r where r.detail ->> 'applied_capture' = o.capture_id::text)
+      and not exists (select 1 from quiver.runs r where r.summary ->> 'applied_capture' = o.capture_id::text)
     order by o.observed_at, o.capture_id limit p_limit) x), '[]'::jsonb);
 end $$;
 revoke all on function public.quiver_unapplied_results(integer) from public, anon;
